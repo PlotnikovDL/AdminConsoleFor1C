@@ -15,17 +15,24 @@
 - Целевая платформа приложения: `net10.0-windows10.0.26100.0`.
 - Минимальная версия Windows: `10.0.17763.0` (Windows 10 1809 / Windows Server 2019 и новее).
 - Архитектура сборки: `x64`, `win-x64`.
-- Nullability и implicit usings включены.
+- Nullability и implicit usings включены централизованно через `Directory.Build.props`.
+- Версии всех NuGet-пакетов централизованы в `Directory.Packages.props` (`ManagePackageVersionsCentrally=true`).
 
-Текущие версии пакетов:
+Текущие версии пакетов (соответствуют релизу `1.3.0`):
 
-- `Microsoft.WindowsAppSDK`: `1.8.260317003`.
+- Модульные подпакеты Windows App SDK 1.8 (соответствуют метапакету `1.8.260317003`):
+  - `Microsoft.WindowsAppSDK.Base`: `1.8.251216001`.
+  - `Microsoft.WindowsAppSDK.DWrite`: `1.8.25122902`.
+  - `Microsoft.WindowsAppSDK.Foundation`: `1.8.260222000`.
+  - `Microsoft.WindowsAppSDK.InteractiveExperiences`: `1.8.260125001`.
+  - `Microsoft.WindowsAppSDK.WinUI`: `1.8.260224000`.
+  - Метапакет `Microsoft.WindowsAppSDK` (`1.8.260317003`) и транзитивные `.AI`, `.ML`, `.Widgets`, `.Runtime`, `System.Numerics.Tensors` (подтягивается только через `.ML`) подключены с `ExcludeAssets="all"` и `PrivateAssets="all"`: `CommunityToolkit.WinUI.Controls.SettingsControls`, `FluentIcons.WinUI`, `WinUI.TableView` и `Microsoft.Graphics.Win2D` транзитивно требуют метапакет `Microsoft.WindowsAppSDK >= 1.6`, поэтому фиксация `1.8.260317003` предотвращает откат на 1.6, а исключение ассетов `.Runtime`/`.ML`/`.AI`/`.Widgets` переводит self-contained сборку на покомпонентное копирование без `onnxruntime.dll`, `DirectML.dll`, `NpuDetect`, `Microsoft.Windows.AI.*`, `Microsoft.Windows.Widgets.dll` и `System.Numerics.Tensors.dll`.
 - `Microsoft.Windows.SDK.BuildTools`: `10.0.26100.7705`.
 - `Microsoft.Windows.SDK.BuildTools.WinApp`: `0.3.1`.
 - `CommunityToolkit.Mvvm`: `8.4.2`.
 - `CommunityToolkit.WinUI.Controls.SettingsControls`: `8.2.251219`.
 - `FluentIcons.WinUI`: `2.1.328`.
-- `WinUI.TableView`: `1.4.1` (MIT; используется для интерактивных таблиц кластеров, ИБ, сеансов и лицензий; собрана под `net10.0-windows10.0.19041` аналогично `FluentIcons.WinUI`, совместима с `Microsoft.WindowsAppSDK` 1.8.260317003, текст лицензии добавлен в `packaging/licenses/WinUI.TableView.LICENSE.txt`).
+- `WinUI.TableView`: `1.4.1` (MIT; используется для интерактивных таблиц кластеров, ИБ, сеансов и лицензий; собрана под `net10.0-windows10.0.19041` аналогично `FluentIcons.WinUI`, совместима с WinAppSDK 1.8.260317003, текст лицензии добавлен в `packaging/licenses/WinUI.TableView.LICENSE.txt`).
 - `Microsoft.Extensions.DependencyInjection`: `10.0.14`.
 - `System.Security.Cryptography.ProtectedData`: `10.0.10`.
 
@@ -88,10 +95,9 @@
 
 - `AdminConsoleFor1C.Core` - доменные модели 1С, разбор командных строк, результат парсинга `rac`.
 - `AdminConsoleFor1C.Application` - интерфейсы сценариев и портов приложения.
-- `AdminConsoleFor1C.Infrastructure` - Windows Services, процессы, запуск `rac/ras`, интеграции с ОС и 1С.
-- `AdminConsoleFor1C.App` - WinUI 3 приложение, XAML, view models, пользовательские сценарии.
-- `AdminConsoleFor1C.ElevatedWorker` - отдельный процесс для действий, требующих прав администратора.
-- `tests` - автоматические тесты, сейчас используется xUnit.
+- `AdminConsoleFor1C.Infrastructure` - Windows Services, процессы, запуск `rac/ras`, обработчик повышенных команд `ElevatedWorkerCommandRunner`, интеграции с ОС и 1С.
+- `AdminConsoleFor1C.App` - единое WinUI 3 приложение (`AdminConsoleFor1C.App.exe`), XAML, view models, пользовательские сценарии и собственный `Program.cs` (`DISABLE_XAML_GENERATED_MAIN`) с режимом `--elevated-worker`.
+- `tests` - автоматические тесты (`xUnit`) и 3 консольных проекта проверки состояний ViewModel (`InfobaseStateChecks`, `SessionStateChecks`, `ClusterLicenseStateChecks`).
 
 Правило зависимостей: UI вызывает сценарии через application/infrastructure-слой, а доменные модели не должны зависеть от WinUI, Windows Services или файловой системы.
 
@@ -114,7 +120,7 @@
 
 ## Повышенные действия
 
-Все операции, требующие прав администратора, должны выполняться через отдельный elevated worker:
+Все операции, требующие прав администратора, выполняются через дочерний повышенный процесс того же исполняемого файла `AdminConsoleFor1C.App.exe --elevated-worker ...` (отдельный проект `AdminConsoleFor1C.ElevatedWorker` и папка `ElevatedWorker\` удалены в `1.3.0`, чтобы не дублировать среду .NET). При первом аргументе `--elevated-worker` точка входа `Program.cs` вызывает `ElevatedWorkerCommandRunner.RunAsync` на потоке пула (MTA) **до** инициализации WinUI/XAML, не создавая GUI-окно:
 
 - регистрация службы Windows;
 - запуск, остановка и перезапуск службы;
@@ -142,13 +148,20 @@
 
 ## Установка и распространение
 
-Основной формат публичной установки: EXE-установщик Inno Setup с автономной (unpackaged, self-contained) сборкой WinUI 3. .NET и Windows App SDK входят в поставку.
+Основные форматы публичной поставки (оба автономные, unpackaged, self-contained; .NET и модульный Windows App SDK входят в комплект, оставлены только локали `ru-RU` и `en-us`, `PublishReadyToRun=False`, `PublishTrimmed=False`):
+
+- EXE-установщик Inno Setup (`AdminConsoleFor1C-<версия>-win-x64-setup.exe` + `.sha256`).
+- Portable ZIP-архив (`AdminConsoleFor1C-<версия>-win-x64-portable.zip` + `.sha256`).
+
+Для очистки старых локальных сборок в `artifacts\release` предусмотрен скрипт `scripts\Clear-OldReleases.ps1` (по умолчанию `-Keep 3`, поддерживает `-WhatIf`).
 
 Сборка MSIX сохранена как дополнительный вариант. Самоподписанный MSIX предназначен для тестирования и не используется в публичном каталоге WinGet.
 
+Текущие EXE-сборки не подписаны доверенным сертификатом; для публичных OSS-релизов планируется рассмотреть подписание через `SignPath.io`.
+
 Целевой канал распространения:
 
-- GitHub Releases - публикация EXE-установщика и SHA256.
+- GitHub Releases - публикация EXE-установщика, portable ZIP и файлов `.sha256`.
 - winget - установка через Windows Package Manager.
 - UniGetUI - установка через доступный источник winget.
 

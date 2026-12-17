@@ -12,7 +12,6 @@ if ($Format -eq 'Exe') {
 }
 $repositoryRoot = Split-Path $PSScriptRoot -Parent
 $appProject = Join-Path $repositoryRoot 'src\AdminConsoleFor1C.App\AdminConsoleFor1C.App.csproj'
-$workerProject = Join-Path $repositoryRoot 'src\AdminConsoleFor1C.ElevatedWorker\AdminConsoleFor1C.ElevatedWorker.csproj'
 [xml]$manifest = Get-Content (Join-Path $repositoryRoot 'src\AdminConsoleFor1C.App\Package.appxmanifest') -Raw -Encoding UTF8
 $version = $manifest.Package.Identity.Version
 
@@ -27,17 +26,11 @@ if (-not $MSBuildPath -or -not (Test-Path -LiteralPath $MSBuildPath)) { throw 'M
 
 $runName = '{0}-x64-{1}-{2}' -f $version, (Get-Date -Format 'yyyyMMdd-HHmmss'), ([Guid]::NewGuid().ToString('N').Substring(0, 6))
 $outputDirectory = [IO.Path]::GetFullPath((Join-Path $OutputRoot $runName))
-$workerDirectory = Join-Path $outputDirectory 'worker'
 $packageDirectory = Join-Path $outputDirectory 'packages'
 New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
 
 Push-Location $repositoryRoot
 try {
-    & dotnet publish $workerProject -c Release -r win-x64 --self-contained true `
-        -p:Platform=x64 -p:PublishTrimmed=false -p:DebugType=None -p:DebugSymbols=false `
-        -o $workerDirectory
-    if ($LASTEXITCODE -ne 0) { throw "Worker publish failed with exit code $LASTEXITCODE." }
-
     & $MSBuildPath $appProject /restore /nologo /m:1 /v:minimal `
         /p:Configuration=Release /p:Platform=x64 /p:RuntimeIdentifier=win-x64 `
         /p:SelfContained=true /p:WindowsAppSDKSelfContained=true /p:PublishTrimmed=false `
@@ -45,8 +38,7 @@ try {
         /p:GenerateAppxPackageOnBuild=true /p:UapAppxPackageBuildMode=SideloadOnly `
         /p:AppxBundle=Never /p:AppxPackageSigningEnabled=false /p:AppxSymbolPackageEnabled=false `
         /p:AppxAutoIncrementPackageRevision=false /p:GenerateAppInstallerFile=false `
-        "/p:ElevatedWorkerPublishDirectory=$workerDirectory" "/p:AppxPackageDir=$packageDirectory\" `
-        "/bl:$outputDirectory\build.binlog"
+        "/p:AppxPackageDir=$packageDirectory\" "/bl:$outputDirectory\build.binlog"
     if ($LASTEXITCODE -ne 0) { throw "MSIX build failed with exit code $LASTEXITCODE. See $outputDirectory\build.binlog." }
 
     $packages = @(Get-ChildItem -LiteralPath $packageDirectory -Recurse -File | Where-Object {

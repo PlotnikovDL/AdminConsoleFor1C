@@ -12,8 +12,8 @@
     <UseWinUI>true</UseWinUI>
     <WinUISDKReferences>false</WinUISDKReferences>
     <EnableMsixTooling>true</EnableMsixTooling>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <SatelliteResourceLanguages>ru;en</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <!-- The manifest is the version source for MSIX, EXE installers and the window title. -->
@@ -57,14 +57,34 @@
     <PropertyGroup> above to opt out.
   -->
   <ItemGroup>
-    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-    <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.2.251219" />
-    <PackageReference Include="FluentIcons.WinUI" Version="2.1.328" />
-    <PackageReference Include="WinUI.TableView" Version="1.4.1" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.14" />
-    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.7705" />
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260317003" />
-    <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinApp" Version="0.3.1" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" />
+    <PackageReference Include="FluentIcons.WinUI" />
+    <PackageReference Include="WinUI.TableView" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinApp" />
+
+    <!--
+      Use modular WinAppSDK 1.8 packages without AI/ML/Widgets (and without the monolithic
+      Runtime MSIX, so SelfContained mode copies only the selected components).
+      CommunityToolkit.WinUI, FluentIcons.WinUI, WinUI.TableView and Win2D transitively
+      depend on the Microsoft.WindowsAppSDK metapackage (>= 1.6), so we pin the 1.8
+      metapackage and suppress assets of unused transitive subpackages instead of letting
+      NuGet downgrade to 1.6 or unpack the monolithic runtime MSIX.
+    -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.Base" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.DWrite" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.AI" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.ML" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Widgets" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" ExcludeAssets="all" PrivateAssets="all" />
+    <!-- Transitive-only dependency of Microsoft.WindowsAppSDK.ML; unused without .ML. -->
+    <PackageReference Include="System.Numerics.Tensors" ExcludeAssets="all" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
@@ -72,45 +92,62 @@
     <ProjectReference Include="..\AdminConsoleFor1C.Infrastructure\AdminConsoleFor1C.Infrastructure.csproj" />
   </ItemGroup>
 
-  <!-- Release packaging consumes the worker's self-contained publish output. -->
-  <ItemGroup Condition="'$(ElevatedWorkerPublishDirectory)' != ''">
-    <Content Include="$(ElevatedWorkerPublishDirectory)\**\*"
-             Link="ElevatedWorker\%(RecursiveDir)%(Filename)%(Extension)"
-             CopyToOutputDirectory="PreserveNewest"
-             CopyToPublishDirectory="PreserveNewest" />
-  </ItemGroup>
-
-  <ItemGroup Condition="'$(ElevatedWorkerPublishDirectory)' == ''">
-    <ProjectReference Include="..\AdminConsoleFor1C.ElevatedWorker\AdminConsoleFor1C.ElevatedWorker.csproj"
-                      ReferenceOutputAssembly="false"
-                      SkipGetTargetFrameworkProperties="true"
-                      SetPlatform="Platform=AnyCPU"
-                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;WindowsAppSDKSelfContained;PublishSingleFile;PublishTrimmed;PublishReadyToRun" />
-  </ItemGroup>
-
-  <Target Name="CopyElevatedWorker" AfterTargets="Build" Condition="'$(ElevatedWorkerPublishDirectory)' == ''">
-    <PropertyGroup>
-      <ElevatedWorkerOutputDirectory>..\AdminConsoleFor1C.ElevatedWorker\bin\$(Configuration)\net10.0\</ElevatedWorkerOutputDirectory>
-    </PropertyGroup>
-
-    <Error Condition="!Exists('$(ElevatedWorkerOutputDirectory)AdminConsoleFor1C.ElevatedWorker.exe')"
-           Text="ElevatedWorker build output was not found in $(ElevatedWorkerOutputDirectory)." />
-
+  <!-- Keep only Russian and English native WinAppSDK .mui locales in self-contained builds. -->
+  <Target Name="ExcludeUnusedWinAppSdkLocales"
+          BeforeTargets="AddMicrosoftWindowsAppSDKPayloadFilesFromComponents"
+          DependsOnTargets="GetWindowsAppSDKNativePlatform"
+          Condition="'$(WindowsAppSDKSelfContained)' == 'true' and '@(WindowsAppSdkComponentPackages)' != ''">
     <ItemGroup>
-      <ElevatedWorkerOutput Include="$(ElevatedWorkerOutputDirectory)**\*.*" />
+      <MicrosoftWindowsAppSDKFilesExcluded
+        Include="%(WindowsAppSdkComponentPackages.Identity)runtimes-framework\win-$(NativePlatform)\native\*\*.mui"
+        Exclude="%(WindowsAppSdkComponentPackages.Identity)runtimes-framework\win-$(NativePlatform)\native\ru\*.mui;%(WindowsAppSdkComponentPackages.Identity)runtimes-framework\win-$(NativePlatform)\native\ru-RU\*.mui;%(WindowsAppSdkComponentPackages.Identity)runtimes-framework\win-$(NativePlatform)\native\en\*.mui;%(WindowsAppSdkComponentPackages.Identity)runtimes-framework\win-$(NativePlatform)\native\en-US\*.mui" />
     </ItemGroup>
+  </Target>
 
-    <Copy
-      SourceFiles="@(ElevatedWorkerOutput)"
-      DestinationFiles="@(ElevatedWorkerOutput->'$(OutDir)ElevatedWorker\%(RecursiveDir)%(Filename)%(Extension)')"
-      SkipUnchangedFiles="true" />
+  <UsingTask TaskName="RemoveUnusedMuiLocaleDirsTask"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <PublishDirectory ParameterType="System.String" Required="true" />
+      <RemovedCount ParameterType="System.Int32" Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.Collections.Generic" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
+      <Code Type="Fragment" Language="cs">
+        <![CDATA[
+        RemovedCount = 0;
+        if (string.IsNullOrWhiteSpace(PublishDirectory) || !Directory.Exists(PublishDirectory))
+            return true;
 
-    <MakeDir Directories="$(OutDir)AppX\ElevatedWorker" />
+        var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ru", "ru-RU", "en", "en-US" };
+        foreach (var dir in Directory.GetDirectories(PublishDirectory))
+        {
+            var name = Path.GetFileName(dir);
+            if (allowed.Contains(name))
+                continue;
 
-    <Copy
-      SourceFiles="@(ElevatedWorkerOutput)"
-      DestinationFiles="@(ElevatedWorkerOutput->'$(OutDir)AppX\ElevatedWorker\%(RecursiveDir)%(Filename)%(Extension)')"
-      SkipUnchangedFiles="true" />
+            var files = Directory.GetFiles(dir, "*", SearchOption.AllDirectories);
+            if (files.Length > 0 && files.All(static f => string.Equals(Path.GetExtension(f), ".mui", StringComparison.OrdinalIgnoreCase)))
+            {
+                Directory.Delete(dir, recursive: true);
+                RemovedCount++;
+            }
+        }
+        ]]>
+      </Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="RemoveUnusedNativeLocaleDirectories" AfterTargets="Publish">
+    <RemoveUnusedMuiLocaleDirsTask PublishDirectory="$(PublishDir)">
+      <Output TaskParameter="RemovedCount" PropertyName="_RemovedMuiLocaleCount" />
+    </RemoveUnusedMuiLocaleDirsTask>
+    <Message Importance="normal"
+             Condition="'$(_RemovedMuiLocaleCount)' != '0'"
+             Text="Removed $(_RemovedMuiLocaleCount) unused native .mui locale directories from $(PublishDir)." />
   </Target>
 
   <!--
@@ -124,9 +161,9 @@
 
   <!-- Publish Properties -->
   <PropertyGroup>
-    <PublishReadyToRun Condition="'$(Configuration)' == 'Debug'">False</PublishReadyToRun>
-    <PublishReadyToRun Condition="'$(Configuration)' != 'Debug'">True</PublishReadyToRun>
-    <!-- Reflection-based JSON serialization is used by connection profiles and worker IPC. -->
+    <!-- Disabled after benchmarking: saves ~50.5 MB on disk (~9.6 MB installer / ~14.8 MB portable ZIP) with ~0.39 s startup. -->
+    <PublishReadyToRun>False</PublishReadyToRun>
+    <!-- Reflection-based JSON serialization is used by settings, connection profiles, credentials and worker IPC. -->
     <PublishTrimmed>False</PublishTrimmed>
   </PropertyGroup>
 </Project>

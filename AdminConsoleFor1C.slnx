@@ -13,15 +13,13 @@
     <Project Path="src/AdminConsoleFor1C.Core/AdminConsoleFor1C.Core.csproj">
       <Platform Project="AnyCPU" />
     </Project>
-    <Project Path="src/AdminConsoleFor1C.ElevatedWorker/AdminConsoleFor1C.ElevatedWorker.csproj">
-      <Platform Project="AnyCPU" />
-    </Project>
     <Project Path="src/AdminConsoleFor1C.Infrastructure/AdminConsoleFor1C.Infrastructure.csproj">
       <Platform Project="AnyCPU" />
     </Project>
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/AdminConsoleFor1C.Application.Tests/AdminConsoleFor1C.Application.Tests.csproj">
+      <BuildDependency Project="src/AdminConsoleFor1C.App/AdminConsoleFor1C.App.csproj" />
       <Platform Project="AnyCPU" />
     </Project>
     <Project Path="tests/AdminConsoleFor1C.Core.Tests/AdminConsoleFor1C.Core.Tests.csproj">

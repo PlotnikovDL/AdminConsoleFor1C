@@ -55,7 +55,7 @@ try {
     $connectTask = $pipe.WaitForConnectionAsync()
 
     $worker = Start-Process -FilePath $WorkerPath -Verb RunAs -WindowStyle Hidden -PassThru `
-        -ArgumentList @('service', 'start', '--name', $ServiceName, '--result-pipe', $pipeName, '--parent-pid', [string]$PID)
+        -ArgumentList @('--elevated-worker', 'service', 'start', '--name', $ServiceName, '--result-pipe', $pipeName, '--parent-pid', [string]$PID)
 
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
     while (-not $connectTask.IsCompleted -and [DateTime]::UtcNow -lt $deadline) {

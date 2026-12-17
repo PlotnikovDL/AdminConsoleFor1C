@@ -2,20 +2,18 @@ namespace AdminConsoleFor1C.App;
 
 internal static class ElevatedWorkerPaths
 {
-    private const string WorkerFileName = "AdminConsoleFor1C.ElevatedWorker.exe";
+    private const string WorkerFileName = "AdminConsoleFor1C.App.exe";
 
     public static string ResolveWorkerPath()
     {
-        var baseDirectory = AppContext.BaseDirectory;
-        var candidates = new[]
+        var processPath = Environment.ProcessPath;
+        if (!string.IsNullOrWhiteSpace(processPath)
+            && File.Exists(processPath)
+            && string.Equals(Path.GetFileName(processPath), WorkerFileName, StringComparison.OrdinalIgnoreCase))
         {
-            Path.Combine(baseDirectory, "ElevatedWorker", WorkerFileName),
-            Path.Combine(baseDirectory, WorkerFileName),
-            Path.Combine(baseDirectory, "..", "ElevatedWorker", WorkerFileName)
-        };
+            return Path.GetFullPath(processPath);
+        }
 
-        return candidates
-            .Select(static path => Path.GetFullPath(path))
-            .FirstOrDefault(File.Exists) ?? candidates[0];
+        return Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, WorkerFileName));
     }
 }

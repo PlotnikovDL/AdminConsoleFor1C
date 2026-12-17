@@ -580,6 +580,8 @@ public sealed class ElevatedWorkerOneCServiceController : IOneCServiceController
                 startInfo.ArgumentList.Add(argument);
         }
 
+        startInfo.ArgumentList.Add(ElevatedWorkerCommandRunner.ModeArgument);
+
         return startInfo;
     }
 

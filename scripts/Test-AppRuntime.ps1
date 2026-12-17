@@ -81,7 +81,7 @@ try {
         $workerResult = Join-Path $ResultDirectory 'worker-result.json'
         $workerStatus = Join-Path $ResultDirectory 'worker-status.json'
         & (Join-Path $PSScriptRoot 'Test-PackagedWorker.ps1') `
-            -WorkerPath (Join-Path $applicationDirectory 'ElevatedWorker\AdminConsoleFor1C.ElevatedWorker.exe') `
+            -WorkerPath $ExecutablePath `
             -ServiceName ('AdminConsoleFor1C-PackageTest-' + [Guid]::NewGuid().ToString('N')) `
             -ResultPath $workerResult -StatusPath $workerStatus
         $status = Get-Content -LiteralPath $workerStatus -Raw -Encoding UTF8 | ConvertFrom-Json

@@ -132,7 +132,7 @@ try {
     # A unique nonexistent service exercises worker startup and JSON IPC without changing a service.
     $workerResult = Join-Path $ResultDirectory 'worker-result.json'
     $absentService = 'AdminConsoleFor1C-PackageTest-' + [Guid]::NewGuid().ToString('N')
-    $workerPath = Join-Path $installed.InstallLocation 'ElevatedWorker\AdminConsoleFor1C.ElevatedWorker.exe'
+    $workerPath = Join-Path $installed.InstallLocation 'AdminConsoleFor1C.App.exe'
     $workerStatusPath = Join-Path $ResultDirectory 'worker-status.json'
     $workerTestScript = Join-Path $PSScriptRoot 'Test-PackagedWorker.ps1'
     $workerTestArguments = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $workerTestScript +

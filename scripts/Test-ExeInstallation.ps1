@@ -46,7 +46,7 @@ try {
     if ($shortcut.TargetPath -ine (Join-Path $testDirectory 'AdminConsoleFor1C.App.exe')) { throw 'Invalid shortcut target.' }
     $report.Shortcut = $true
     & (Join-Path $PSScriptRoot 'Test-AppRuntime.ps1') -ExecutablePath (Join-Path $testDirectory 'AdminConsoleFor1C.App.exe') `
-        -ResultDirectory (Join-Path $ResultDirectory 'before-upgrade') -CheckWorker
+        -ResultDirectory (Join-Path $ResultDirectory 'before-upgrade')
     $report.Runtime = $true
 
     # Exercise the standard Windows Restart Manager during a silent upgrade.
@@ -62,8 +62,12 @@ try {
         ($upgraded.InstallLocation.TrimEnd('\') -ieq $testDirectory)
     $report.RunningAppClosed = $runningApp.WaitForExit(5000)
     if (-not $report.Upgraded -or -not $report.RunningAppClosed) { throw 'Upgrade or running application shutdown verification failed.' }
+    if ((Test-Path -LiteralPath (Join-Path $testDirectory 'ElevatedWorker')) -or
+        (Test-Path -LiteralPath (Join-Path $testDirectory 'onnxruntime.dll'))) {
+        throw 'Obsolete pre-1.3.0 files remained after upgrade.'
+    }
     & (Join-Path $PSScriptRoot 'Test-AppRuntime.ps1') -ExecutablePath (Join-Path $testDirectory 'AdminConsoleFor1C.App.exe') `
-        -ResultDirectory (Join-Path $ResultDirectory 'after-upgrade')
+        -ResultDirectory (Join-Path $ResultDirectory 'after-upgrade') -CheckWorker
     $downgradeExit = Invoke-TestSetup $PreviousInstaller 'downgrade.log' $true
     $report.DowngradeBlocked = $downgradeExit -ne 0 -and (Get-ItemProperty -LiteralPath $registryPath).DisplayVersion -eq $upgraded.DisplayVersion
     if (-not $report.DowngradeBlocked) { throw 'A downgrade was not blocked.' }

@@ -8,9 +8,11 @@ $repositoryRoot = Split-Path $PSScriptRoot -Parent
 
 Push-Location $repositoryRoot
 try {
-    $testArgs = @('test', 'AdminConsoleFor1C.slnx', '-c', $Configuration, '--nologo')
-    if ($NoBuild) { $testArgs += '--no-build' }
-    & dotnet @testArgs
+    if (-not $NoBuild) {
+        & dotnet build AdminConsoleFor1C.slnx -c $Configuration --nologo
+        if ($LASTEXITCODE -ne 0) { throw "Solution build failed with exit code $LASTEXITCODE." }
+    }
+    & dotnet test AdminConsoleFor1C.slnx -c $Configuration --no-build --nologo
     if ($LASTEXITCODE -ne 0) { throw "Unit tests failed with exit code $LASTEXITCODE." }
 
     foreach ($checkProject in @(

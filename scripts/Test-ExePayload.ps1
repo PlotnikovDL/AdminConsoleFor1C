@@ -6,23 +6,51 @@ foreach ($relativePath in @(
     'AdminConsoleFor1C.App.exe', 'AdminConsoleFor1C.App.dll', 'AdminConsoleFor1C.App.pri', 'Assets\AppIcon.ico',
     'coreclr.dll', 'hostfxr.dll', 'hostpolicy.dll', 'System.Private.CoreLib.dll',
     'Microsoft.UI.Xaml.dll', 'Microsoft.WindowsAppRuntime.dll',
-    'ElevatedWorker\AdminConsoleFor1C.ElevatedWorker.exe', 'ElevatedWorker\AdminConsoleFor1C.ElevatedWorker.dll',
-    'ElevatedWorker\coreclr.dll', 'ElevatedWorker\hostfxr.dll', 'ElevatedWorker\hostpolicy.dll',
-    'ElevatedWorker\System.Private.CoreLib.dll'
+    'ru-RU\Microsoft.ui.xaml.dll.mui', 'en-US\Microsoft.ui.xaml.dll.mui'
 )) {
     if (-not (Test-Path -LiteralPath (Join-Path $PublishDirectory $relativePath) -PathType Leaf)) {
         throw "Missing payload file: $relativePath"
     }
 }
-foreach ($relativePath in @('AdminConsoleFor1C.App.runtimeconfig.json', 'ElevatedWorker\AdminConsoleFor1C.ElevatedWorker.runtimeconfig.json')) {
-    $configuration = Get-Content -LiteralPath (Join-Path $PublishDirectory $relativePath) -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($configuration.runtimeOptions.framework -or $configuration.runtimeOptions.frameworks -or -not $configuration.runtimeOptions.includedFrameworks) {
-        throw "A self-contained runtime is required: $relativePath"
-    }
+if (Test-Path -LiteralPath (Join-Path $PublishDirectory 'ElevatedWorker')) {
+    throw 'Unexpected legacy ElevatedWorker directory found in publish output.'
+}
+if (Test-Path -LiteralPath (Join-Path $PublishDirectory 'NpuDetect')) {
+    throw 'Unexpected WinAppSDK AI/ML directory found in publish output: NpuDetect.'
+}
+$runtimeConfigPath = Join-Path $PublishDirectory 'AdminConsoleFor1C.App.runtimeconfig.json'
+$configuration = Get-Content -LiteralPath $runtimeConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($configuration.runtimeOptions.framework -or $configuration.runtimeOptions.frameworks -or -not $configuration.runtimeOptions.includedFrameworks) {
+    throw 'A self-contained runtime is required: AdminConsoleFor1C.App.runtimeconfig.json'
 }
 $unexpected = @(Get-ChildItem -LiteralPath $PublishDirectory -Recurse -File | Where-Object {
     $_.Extension -in @('.pfx', '.pdb', '.binlog', '.cs', '.csproj', '.ps1', '.msix', '.appx') -or
-    $_.Name -in @('server-connections.json', 'credentials.dat', 'auth.json', 'ragent.exe', 'ras.exe', 'rac.exe', 'AppxSignature.p7x')
+    $_.Name -in @(
+        'server-connections.json', 'credentials.dat', 'auth.json',
+        'ragent.exe', 'ras.exe', 'rac.exe', 'AppxSignature.p7x',
+        'onnxruntime.dll', 'onnxruntime_providers_shared.dll', 'Microsoft.ML.OnnxRuntime.dll',
+        'DirectML.dll', 'NPUDetect.dll', 'SessionHandleIPCProxyStub.dll',
+        'System.Numerics.Tensors.dll', 'Microsoft.Graphics.Internal.Imaging.winmd',
+        'Microsoft.Windows.Internal.Vision.winmd', 'Microsoft.Windows.PrivateCommon.winmd',
+        'Microsoft.Windows.Private.Workloads.SessionManager.winmd', 'Microsoft.Windows.SemanticSearch.winmd',
+        'Microsoft.WindowsAppRuntime.Insights.Resource.dll', 'WindowsAppRuntime.DeploymentExtensions.OneCore.dll',
+        'WindowsAppRuntime.png'
+    ) -or
+    $_.Name -like 'Microsoft.Windows.AI.*' -or
+    $_.Name -like 'Microsoft.Windows.Widgets.*' -or
+    $_.Name -like 'Microsoft.Windows.Workloads.*' -or
+    $_.Name -like 'Microsoft.Windows.Vision*' -or
+    $_.Name -like 'Microsoft.Graphics.Imaging*' -or
+    $_.Name -like 'WindowsAppSdk.AppxDeploymentExtensions.Desktop*' -or
+    $_.Name -like 'workloads*.json'
 })
 if ($unexpected.Count) { throw "Unexpected distribution files: $($unexpected.FullName -join ', ')" }
-Write-Output 'EXE payload verified: application, elevated worker and self-contained runtimes.'
+$allowedLocales = [Collections.Generic.HashSet[string]]::new([string[]]@('ru', 'ru-RU', 'en', 'en-US'), [StringComparer]::OrdinalIgnoreCase)
+$rootPrefix = $PublishDirectory.TrimEnd('\', '/') + '\'
+$unexpectedLocales = @(Get-ChildItem -LiteralPath $PublishDirectory -Recurse -Filter '*.mui' -File | Where-Object {
+    $relative = $_.FullName.Substring($rootPrefix.Length)
+    $topFolder = ($relative -split '[\\/]')[0]
+    -not $allowedLocales.Contains($topFolder)
+})
+if ($unexpectedLocales.Count) { throw "Unexpected native .mui locale files: $($unexpectedLocales.FullName -join ', ')" }
+Write-Output 'EXE payload verified: single executable, allowed locales and self-contained runtimes.'

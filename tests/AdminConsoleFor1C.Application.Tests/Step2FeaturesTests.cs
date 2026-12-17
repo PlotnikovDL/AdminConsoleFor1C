@@ -594,15 +594,7 @@ public sealed class Step2FeaturesTests
         Assert.Contains("тип", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string FindBuiltWorkerPath()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        var configuration = directory.Parent?.Name ?? "Debug";
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AdminConsoleFor1C.slnx")))
-            directory = directory.Parent;
-        Assert.NotNull(directory);
-        return Path.Combine(directory!.FullName, "src", "AdminConsoleFor1C.ElevatedWorker", "bin", configuration, "net10.0", "AdminConsoleFor1C.ElevatedWorker.exe");
-    }
+    private static string FindBuiltWorkerPath() => ElevatedWorkerTests.FindBuiltAppExecutablePath();
 
     private sealed class FakeRasFactory(Func<IReadOnlyList<string>, string> response) : IOneCRasSessionFactory
     {
