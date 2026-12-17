@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using AdminConsoleFor1C.App.Dialogs;
 using AdminConsoleFor1C.App.ViewModels;
 using AdminConsoleFor1C.Application.Services;
@@ -54,7 +55,10 @@ public sealed partial class ProcessesPage : Page, ISectionShortcutHandler
         isPageActive = true;
         settingsStore.SettingsChanged -= SettingsStore_SettingsChanged;
         settingsStore.SettingsChanged += SettingsStore_SettingsChanged;
+        viewModel.PropertyChanged -= ViewModel_PropertyChanged;
+        viewModel.PropertyChanged += ViewModel_PropertyChanged;
         ApplySettings(settingsStore.Current);
+        SyncActionInfoBar();
 
         await viewModel.RefreshAsync();
         if (!isPageActive) return;
@@ -75,6 +79,25 @@ public sealed partial class ProcessesPage : Page, ISectionShortcutHandler
         isPageActive = false;
         timer.Stop();
         settingsStore.SettingsChanged -= SettingsStore_SettingsChanged;
+        viewModel.PropertyChanged -= ViewModel_PropertyChanged;
+    }
+
+    private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is null or nameof(ProcessesPageViewModel.HasActionMessage))
+            SyncActionInfoBar();
+    }
+
+    private void SyncActionInfoBar()
+    {
+        if (ActionInfoBar is not null && ActionInfoBar.IsOpen != viewModel.HasActionMessage)
+            ActionInfoBar.IsOpen = viewModel.HasActionMessage;
+    }
+
+    private void ActionInfoBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
+    {
+        if (args.Reason == InfoBarCloseReason.CloseButton)
+            viewModel.ActionMessage = null;
     }
 
     private async void TerminateProcess_Click(object sender, RoutedEventArgs e)

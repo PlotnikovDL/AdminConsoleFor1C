@@ -3,7 +3,8 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="Создание информационной базы" PrimaryButtonText="Далее" CloseButtonText="Отмена"
-    DefaultButton="None" PrimaryButtonClick="Primary_Click" SecondaryButtonClick="Back_Click" Closing="Dialog_Closing">
+    DefaultButton="None" PrimaryButtonClick="Primary_Click" SecondaryButtonClick="Back_Click" Closing="Dialog_Closing"
+    Style="{StaticResource DefaultContentDialogStyle}">
     <ContentDialog.Resources><x:Double x:Key="ContentDialogMaxWidth">820</x:Double></ContentDialog.Resources>
     <ScrollViewer x:Name="FormScroll" VerticalScrollBarVisibility="Auto">
         <StackPanel x:Name="DialogBody" Spacing="16" Padding="0,0,12,0">

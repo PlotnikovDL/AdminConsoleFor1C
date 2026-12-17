@@ -9,7 +9,8 @@
     DefaultButton="Primary"
     IsPrimaryButtonEnabled="{Binding CanEdit}"
     PrimaryButtonClick="Register_Click"
-    Closing="Dialog_Closing">
+    Closing="Dialog_Closing"
+    Style="{StaticResource DefaultContentDialogStyle}">
     <ContentDialog.Resources>
         <x:Double x:Key="ContentDialogMaxWidth">740</x:Double>
     </ContentDialog.Resources>

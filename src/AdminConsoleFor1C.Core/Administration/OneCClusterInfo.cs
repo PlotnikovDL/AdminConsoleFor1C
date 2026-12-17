@@ -14,6 +14,30 @@ public sealed record OneCClusterInfo
 
     public string? LoadBalancingMode { get; init; }
 
+    public int? ExpirationTimeout { get; init; }
+
+    public int? LifetimeLimit { get; init; }
+
+    public long? MaxMemorySizeKb { get; init; }
+
+    public int? MaxMemoryTimeLimit { get; init; }
+
+    public int? SessionFaultToleranceLevel { get; init; }
+
+    public int? ErrorsCountThreshold { get; init; }
+
+    public bool? KillProblemProcesses { get; init; }
+
+    public bool? KillByMemoryWithDump { get; init; }
+
+    public bool? AllowAccessRightAuditEventsRecording { get; init; }
+
+    public int? PingPeriodMs { get; init; }
+
+    public int? PingTimeoutMs { get; init; }
+
+    public string? RestartSchedule { get; init; }
+
     public IReadOnlyList<OneCInfobaseSummaryInfo> Infobases { get; init; } = [];
 
     public IReadOnlyList<OneCSessionInfo> Sessions { get; init; } = [];
@@ -47,35 +71,27 @@ public sealed record OneCClusterInfo
 
     public static OneCClusterInfo FromProperties(IReadOnlyDictionary<string, string> properties)
     {
-        properties.TryGetValue("cluster", out var uuid);
-        properties.TryGetValue("name", out var name);
-        properties.TryGetValue("host", out var host);
-        properties.TryGetValue("port", out var portText);
-        properties.TryGetValue("security-level", out var securityLevel);
-        properties.TryGetValue("load-balancing-mode", out var loadBalancingMode);
-
         return new OneCClusterInfo
         {
-            Uuid = NormalizeValue(uuid) ?? string.Empty,
-            Name = NormalizeValue(name),
-            Host = NormalizeValue(host),
-            Port = int.TryParse(NormalizeValue(portText), out var port) ? port : null,
-            SecurityLevel = NormalizeValue(securityLevel),
-            LoadBalancingMode = NormalizeValue(loadBalancingMode),
+            Uuid = RacPropertyReader.GetString(properties, "cluster") ?? string.Empty,
+            Name = RacPropertyReader.GetString(properties, "name"),
+            Host = RacPropertyReader.GetString(properties, "host"),
+            Port = RacPropertyReader.GetPositiveInt32(properties, "port"),
+            SecurityLevel = RacPropertyReader.GetString(properties, "security-level"),
+            LoadBalancingMode = RacPropertyReader.GetString(properties, "load-balancing-mode"),
+            ExpirationTimeout = RacPropertyReader.GetInt32(properties, "expiration-timeout"),
+            LifetimeLimit = RacPropertyReader.GetInt32(properties, "lifetime-limit"),
+            MaxMemorySizeKb = RacPropertyReader.GetInt64(properties, "max-memory-size"),
+            MaxMemoryTimeLimit = RacPropertyReader.GetInt32(properties, "max-memory-time-limit"),
+            SessionFaultToleranceLevel = RacPropertyReader.GetInt32(properties, "session-fault-tolerance-level"),
+            ErrorsCountThreshold = RacPropertyReader.GetInt32(properties, "errors-count-threshold"),
+            KillProblemProcesses = RacPropertyReader.GetBool(properties, "kill-problem-processes"),
+            KillByMemoryWithDump = RacPropertyReader.GetBool(properties, "kill-by-memory-with-dump"),
+            AllowAccessRightAuditEventsRecording = RacPropertyReader.GetBool(properties, "allow-access-right-audit-events-recording"),
+            PingPeriodMs = RacPropertyReader.GetInt32(properties, "ping-period"),
+            PingTimeoutMs = RacPropertyReader.GetInt32(properties, "ping-timeout"),
+            RestartSchedule = RacPropertyReader.GetString(properties, "restart-schedule"),
             Properties = properties
         };
-    }
-
-    private static string? NormalizeValue(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return null;
-        }
-
-        var trimmed = value.Trim();
-        return trimmed.Length >= 2 && trimmed.StartsWith('"') && trimmed.EndsWith('"')
-            ? trimmed[1..^1]
-            : trimmed;
     }
 }

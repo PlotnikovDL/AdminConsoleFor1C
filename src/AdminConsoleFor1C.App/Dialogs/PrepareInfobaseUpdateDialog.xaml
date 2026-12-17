@@ -8,7 +8,8 @@
     Title="Подготовка к обновлению"
     CloseButtonText="Закрыть"
     DefaultButton="Close"
-    Closing="Dialog_Closing">
+    Closing="Dialog_Closing"
+    Style="{StaticResource DefaultContentDialogStyle}">
     <ContentDialog.Resources>
         <x:Double x:Key="ContentDialogMaxWidth">820</x:Double>
     </ContentDialog.Resources>

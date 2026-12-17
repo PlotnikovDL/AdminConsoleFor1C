@@ -15,7 +15,8 @@ try {
 
     foreach ($checkProject in @(
         'tests/AdminConsoleFor1C.InfobaseStateChecks/AdminConsoleFor1C.InfobaseStateChecks.csproj',
-        'tests/AdminConsoleFor1C.SessionStateChecks/AdminConsoleFor1C.SessionStateChecks.csproj'
+        'tests/AdminConsoleFor1C.SessionStateChecks/AdminConsoleFor1C.SessionStateChecks.csproj',
+        'tests/AdminConsoleFor1C.ClusterLicenseStateChecks/AdminConsoleFor1C.ClusterLicenseStateChecks.csproj'
     )) {
         & dotnet run --project $checkProject -c $Configuration
         if ($LASTEXITCODE -ne 0) { throw "State check $checkProject failed with exit code $LASTEXITCODE." }

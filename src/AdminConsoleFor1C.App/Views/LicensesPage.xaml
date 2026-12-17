@@ -1,0 +1,392 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="AdminConsoleFor1C.App.Views.LicensesPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:AdminConsoleFor1C.App.Controls"
+    xmlns:ic="using:FluentIcons.WinUI"
+    xmlns:tv="using:WinUI.TableView">
+    <Grid x:Name="PageLayoutRoot" Padding="{StaticResource AdminConsoleWorkspacePagePadding}" RowSpacing="16">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="DefaultLayout">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="720" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="PageLayoutRoot.Padding" Value="{StaticResource AdminConsoleWorkspacePagePadding}" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="NarrowLayout">
+                    <VisualState.Setters>
+                        <Setter Target="PageLayoutRoot.Padding" Value="{StaticResource AdminConsoleWorkspacePageNarrowPadding}" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Spacing="4">
+            <TextBlock Text="Лицензии" Style="{StaticResource AdminConsolePageTitleTextBlockStyle}" />
+            <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <InfoBar IsOpen="{Binding HasDiscoveryError}" Message="{Binding DiscoveryError}" Severity="Warning" IsClosable="False" />
+        </StackPanel>
+
+        <Border
+            x:Name="LicensesWorkspace"
+            Grid.Row="1"
+            CornerRadius="8"
+            BorderThickness="1"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            Background="{ThemeResource LayerFillColorDefaultBrush}">
+            <ScrollViewer
+                x:Name="WorkspaceScroll"
+                HorizontalScrollBarVisibility="Disabled"
+                VerticalScrollBarVisibility="Auto"
+                SizeChanged="WorkspaceScroll_SizeChanged">
+            <Grid x:Name="WorkspaceContentGrid">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" MinHeight="220" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <StackPanel x:Name="WorkspaceHeaderStack" SizeChanged="WorkspaceHeaderStack_SizeChanged">
+                <CommandBar Padding="4,0" HorizontalAlignment="Left" Background="Transparent" DefaultLabelPosition="Right" IsDynamicOverflowEnabled="True">
+                    <AppBarButton Label="Обновить" Command="{Binding RefreshScopeCommand}" ToolTipService.ToolTip="Обновить занятые лицензии выбранной области (F5)" AutomationProperties.AutomationId="RefreshLicenses">
+                        <AppBarButton.Icon><ic:FluentIcon Icon="ArrowClockwise" IconSize="Size20" /></AppBarButton.Icon>
+                    </AppBarButton>
+                    <AppBarButton Label="Отмена" Command="{Binding CancelRefreshCommand}" Visibility="{Binding CanCancel, Converter={StaticResource BoolToVisibilityConverter}}" ToolTipService.ToolTip="Остановить текущее обновление (Esc)" AutomationProperties.AutomationId="CancelRefreshLicenses">
+                        <AppBarButton.Icon><ic:FluentIcon Icon="Dismiss" IconSize="Size20" /></AppBarButton.Icon>
+                    </AppBarButton>
+                    <AppBarButton Label="Добавить сервер" Click="AddServer_Click" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="AddServerConnection">
+                        <AppBarButton.Icon><ic:FluentIcon Icon="Add" IconSize="Size20" /></AppBarButton.Icon>
+                    </AppBarButton>
+                    <AppBarButton Label="Подключение" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="ServerConnectionMenu">
+                        <AppBarButton.Icon><ic:FluentIcon Icon="Settings" IconSize="Size20" /></AppBarButton.Icon>
+                        <AppBarButton.Flyout>
+                            <MenuFlyout>
+                                <MenuFlyoutItem Text="Обновить все серверы" Command="{Binding RefreshAllCommand}" />
+                                <MenuFlyoutSeparator />
+                                <MenuFlyoutItem Text="Изменить подключение…" Click="EditServer_Click" IsEnabled="{Binding CanManageSelected}" />
+                                <MenuFlyoutItem Text="Удалить подключение…" Click="RemoveConnection_Click" IsEnabled="{Binding CanRemoveSelected}" />
+                            </MenuFlyout>
+                        </AppBarButton.Flyout>
+                    </AppBarButton>
+                    <AppBarToggleButton x:Name="AutoRefresh" Label="Автообновление" IsChecked="{Binding IsAutoRefreshEnabled, Mode=TwoWay}" ToolTipService.ToolTip="Обновлять занятые лицензии автоматически, пока раздел открыт">
+                        <AppBarToggleButton.Icon><ic:FluentIcon Icon="ArrowSync" IconSize="Size20" /></AppBarToggleButton.Icon>
+                    </AppBarToggleButton>
+                </CommandBar>
+
+                <InfoBar x:Name="MessageInfoBar" Margin="12,4,12,4" IsOpen="False" Message="{Binding Message}" Severity="{Binding MessageSeverity}" IsClosable="True" Closed="MessageInfoBar_Closed" Visibility="{Binding HasMessage, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                <controls:CollapsibleErrorInfoBar
+                    Title="Подключение"
+                    IsOpen="{Binding HasConnectionError}"
+                    Message="{Binding ConnectionErrors}"
+                    Severity="{Binding ConnectionErrorSeverity}"
+                    ItemCount="{Binding ConnectionErrorCount}"
+                    ToggleAutomationId="ToggleLicenseConnectionErrors"
+                    CopyAutomationId="CopyLicenseConnectionErrors" />
+
+                <controls:CollapsibleErrorInfoBar
+                    Title="Версия платформы"
+                    IsOpen="{Binding HasConnectionWarning}"
+                    Message="{Binding ConnectionWarnings}"
+                    Severity="Warning"
+                    ItemCount="{Binding ConnectionWarningCount}"
+                    ToggleAutomationId="ToggleLicenseConnectionWarnings"
+                    CopyAutomationId="CopyLicenseConnectionWarnings" />
+
+                <Grid x:Name="SummaryHost" HorizontalAlignment="Stretch" SizeChanged="ControlsHost_SizeChanged">
+                    <Grid x:Name="SummaryGrid" Margin="16,4,16,4" HorizontalAlignment="Left" ColumnSpacing="10" RowSpacing="10" MaxWidth="1320">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="SummaryCardTotal" Style="{StaticResource AdminConsoleDetailCardBorderStyle}" Padding="12,8">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Всего занято" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                                <TextBlock Text="{Binding Summary.TotalCount}" Style="{StaticResource SubtitleTextBlockStyle}" Typography.NumeralAlignment="Tabular" AutomationProperties.AutomationId="LicensesSummaryTotal" />
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="SummaryCardClient" Grid.Column="1" Style="{StaticResource AdminConsoleDetailCardBorderStyle}" Padding="12,8">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Клиентские" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                                <TextBlock Text="{Binding Summary.ClientCount}" Style="{StaticResource SubtitleTextBlockStyle}" Typography.NumeralAlignment="Tabular" AutomationProperties.AutomationId="LicensesSummaryClient" />
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="SummaryCardServer" Grid.Column="2" Style="{StaticResource AdminConsoleDetailCardBorderStyle}" Padding="12,8">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Серверные" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                                <TextBlock Text="{Binding Summary.ServerCount}" Style="{StaticResource SubtitleTextBlockStyle}" Typography.NumeralAlignment="Tabular" AutomationProperties.AutomationId="LicensesSummaryServer" />
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="SummaryCardSoft" Grid.Column="3" Style="{StaticResource AdminConsoleDetailCardBorderStyle}" Padding="12,8">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Программные" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                                <TextBlock Text="{Binding Summary.SoftCount}" Style="{StaticResource SubtitleTextBlockStyle}" Typography.NumeralAlignment="Tabular" AutomationProperties.AutomationId="LicensesSummarySoft" />
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="SummaryCardHasp" Grid.Column="4" Style="{StaticResource AdminConsoleDetailCardBorderStyle}" Padding="12,8">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Аппаратные HASP" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                                <TextBlock Text="{Binding Summary.HaspCount}" Style="{StaticResource SubtitleTextBlockStyle}" Typography.NumeralAlignment="Tabular" AutomationProperties.AutomationId="LicensesSummaryHasp" />
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="SummaryCardIssued" Grid.Column="5" Style="{StaticResource AdminConsoleDetailCardBorderStyle}" Padding="12,8">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Выданы сервером" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                                <TextBlock Text="{Binding Summary.IssuedByServerCount}" Style="{StaticResource SubtitleTextBlockStyle}" Typography.NumeralAlignment="Tabular" AutomationProperties.AutomationId="LicensesSummaryIssued" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Grid>
+
+                <Grid x:Name="FiltersHost" HorizontalAlignment="Stretch">
+                    <Grid x:Name="FiltersGrid" Margin="16,8,16,14" HorizontalAlignment="Left" ColumnSpacing="12" RowSpacing="10" MaxWidth="1320">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.1*" />
+                            <ColumnDefinition Width="1.1*" />
+                            <ColumnDefinition Width="0.9*" />
+                            <ColumnDefinition Width="1.0*" />
+                            <ColumnDefinition Width="1.9*" />
+                        </Grid.ColumnDefinitions>
+                        <ComboBox
+                            x:Name="ServerFilter"
+                            HorizontalAlignment="Stretch"
+                            AutomationProperties.AutomationId="LicenseServerFilter"
+                            Header="Сервер"
+                            IsEnabled="{Binding Scope.CanEditScope}"
+                            ItemTemplate="{StaticResource ServerScopeFilterTemplate}"
+                            ItemsSource="{Binding Scope.ConnectionFilters}"
+                            SelectedItem="{Binding Scope.ConnectionFilter, Mode=TwoWay}" />
+                        <ComboBox
+                            x:Name="ClusterFilter"
+                            Grid.Column="1"
+                            HorizontalAlignment="Stretch"
+                            AutomationProperties.AutomationId="LicenseClusterFilter"
+                            Header="Кластер"
+                            IsEnabled="{Binding Scope.CanEditScope}"
+                            ItemTemplate="{StaticResource ServerDataScopeFilterTemplate}"
+                            ItemsSource="{Binding Scope.Clusters}"
+                            SelectedItem="{Binding Scope.SelectedCluster, Mode=TwoWay}" />
+                        <ComboBox
+                            x:Name="CategoryFilter"
+                            Grid.Column="2"
+                            HorizontalAlignment="Stretch"
+                            AutomationProperties.AutomationId="LicenseCategoryFilter"
+                            Header="Категория"
+                            DisplayMemberPath="Label"
+                            ItemsSource="{Binding CategoryOptions}"
+                            SelectedItem="{Binding SelectedCategory, Mode=TwoWay}" />
+                        <ComboBox
+                            x:Name="TypeFilter"
+                            Grid.Column="3"
+                            HorizontalAlignment="Stretch"
+                            AutomationProperties.AutomationId="LicenseTypeFilter"
+                            Header="Тип"
+                            DisplayMemberPath="Label"
+                            ItemsSource="{Binding TypeOptions}"
+                            SelectedItem="{Binding SelectedType, Mode=TwoWay}" />
+                        <TextBox
+                            x:Name="SearchBox"
+                            Grid.Column="4"
+                            AutomationProperties.AutomationId="LicenseSearch"
+                            Header="Поиск"
+                            PlaceholderText="{Binding Scope.SearchPlaceholder}"
+                            Text="{Binding Scope.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            ToolTipService.ToolTip="Поиск по пользователю, базе, компьютеру, серии, представлению, файлу, rmngr и PID (Ctrl+F, очистка - Esc)" />
+                    </Grid>
+                </Grid>
+                </StackPanel>
+
+                <Grid Grid.Row="1" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="TableColumn" Width="*" MinWidth="260" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Grid>
+                        <tv:TableView
+                            x:Name="LicensesTable"
+                            AutoGenerateColumns="False"
+                            IsReadOnly="True"
+                            SelectionMode="Single"
+                            SelectionUnit="Row"
+                            CanSortColumns="True"
+                            CanResizeColumns="True"
+                            CanReorderColumns="True"
+                            CanFilterColumns="False"
+                            ShowExportOptions="False"
+                            CornerButtonMode="None"
+                            HeadersVisibility="Columns"
+                            RowMinHeight="36"
+                            RowHeight="36"
+                            GridLinesVisibility="Horizontal"
+                            HeaderGridLinesVisibility="Vertical"
+                            BorderThickness="0"
+                            ItemsSource="{Binding Licenses}"
+                            SelectionChanged="LicensesTable_SelectionChanged"
+                            CopyToClipboard="LicensesTable_CopyToClipboard"
+                            AutomationProperties.AutomationId="LicensesList">
+                            <tv:TableView.Columns>
+                                <tv:TableViewTextColumn Header="Категория" Binding="{Binding CategoryText}" SortMemberPath="CategoryText" Width="116" MinWidth="98" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
+                                <tv:TableViewTextColumn Header="Тип" Binding="{Binding LicenseKindText}" SortMemberPath="LicenseKindText" Width="136" MinWidth="108" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
+                                <tv:TableViewTemplateColumn Header="Владелец" CanSort="True" SortMemberPath="OwnerText" ClipboardContentBinding="{Binding OwnerText}" Width="210" MinWidth="130">
+                                    <tv:TableViewTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding OwnerText}" Style="{StaticResource AdminConsoleTableCellStrongTextStyle}" ToolTipService.ToolTip="{Binding OwnerTooltip}" />
+                                        </DataTemplate>
+                                    </tv:TableViewTemplateColumn.CellTemplate>
+                                </tv:TableViewTemplateColumn>
+                                <tv:TableViewTemplateColumn Header="База / процесс" CanSort="True" SortMemberPath="TargetText" ClipboardContentBinding="{Binding TargetText}" Width="165" MinWidth="110">
+                                    <tv:TableViewTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding TargetText}" Style="{StaticResource AdminConsoleTableCellTextStyle}" ToolTipService.ToolTip="{Binding TargetTooltip}" />
+                                        </DataTemplate>
+                                    </tv:TableViewTemplateColumn.CellTemplate>
+                                </tv:TableViewTemplateColumn>
+                                <tv:TableViewTextColumn Header="Компьютер" Binding="{Binding HostText}" SortMemberPath="HostText" Width="130" MinWidth="95" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
+                                <tv:TableViewTextColumn Header="Выдана" Binding="{Binding IssuedByText}" SortMemberPath="IssuedByText" Width="100" MinWidth="86" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
+                                <tv:TableViewTextColumn Header="Режим" Binding="{Binding NetText}" SortMemberPath="NetText" Width="100" MinWidth="86" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
+                                <tv:TableViewTemplateColumn Header="Лимит" CanSort="True" SortMemberPath="MaxUsersSort" ClipboardContentBinding="{Binding MaxUsersText}" Width="78" MinWidth="68">
+                                    <tv:TableViewTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding MaxUsersText}" Style="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" ToolTipService.ToolTip="{Binding MaxUsersDetailText}" />
+                                        </DataTemplate>
+                                    </tv:TableViewTemplateColumn.CellTemplate>
+                                </tv:TableViewTemplateColumn>
+                                <tv:TableViewTemplateColumn Header="Серия" CanSort="True" SortMemberPath="SeriesText" ClipboardContentBinding="{Binding SeriesText}" Width="125" MinWidth="90">
+                                    <tv:TableViewTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding SeriesText}" Style="{StaticResource AdminConsoleTableCellTabularTextStyle}" ToolTipService.ToolTip="{Binding SeriesText}" />
+                                        </DataTemplate>
+                                    </tv:TableViewTemplateColumn.CellTemplate>
+                                </tv:TableViewTemplateColumn>
+                                <tv:TableViewTemplateColumn Header="Представление" CanSort="True" SortMemberPath="ShortPresentationText" ClipboardContentBinding="{Binding ShortPresentationText}" Width="210" MinWidth="130">
+                                    <tv:TableViewTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding ShortPresentationText}" Style="{StaticResource AdminConsoleTableCellTextStyle}" ToolTipService.ToolTip="{Binding FullPresentationText}" />
+                                        </DataTemplate>
+                                    </tv:TableViewTemplateColumn.CellTemplate>
+                                </tv:TableViewTemplateColumn>
+                                <tv:TableViewTemplateColumn Header="Сервер" CanSort="True" SortMemberPath="ServerCellText" ClipboardContentBinding="{Binding ServerCellText}" Width="175" MinWidth="120">
+                                    <tv:TableViewTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding ServerCellText}" Style="{StaticResource AdminConsoleTableCellTabularTextStyle}" ToolTipService.ToolTip="{Binding ServerDetails}" />
+                                        </DataTemplate>
+                                    </tv:TableViewTemplateColumn.CellTemplate>
+                                </tv:TableViewTemplateColumn>
+                                <tv:TableViewTextColumn Header="Кластер" Binding="{Binding ClusterDisplayText}" SortMemberPath="ClusterDisplayText" Width="165" MinWidth="115" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
+                            </tv:TableView.Columns>
+                        </tv:TableView>
+                        <TextBlock x:Name="EmptyState" TextWrapping="Wrap" MaxWidth="520" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
+                    </Grid>
+
+                    <Border
+                        x:Name="DetailsPane"
+                        Grid.Column="1"
+                        Width="360"
+                        BorderThickness="1,0,0,0"
+                        BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                        Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                        Visibility="{Binding HasSelectedLicense, Converter={StaticResource BoolToVisibilityConverter}}"
+                        AutomationProperties.AutomationId="LicenseDetailsPane">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <Grid Padding="16,12" ColumnSpacing="8" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="{Binding SelectedLicense.OwnerText}" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding SelectedLicense.OwnerText}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="{Binding SelectedLicense.CategoryText}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="·" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="{Binding SelectedLicense.LicenseKindText}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                </StackPanel>
+                                <Button Grid.Column="1" Click="CloseDetails_Click" ToolTipService.ToolTip="Скрыть панель деталей (Esc)" Style="{StaticResource AdminConsoleIconButtonStyle}" Padding="6">
+                                    <ic:FluentIcon Icon="Dismiss" IconSize="Size16" />
+                                </Button>
+                            </Grid>
+
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                <StackPanel Padding="16,12,16,16" Spacing="10">
+                                    <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Text="Сведения о лицензии" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                            <StackPanel Spacing="1"><TextBlock Text="Полное представление" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedLicense.FullPresentationText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                            <StackPanel Spacing="1"><TextBlock Text="Файл / источник" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedLicense.LicenseFileText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" FontFamily="Consolas" FontSize="12" /></StackPanel>
+                                            <StackPanel Spacing="1"><TextBlock Text="Серия" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedLicense.SeriesText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
+                                            <StackPanel Spacing="1"><TextBlock Text="Тип (rac)" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedLicense.LicenseTypeRawText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                            <StackPanel Spacing="1"><TextBlock Text="Выдана сервером" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedLicense.IssuedByDetailText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                            <StackPanel Spacing="1"><TextBlock Text="Режим (net)" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedLicense.NetText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                            <StackPanel Spacing="1"><TextBlock Text="Лимит пользователей" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedLicense.MaxUsersDetailText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
+                                            <StackPanel Spacing="1"><TextBlock Text="Менеджер лицензий (rmngr)" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedLicense.RmngrText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}" Visibility="{Binding SelectedLicense.IsSessionLicense, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Text="Сеанс" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                            <StackPanel Spacing="1"><TextBlock Text="Пользователь" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedLicense.UserNameText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                            <StackPanel Spacing="1"><TextBlock Text="Информационная база" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedLicense.InfobaseNameText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                            <StackPanel Spacing="1"><TextBlock Text="Приложение" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedLicense.ApplicationText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                            <StackPanel Spacing="1"><TextBlock Text="Компьютер" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedLicense.HostText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                            <StackPanel Spacing="1"><TextBlock Text="IP клиента" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedLicense.ClientIpText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
+                                            <StackPanel Spacing="1"><TextBlock Text="Номер сеанса" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedLicense.SessionIdText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
+                                            <StackPanel Spacing="1"><TextBlock Text="UUID сеанса" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedLicense.SessionUuidText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" FontFamily="Consolas" FontSize="12" /></StackPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}" Visibility="{Binding SelectedLicense.IsProcessLicense, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Text="Рабочий процесс" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                            <StackPanel Spacing="1"><TextBlock Text="Адрес процесса" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedLicense.ProcessAddressText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
+                                            <StackPanel Spacing="1"><TextBlock Text="PID" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedLicense.ProcessPidText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
+                                            <StackPanel Spacing="1"><TextBlock Text="UUID процесса" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedLicense.ProcessUuidText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" FontFamily="Consolas" FontSize="12" /></StackPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Text="Сервер и кластер" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                            <StackPanel Spacing="1"><TextBlock Text="Сервер" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedLicense.ServerCellText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                            <StackPanel Spacing="1"><TextBlock Text="Подключение" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedLicense.ServerDetails}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                            <StackPanel Spacing="1"><TextBlock Text="Кластер" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedLicense.ClusterDisplayText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                            <StackPanel Spacing="1"><TextBlock Text="UUID кластера" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedLicense.ClusterUuidText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" FontFamily="Consolas" FontSize="12" /></StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <Grid x:Name="WorkspaceFooter" Grid.Row="2" Padding="16,10" ColumnSpacing="12" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding ListSummary}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
+                    <ProgressRing Grid.Column="1" IsActive="{Binding IsBusy}" Width="16" Height="16" />
+                </Grid>
+            </Grid>
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</Page>

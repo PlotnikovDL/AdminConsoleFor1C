@@ -32,8 +32,10 @@ public sealed partial class ShellPage : Page
     {
         AdminConsoleSection.Agents => AgentsNavigationItem,
         AdminConsoleSection.Processes => ProcessesNavigationItem,
+        AdminConsoleSection.Clusters => ClustersNavigationItem,
         AdminConsoleSection.Infobases => InfobasesNavigationItem,
         AdminConsoleSection.Sessions => SessionsNavigationItem,
+        AdminConsoleSection.Licenses => LicensesNavigationItem,
         AdminConsoleSection.Settings => SettingsNavigationItem,
         _ => null
     };
@@ -83,8 +85,10 @@ public sealed partial class ShellPage : Page
         {
             AdminConsoleSection.Agents => typeof(AgentsPage),
             AdminConsoleSection.Processes => typeof(ProcessesPage),
+            AdminConsoleSection.Clusters => typeof(ClustersPage),
             AdminConsoleSection.Infobases => typeof(InfobasesPage),
             AdminConsoleSection.Sessions => typeof(SessionsPage),
+            AdminConsoleSection.Licenses => typeof(LicensesPage),
             AdminConsoleSection.Settings => typeof(SettingsPage),
             _ => null
         };

@@ -35,7 +35,7 @@
       EntryPoint="$targetentrypoint$">
       <uap:VisualElements
         DisplayName="Центр администрирования 1С"
-        Description="Службы, процессы, информационные базы и сеансы 1С"
+        Description="Службы, процессы, кластеры, информационные базы, сеансы и лицензии 1С"
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png">

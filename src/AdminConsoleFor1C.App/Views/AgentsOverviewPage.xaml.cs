@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using AdminConsoleFor1C.App.Dialogs;
 using AdminConsoleFor1C.App.ViewModels;
 using AdminConsoleFor1C.Application.Services;
@@ -17,12 +18,52 @@ public sealed partial class AgentsOverviewPage : Page
     public AgentsOverviewPage()
     {
         InitializeComponent();
+        Loaded += AgentsOverviewPage_Loaded;
+        Unloaded += AgentsOverviewPage_Unloaded;
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
+        if (viewModel is not null)
+            viewModel.PropertyChanged -= ViewModel_PropertyChanged;
         viewModel = (AgentsPageViewModel)e.Parameter;
         DataContext = viewModel;
+        if (IsLoaded)
+            viewModel.PropertyChanged += ViewModel_PropertyChanged;
+        SyncServiceOperationInfoBar();
+    }
+
+    private void AgentsOverviewPage_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (viewModel is null) return;
+        viewModel.PropertyChanged -= ViewModel_PropertyChanged;
+        viewModel.PropertyChanged += ViewModel_PropertyChanged;
+        SyncServiceOperationInfoBar();
+    }
+
+    private void AgentsOverviewPage_Unloaded(object sender, RoutedEventArgs e)
+    {
+        if (viewModel is not null)
+            viewModel.PropertyChanged -= ViewModel_PropertyChanged;
+    }
+
+    private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is null or nameof(AgentsPageViewModel.HasServiceOperationMessage))
+            SyncServiceOperationInfoBar();
+    }
+
+    private void SyncServiceOperationInfoBar()
+    {
+        if (ServiceOperationInfoBar is null || viewModel is null) return;
+        if (ServiceOperationInfoBar.IsOpen != viewModel.HasServiceOperationMessage)
+            ServiceOperationInfoBar.IsOpen = viewModel.HasServiceOperationMessage;
+    }
+
+    private void ServiceOperationInfoBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
+    {
+        if (args.Reason == InfoBarCloseReason.CloseButton && viewModel is not null)
+            viewModel.ServiceOperationMessage = null;
     }
 
     private void ComponentCard_Click(object sender, RoutedEventArgs e)

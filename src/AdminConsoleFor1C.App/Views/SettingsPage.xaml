@@ -107,8 +107,8 @@
                         Text="Автообновление и таймауты" />
 
                     <controls:SettingsCard
-                        Description="Период обновления разделов «Информационные базы» и «Сеансы» при включённом автообновлении (от 5 до 3600 с)"
-                        Header="Интервал автообновления ИБ и сеансов (сек)">
+                        Description="Период обновления разделов «Кластеры», «Информационные базы», «Сеансы» и «Лицензии» при включённом автообновлении (от 5 до 3600 с)"
+                        Header="Интервал автообновления данных кластера (сек)">
                         <controls:SettingsCard.HeaderIcon>
                             <ic:FluentIcon Icon="ArrowSync" IconSize="Size20" IconVariant="Regular" />
                         </controls:SettingsCard.HeaderIcon>

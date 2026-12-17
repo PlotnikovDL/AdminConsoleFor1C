@@ -40,3 +40,7 @@ jobs:
       - name: Run SessionStateChecks
         shell: pwsh
         run: dotnet run --project tests/AdminConsoleFor1C.SessionStateChecks/AdminConsoleFor1C.SessionStateChecks.csproj -c Release
+
+      - name: Run ClusterLicenseStateChecks
+        shell: pwsh
+        run: dotnet run --project tests/AdminConsoleFor1C.ClusterLicenseStateChecks/AdminConsoleFor1C.ClusterLicenseStateChecks.csproj -c Release

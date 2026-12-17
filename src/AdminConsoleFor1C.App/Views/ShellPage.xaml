@@ -42,6 +42,18 @@
             </NavigationViewItem>
 
             <NavigationViewItem
+                x:Name="ClustersNavigationItem"
+                Content="Кластеры"
+                Tag="clusters">
+                <NavigationViewItem.Icon>
+                    <ic:FluentIcon
+                        Icon="ServerMultiple"
+                        IconSize="Size20"
+                        IconVariant="Regular" />
+                </NavigationViewItem.Icon>
+            </NavigationViewItem>
+
+            <NavigationViewItem
                 x:Name="InfobasesNavigationItem"
                 Content="Информационные базы"
                 Tag="infobases">
@@ -65,27 +77,10 @@
                 </NavigationViewItem.Icon>
             </NavigationViewItem>
 
-            <!-- Hidden until implemented in the next stage. -->
-            <NavigationViewItem
-                x:Name="ClustersNavigationItem"
-                Content="Кластеры"
-                IsEnabled="False"
-                Tag="clusters"
-                Visibility="Collapsed">
-                <NavigationViewItem.Icon>
-                    <ic:FluentIcon
-                        Icon="ServerMultiple"
-                        IconSize="Size20"
-                        IconVariant="Regular" />
-                </NavigationViewItem.Icon>
-            </NavigationViewItem>
-
             <NavigationViewItem
                 x:Name="LicensesNavigationItem"
                 Content="Лицензии"
-                IsEnabled="False"
-                Tag="licenses"
-                Visibility="Collapsed">
+                Tag="licenses">
                 <NavigationViewItem.Icon>
                     <ic:FluentIcon
                         Icon="Key"

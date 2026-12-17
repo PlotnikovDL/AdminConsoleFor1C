@@ -3,7 +3,8 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="Удаление службы" PrimaryButtonText="Удалить" CloseButtonText="Отмена"
-    DefaultButton="Close" PrimaryButtonClick="Delete_Click" Closing="Dialog_Closing">
+    DefaultButton="Close" PrimaryButtonClick="Delete_Click" Closing="Dialog_Closing"
+    Style="{StaticResource DefaultContentDialogStyle}">
     <StackPanel Spacing="16" MaxWidth="560">
         <TextBlock Text="Служба будет остановлена и удалена из Windows. Подключения пользователей к этому серверу будут прерваны."
             TextWrapping="Wrap" />

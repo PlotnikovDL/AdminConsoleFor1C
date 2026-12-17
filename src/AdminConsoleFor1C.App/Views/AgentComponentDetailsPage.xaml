@@ -15,6 +15,7 @@
             HorizontalAlignment="Stretch"
             Spacing="{StaticResource AdminConsoleSettingsCardSpacing}">
                 <InfoBar
+                    IsClosable="False"
                     IsOpen="{Binding HasError}"
                     Message="{Binding ErrorText}"
                     Severity="Error"
@@ -22,8 +23,11 @@
                     Visibility="{Binding ErrorInfoBarVisibility}" />
 
                 <InfoBar
+                    x:Name="ServiceOperationInfoBar"
                     Margin="0,8,0,0"
-                    IsOpen="{Binding HasServiceOperationMessage}"
+                    Closed="ServiceOperationInfoBar_Closed"
+                    IsClosable="True"
+                    IsOpen="False"
                     Message="{Binding ServiceOperationMessage}"
                     Severity="{Binding ServiceOperationSeverity}"
                     Title="{Binding ServiceOperationTitle}"

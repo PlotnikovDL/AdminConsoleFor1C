@@ -44,8 +44,10 @@ public static class AdminConsoleSections
     {
         return section is AdminConsoleSection.Agents
             or AdminConsoleSection.Processes
+            or AdminConsoleSection.Clusters
             or AdminConsoleSection.Infobases
             or AdminConsoleSection.Sessions
+            or AdminConsoleSection.Licenses
             or AdminConsoleSection.Settings;
     }
 

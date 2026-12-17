@@ -116,6 +116,7 @@
                     </Grid>
 
                     <InfoBar
+                        IsClosable="False"
                         IsOpen="{Binding HasError}"
                         Message="{Binding ErrorText}"
                         Severity="Error"
@@ -123,6 +124,7 @@
                         Visibility="{Binding ErrorInfoBarVisibility}" />
 
                     <InfoBar
+                        IsClosable="False"
                         IsOpen="{Binding HasServiceCorrelationWarning}"
                         Message="{Binding ServiceCorrelationWarningText}"
                         Severity="Warning"
@@ -130,7 +132,10 @@
                         Visibility="{Binding ServiceCorrelationWarningVisibility}" />
 
                     <InfoBar
-                        IsOpen="{Binding HasActionMessage}"
+                        x:Name="ActionInfoBar"
+                        Closed="ActionInfoBar_Closed"
+                        IsClosable="True"
+                        IsOpen="False"
                         Message="{Binding ActionMessage}"
                         Severity="{Binding ActionSeverity}"
                         Title="Управление процессом"

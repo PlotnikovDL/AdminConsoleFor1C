@@ -2,7 +2,7 @@
 
 Класс `RacOneCClusterInventory` и связанные неиспользуемые модели удалены при чистке мёртвого кода (исходная реализация сохранена в истории Git до коммита удаления, последний коммит с ними - `b634409`). Ниже зафиксированы команды `rac.exe`, параметры и замечания, которые использовались в этом коде и пригодятся при реализации экранов подробностей ИБ, переноса баз, кластеров и лицензий.
 
-Во всех примерах первым аргументом передаётся адрес сервера администрирования `ras.exe` (например, `127.0.0.1:<port>`). Для аутентификации администратора кластера (в актуальных клиентах `RacInfobaseClient` / `RacServerSessionClient`) добавляются `--cluster-user=<user>` и `--cluster-pwd=<password>`.
+Во всех примерах первым аргументом передаётся адрес сервера администрирования `ras.exe` (например, `127.0.0.1:<port>`). Для аутентификации администратора кластера (в актуальных клиентах `RacInfobaseClient`, `RacServerSessionClient`, `RacClusterClient`, `RacLicenseClient`) добавляются `--cluster-user=<user>` и `--cluster-pwd=<password>` (только для команд, принимающих эти параметры).
 
 ## Общие правила запуска
 
@@ -14,12 +14,21 @@
 
 ## Команды
 
-### Агент и кластеры
+### Агент, кластеры, серверы, менеджеры и процессы
 
-- Проверка версии агента (актуально): `rac <ras> agent version`
-- Список кластеров: `rac <ras> cluster list` (в `RacOneCClusterInventory` таймаут 6 с; в `TemporaryRasSessionFactory` - 20 с)
-- Список рабочих серверов кластера: `rac <ras> server list --cluster=<cluster-uuid>` (таймаут 6 с)
-  - Поля ответа: `server`, `agent-host`, `agent-port`, `port-range`, `name`, `using`, `infobases-limit`, `connections-limit`, `cluster-port`.
+Проверено на реальном `rac.exe` платформ 8.3 (8.3.27.2214) и 8.5 (8.5.1.1529):
+
+- Проверка версии агента: `rac <ras> agent version`
+- Список кластеров: `rac <ras> cluster list` (без `--cluster-user`)
+- Сведения о кластере: `rac <ras> cluster info --cluster=<cluster-uuid>`
+  - Важно: `cluster info` принимает только `--cluster=<uuid>` (без `--cluster-user` / `--cluster-pwd`).
+  - Поля ответа (совпадают для `cluster list` и `cluster info`): `cluster`, `host`, `port`, `name`, `expiration-timeout` (с), `lifetime-limit` (с), `max-memory-size` (КиБ), `max-memory-time-limit` (с), `security-level` (`0`/`1`/`2`), `session-fault-tolerance-level`, `load-balancing-mode` (`performance`/`memory`), `errors-count-threshold` (%), `kill-problem-processes` (`1`/`0`), `kill-by-memory-with-dump` (`1`/`0`), `allow-access-right-audit-events-recording` (`1`/`0`), `ping-period` (мс), `ping-timeout` (мс), `restart-schedule`.
+- Список рабочих серверов кластера: `rac <ras> server list --cluster=<cluster-uuid>` (с опциональной аутентификацией администратора кластера)
+  - Поля ответа: `server`, `agent-host`, `agent-port`, `port-range`, `name`, `using` (`main`/`normal`), `dedicate-managers` (`all`/`none`), `infobases-limit`, `memory-limit` (КиБ), `connections-limit`, `safe-working-processes-memory-limit` (байты), `safe-call-memory-limit` (байты), `cluster-port`, `critical-total-memory` (байты), `temporary-allowed-total-memory` (байты), `temporary-allowed-total-memory-time-limit` (с), `service-principal-name`, `restart-schedule`.
+- Список менеджеров кластера: `rac <ras> manager list --cluster=<cluster-uuid>` (с опциональной аутентификацией)
+  - Поля ответа: `manager`, `pid`, `using` (`main`/`normal`), `host`, `port`, `descr`.
+- Список рабочих процессов кластера: `rac <ras> process list --cluster=<cluster-uuid>` (с опциональной аутентификацией)
+  - Поля ответа: `process`, `host`, `port`, `pid`, `turned-on` (`yes`/`no`), `running` (`yes`/`no`), `started-at`, `use` (`used`/`unused`), `available-perfomance` (официальная опечатка 1С без буквы `r`, подтверждена в 8.3 и 8.5; парсер также принимает `available-performance`), `capacity`, `connections`, `memory-size` (КиБ, соответствует `PrivateMemorySize64 / 1024`), `memory-excess-time` (с), `selection-size`, `avg-call-time` (с), `avg-db-call-time` (с), `avg-lock-call-time` (с), `avg-server-call-time` (с), `avg-threads`, `reserve` (`yes`/`no`).
 
 ### Информационные базы
 
@@ -61,9 +70,15 @@
 
 ### Лицензии
 
-- Занятые серверные лицензии рабочих процессов (таймаут 6 с):
+Проверено на реальном `rac.exe` 8.3 и 8.5 (`RacLicenseClient`, только чтение, с опциональной аутентификацией администратора кластера):
+
+- Занятые серверные лицензии рабочих процессов:
   - `rac <ras> process list --cluster=<cluster-uuid> --licenses`
-  - Поля: `process`, `pid`, `server`, `port`, `license`, `license-file`.
-- Занятые клиентские лицензии сеансов (таймаут 6 с):
+  - Актуальные поля (8.3 / 8.5): `process`, `host`, `port`, `pid`, `full-name` (обычно URI файла лицензии `file://...lic`), `series`, `issued-by-server` (`yes`/`no`), `license-type` (`soft`/`HASP`), `net` (`yes`/`no`), `max-users-all`, `max-users-cur`, `rmngr-address`, `rmngr-port`, `rmngr-pid`, `short-presentation`, `full-presentation`. Также поддерживаются запасные поля `server`, `license`, `server-license`, `license-file`. Если лицензий нет, вывод пустой.
+- Занятые клиентские лицензии сеансов:
   - `rac <ras> session list --cluster=<cluster-uuid> --licenses`
-  - Поля: `session`, `session-id`, `user-name`, `host`, `app-id`, `client-license`, `series`, `issued-by-server` (`yes`/`no`), `license-type` (`HASP`/`soft`), `net` (`yes`/`no`), `max-users-all`, `max-users-cur`, `rmngr-pid`, `rmngr-address`, `rmngr-port`, `short-presentation`, `full-presentation`.
+  - Поля: `session`, `user-name`, `host`, `app-id`, `full-name`, `series`, `issued-by-server` (`yes`/`no`), `license-type` (`HASP`/`soft`), `net` (`yes`/`no`), `max-users-all`, `max-users-cur`, `rmngr-pid`, `rmngr-address`, `rmngr-port`, `short-presentation`, `full-presentation` (и запасные `session-id`, `infobase`, `client-license`, `license-file`).
+  - Замечания:
+    - Команда `session list --licenses` опускает `session-id`, `infobase` и `client-ip`, поэтому при наличии занятых клиентских лицензий `RacLicenseClient` дополнительно читает `session list` и `infobase summary list` для обогащения сведений о владельце и базе. На пустых кластерах без клиентских лицензий эти дополнительные запросы не выполняются.
+    - При получении лицензии на стороне клиента (`issued-by-server : no`) `rmngr-address` пуст, а `rmngr-port` равен `0` (трактуется как отсутствие порта).
+    - Парсер поддерживает как одноблочный формат (`session`/`process` и поля лицензии в одном блоке), так и несколько блоков лицензий подряд для одного владельца (последующие блоки без повторения `session`/`process`).

@@ -140,9 +140,13 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<IOneCRasSessionFactory>(sp => sp.GetRequiredService<PooledRasSessionFactory>());
         services.AddSingleton<IOneCInfobaseClient, RacInfobaseClient>();
         services.AddSingleton<IOneCServerSessionClient, RacServerSessionClient>();
+        services.AddSingleton<IOneCClusterClient, RacClusterClient>();
+        services.AddSingleton<IOneCLicenseClient, RacLicenseClient>();
         services.AddSingleton<IOneCServerConnectionTester, RacServerConnectionTester>();
         services.AddSingleton<OneCInfobaseInventoryReader>();
         services.AddSingleton<OneCServerSessionInventoryReader>();
+        services.AddSingleton<OneCClusterInventoryReader>();
+        services.AddSingleton<OneCLicenseInventoryReader>();
 
         services.AddSingleton(sp =>
         {
@@ -156,8 +160,10 @@ public partial class App : Microsoft.UI.Xaml.Application
             return registry;
         });
 
+        services.AddSingleton<ClustersPageViewModel>();
         services.AddSingleton<InfobasesPageViewModel>();
         services.AddSingleton<SessionsPageViewModel>();
+        services.AddSingleton<LicensesPageViewModel>();
         services.AddTransient<AgentsPageViewModel>();
         services.AddTransient<ProcessesPageViewModel>();
         services.AddTransient<SettingsPageViewModel>();

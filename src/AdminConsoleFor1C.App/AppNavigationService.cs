@@ -11,11 +11,14 @@ public sealed class AppNavigationService
     internal void SetCurrentSection(AdminConsoleSection section)
         => CurrentSection = section;
 
-    public void NavigateToInfobases(Guid? serverId = null)
-        => NavigationRequested?.Invoke(AdminConsoleSection.Infobases, new ScopeNavigationRequest(serverId));
+    public void NavigateToInfobases(Guid? serverId = null, string? clusterUuid = null)
+        => NavigationRequested?.Invoke(AdminConsoleSection.Infobases, new ScopeNavigationRequest(serverId, clusterUuid));
 
     public void NavigateToSessions(Guid? serverId = null, string? clusterUuid = null, string? infobaseUuid = null)
         => NavigationRequested?.Invoke(AdminConsoleSection.Sessions, new ScopeNavigationRequest(serverId, clusterUuid, infobaseUuid));
+
+    public void NavigateToLicenses(Guid? serverId = null, string? clusterUuid = null)
+        => NavigationRequested?.Invoke(AdminConsoleSection.Licenses, new ScopeNavigationRequest(serverId, clusterUuid));
 
     public void NavigateToSettings()
         => NavigationRequested?.Invoke(AdminConsoleSection.Settings, null);
