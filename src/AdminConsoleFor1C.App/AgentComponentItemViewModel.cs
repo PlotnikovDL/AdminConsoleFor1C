@@ -44,5 +44,9 @@ public sealed record AgentComponentItemViewModel
 
     public required bool CanRestartService { get; init; }
 
+    public bool IsKnownOneCService { get; init; }
+
     public bool HasService => !string.IsNullOrWhiteSpace(ServiceName);
+
+    public bool CanManageService => HasService && IsKnownOneCService;
 }

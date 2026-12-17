@@ -47,6 +47,8 @@ public sealed record OneCServiceInfo
         OneCServiceKind.ServerAgent => "Агент сервера",
         OneCServiceKind.AdministrationServer => "Сервер администрирования",
         OneCServiceKind.DebugServer => "Сервер отладки",
+        OneCServiceKind.RepositoryServer => "Сервер хранилища",
+        OneCServiceKind.StandaloneServer => "Автономный сервер",
         _ => "Служба 1С"
     };
 
@@ -75,7 +77,9 @@ public sealed record OneCServiceInfo
     private bool IsServerComponent => Kind is
         OneCServiceKind.ServerAgent
         or OneCServiceKind.AdministrationServer
-        or OneCServiceKind.DebugServer;
+        or OneCServiceKind.DebugServer
+        or OneCServiceKind.RepositoryServer
+        or OneCServiceKind.StandaloneServer;
 
     public string StartModeDisplayName => StartMode switch
     {

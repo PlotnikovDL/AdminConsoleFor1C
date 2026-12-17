@@ -11,8 +11,9 @@ internal static class AdminConsoleViewModelFactory
     private static SessionsPageViewModel? sessions;
     public static SessionsPageViewModel GetSessionsPageViewModel() => sessions ??= new(
         new RacServerSessionClient(new TemporaryRasSessionFactory()),
-        new JsonOneCServerConnectionStore(Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AdminConsoleFor1C", "server-connections.json")),
+        new JsonOneCServerConnectionStore(
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AdminConsoleFor1C", "server-connections.json"),
+            static warning => App.Logger.Warning("ServerConnectionStore", warning)),
         new AdminConsoleFor1C.Application.Services.LocalServerConnectionCatalog(new WindowsOneCServiceInventory(), Environment.MachineName));
 
     public static ServerConnectionEditorViewModel CreateConnectionEditorViewModel(
@@ -31,9 +32,7 @@ internal static class AdminConsoleViewModelFactory
             new WindowsOneCServiceInventory(),
             new WindowsOneCProcessInventory(),
             new WindowsOneCServiceCandidateInventory(),
-            new ElevatedWorkerOneCServiceController(
-                ElevatedWorkerPaths.ResolveWorkerPath(),
-                ElevatedWorkerPaths.ResolveResultDirectory()),
+            new ElevatedWorkerOneCServiceController(ElevatedWorkerPaths.ResolveWorkerPath()),
             new AgentComponentPresentationBuilder());
     }
 

@@ -31,34 +31,21 @@ public sealed partial class ShellPage : Page
             return;
         }
 
+        var pageType = section switch
+        {
+            AdminConsoleSection.Agents => typeof(AgentsPage),
+            AdminConsoleSection.Processes => typeof(ProcessesPage),
+            AdminConsoleSection.Infobases => typeof(InfobasesPage),
+            AdminConsoleSection.Sessions => typeof(SessionsPage),
+            _ => null
+        };
+
+        if (pageType is null)
+        {
+            return;
+        }
+
         currentSection = section;
-
-        if (section == AdminConsoleSection.Infobases)
-        {
-            ContentFrame.Navigate(typeof(InfobasesPage));
-            return;
-        }
-
-        if (section == AdminConsoleSection.Sessions)
-        {
-            ContentFrame.Navigate(typeof(SessionsPage));
-            return;
-        }
-
-        if (section == AdminConsoleSection.Agents)
-        {
-            ContentFrame.Navigate(typeof(AgentsPage));
-            return;
-        }
-
-        if (section == AdminConsoleSection.Processes)
-        {
-            ContentFrame.Navigate(typeof(ProcessesPage));
-            return;
-        }
-
-        ContentFrame.Navigate(
-            typeof(AdminConsolePlaceholderPage),
-            AdminConsoleSections.GetInfo(section));
+        ContentFrame.Navigate(pageType);
     }
 }

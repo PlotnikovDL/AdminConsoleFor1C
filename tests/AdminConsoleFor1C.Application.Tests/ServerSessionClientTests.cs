@@ -134,6 +134,68 @@ public sealed class ServerSessionClientTests
     }
 
     [Fact]
+    public async Task TerminateDeduplicatesAndMatchesUuidsIgnoringCase()
+    {
+        const string lowerSession = "22222222-2222-2222-2222-abcdefabcdef";
+        const string lowerInfobase = "33333333-3333-3333-3333-abcdefabcdef";
+        const string lowerCluster = "11111111-1111-1111-1111-abcdefabcdef";
+        var factory = new FakeFactory(args => args.Contains("info")
+            ? $"session : {lowerSession.ToUpperInvariant()}\ninfobase : {lowerInfobase.ToUpperInvariant()}\nuser-name : \"Иван\"\nhost : PC\napp-id : 1CV8C\nstarted-at : 2026-01-01T12:00:00\n"
+            : "");
+        var profile = Profile();
+        var session = new OneCSessionInfo
+        {
+            Uuid = lowerSession, InfobaseUuid = lowerInfobase, UserName = "Иван",
+            Host = "PC", Application = "1CV8C", StartedAt = "2026-01-01T12:00:00"
+        };
+        var duplicateUpper = new OneCSessionTarget(profile.Id, lowerCluster.ToUpperInvariant(), session with { Uuid = lowerSession.ToUpperInvariant() });
+
+        var results = await new RacServerSessionClient(factory).TerminateAsync(profile, null, [new(profile.Id, lowerCluster, session), duplicateUpper], "Stop");
+
+        Assert.True(Assert.Single(results).Success);
+        Assert.Single(Assert.Single(factory.Sessions).Commands, c => c.Contains("terminate"));
+    }
+
+    [Fact]
+    public async Task TerminateFailsOnlySessionWithoutInfobaseUuidAndProcessesRest()
+    {
+        var factory = new FakeFactory(args => args.Contains("info") ? SessionOutput() : "");
+        var profile = Profile();
+        var valid = Target(profile);
+        var missingInfobase = new OneCSessionTarget(profile.Id, Cluster, new OneCSessionInfo
+        {
+            Uuid = "44444444-4444-4444-4444-444444444444",
+            InfobaseUuid = null,
+            UserName = "Фоновый"
+        });
+
+        var results = await new RacServerSessionClient(factory).TerminateAsync(profile, null, [missingInfobase, valid], "Stop");
+
+        Assert.Equal(2, results.Count);
+        Assert.False(results[0].Success);
+        Assert.Equal(missingInfobase.Session.Uuid, results[0].SessionUuid);
+        Assert.True(results[1].Success);
+        Assert.Equal(valid.Session.Uuid, results[1].SessionUuid);
+    }
+
+    [Fact]
+    public async Task TerminateDoesNotOpenBridgeWhenAllTargetsLackInfobaseUuid()
+    {
+        var factory = new FakeFactory(_ => "");
+        var profile = Profile();
+        var missingInfobase = new OneCSessionTarget(profile.Id, Cluster, new OneCSessionInfo
+        {
+            Uuid = "44444444-4444-4444-4444-444444444444",
+            InfobaseUuid = null
+        });
+
+        var results = await new RacServerSessionClient(factory).TerminateAsync(profile, null, [missingInfobase], "Stop");
+
+        Assert.False(Assert.Single(results).Success);
+        Assert.Empty(factory.Opened);
+    }
+
+    [Fact]
     public async Task AuthenticationFailureIsVisibleAndRedactsPassword()
     {
         const string secret = "test-only-secret";
@@ -163,6 +225,49 @@ public sealed class ServerSessionClientTests
             Assert.Equal("corrupt data", await File.ReadAllTextAsync(path));
         }
         finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task ConnectionStoreSkipsSingleBrokenOrDuplicateProfileAndBacksUpOnSave()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "connections-resilience-" + Guid.NewGuid().ToString("N") + ".json");
+        var backupPath = path + ".bak";
+        try
+        {
+            var valid = Profile();
+            var rawJson = System.Text.Json.JsonSerializer.Serialize(new object?[]
+            {
+                valid,
+                null,
+                new { Id = Guid.NewGuid(), Name = "Broken", Host = "bad host with spaces", AgentPort = 99999 },
+                new { NotAProfile = true },
+                valid // duplicate Id
+            });
+            await File.WriteAllTextAsync(path, rawJson);
+
+            var warnings = new List<string>();
+            var store = new JsonOneCServerConnectionStore(path, warnings.Add);
+            var loaded = await store.LoadAsync();
+
+            Assert.Equal(valid, Assert.Single(loaded));
+            Assert.Equal(4, warnings.Count);
+            Assert.Equal(4, store.LastLoadWarnings.Count);
+            Assert.Equal(rawJson, await File.ReadAllTextAsync(path));
+
+            await store.SaveAsync(loaded);
+            Assert.True(File.Exists(backupPath));
+            Assert.Equal(rawJson, await File.ReadAllTextAsync(backupPath));
+            Assert.Equal(valid, Assert.Single(await store.LoadAsync()));
+            Assert.Empty(store.LastLoadWarnings);
+
+            await File.WriteAllTextAsync(path, "{}");
+            await Assert.ThrowsAsync<InvalidDataException>(() => store.LoadAsync());
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+            if (File.Exists(backupPath)) File.Delete(backupPath);
+        }
     }
 
     private sealed class FakeFactory(Func<IReadOnlyList<string>, string> response,

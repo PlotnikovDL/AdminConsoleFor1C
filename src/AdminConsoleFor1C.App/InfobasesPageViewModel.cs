@@ -233,22 +233,9 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanEdit))]
     private Task ConnectAllAsync() => ReadScopeAsync(null);
     [RelayCommand(CanExecute = nameof(CanEdit))]
-    private Task ConnectScopeAsync() => RefreshAsync();
-    [RelayCommand(CanExecute = nameof(CanEdit))]
     public Task RefreshAsync() => ReadScopeAsync(SelectedServer?.Profile.Id ?? SelectedCluster?.ServerId ?? InfobaseFilter?.ServerId);
     [RelayCommand(CanExecute = nameof(CanEdit))]
     private Task RefreshAllAsync() => ReadScopeAsync(null);
-    [RelayCommand(CanExecute = nameof(CanManageSelected))]
-    private void DisconnectSelected()
-    {
-        if (SelectedServer is not { } connection) return;
-        connection.IsMonitoring = false;
-        connection.IsConnected = false;
-        connection.Error = null;
-        connection.Status = "Не подключён";
-        snapshots.Remove(connection.Profile.Id);
-        RebuildServerFilters();
-    }
 
     private Task ReadScopeAsync(Guid? serverId)
     {
@@ -374,10 +361,8 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
     {
         RefreshCommand.NotifyCanExecuteChanged();
         RefreshAllCommand.NotifyCanExecuteChanged();
-        ConnectScopeCommand.NotifyCanExecuteChanged();
         ConnectAllCommand.NotifyCanExecuteChanged();
         ConnectSelectedCommand.NotifyCanExecuteChanged();
-        DisconnectSelectedCommand.NotifyCanExecuteChanged();
     }
 }
 

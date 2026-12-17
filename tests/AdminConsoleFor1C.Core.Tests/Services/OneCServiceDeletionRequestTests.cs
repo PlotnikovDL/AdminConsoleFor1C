@@ -30,6 +30,20 @@ public sealed class OneCServiceDeletionRequestTests
         Assert.Null(Request(null).ValidateAndGetDataDirectory([Service() with { DataDirectory = null }]));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(DataPath)]
+    public void RejectsUnknownServiceKindEvenWithoutDataDirectory(string? dataDirectory)
+    {
+        var unknown = Service() with
+        {
+            Kind = OneCServiceKind.Unknown,
+            ExecutablePath = @"C:\Windows\System32\svchost.exe"
+        };
+
+        Assert.Throws<InvalidOperationException>(() => Request(dataDirectory).ValidateAndGetDataDirectory([unknown]));
+    }
+
     [Fact]
     public void RejectsChangedServiceOrDirectory()
     {

@@ -154,6 +154,69 @@ public sealed class InfobaseClientTests
     }
 
     [Fact]
+    public async Task ExplicitRacRejectionIsNotMarkedUncertainAndRedactsSecrets()
+    {
+        var factory = new FakeFactory(args => args.Contains("create")
+            ? throw new RacCommandFailedException(1, "FATAL: password authentication failed for user sa (cluster-secret / db-secret)")
+            : Response(args));
+        var profile = Profile();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => new RacInfobaseClient(factory)
+            .CreateAsync(profile, new(profile.Id, Cluster), Options, "cluster-secret", "db-secret"));
+
+        Assert.IsNotType<OneCInfobaseCreationUncertainException>(error);
+        Assert.Contains("password authentication failed", error.Message);
+        Assert.DoesNotContain("cluster-secret", error.ToString());
+        Assert.DoesNotContain("db-secret", error.ToString());
+    }
+
+    [Theory]
+    [InlineData("Удаленный хост принудительно разорвал существующее подключение (10054)", true)]
+    [InlineData("Connection reset by peer", true)]
+    [InlineData("Превышено время ожидания операции", true)]
+    [InlineData("Operation timed out", true)]
+    [InlineData("Команда rac.exe завершилась с кодом 1 без сообщения.", false)]
+    public async Task TransportOrEmptyRacFailureRemainsUncertain(string message, bool hasDiagnostic)
+    {
+        var factory = new FakeFactory(args => args.Contains("create")
+            ? throw new RacCommandFailedException(1, message + " db-secret", hasDiagnostic)
+            : Response(args));
+        var profile = Profile();
+
+        var error = await Assert.ThrowsAsync<OneCInfobaseCreationUncertainException>(() => new RacInfobaseClient(factory)
+            .CreateAsync(profile, new(profile.Id, Cluster), Options, "cluster-secret", "db-secret"));
+
+        Assert.DoesNotContain("db-secret", error.ToString());
+    }
+
+    [Fact]
+    public async Task CreateMatchesClusterUuidIgnoringCase()
+    {
+        const string mixedCluster = "a1b2c3d4-1111-1111-1111-111111111111";
+        var factory = new FakeFactory(args => args[0] switch
+        {
+            "agent" => "version : 8.3.27.2170\n",
+            "cluster" => $"cluster : {mixedCluster.ToUpperInvariant()}\nhost : remote.test\nport : 1541\n",
+            _ => args.Contains("create") ? $"infobase : {DatabaseId}\n" : ""
+        });
+        var profile = Profile();
+        var cluster = new OneCClusterInfo { Uuid = mixedCluster, Host = "remote.test", Port = 1541 };
+
+        var id = await new RacInfobaseClient(factory).CreateAsync(profile, new(profile.Id, cluster), Options, null, null);
+        Assert.Equal(DatabaseId, id);
+    }
+
+    [Fact]
+    public async Task DisposeFailureAfterConfirmedUuidDoesNotTurnIntoUncertain()
+    {
+        var factory = new FakeFactory(Response, throwOnDispose: true);
+        var profile = Profile();
+
+        var id = await new RacInfobaseClient(factory).CreateAsync(profile, new(profile.Id, Cluster), Options, null, null);
+        Assert.Equal(DatabaseId, id);
+    }
+
+    [Fact]
     public async Task ReportsClusterReadFailureInsteadOfPretendingItIsEmpty()
     {
         var factory = new FakeFactory(args => args.Contains("summary") ? throw new InvalidOperationException("Access denied: secret") : Response(args));
@@ -162,24 +225,29 @@ public sealed class InfobaseClientTests
         Assert.DoesNotContain("secret", result[0].DetailsMessage);
     }
 
-    private sealed class FakeFactory(Func<IReadOnlyList<string>, string> response) : IOneCRasSessionFactory
+    private sealed class FakeFactory(Func<IReadOnlyList<string>, string> response, bool throwOnDispose = false) : IOneCRasSessionFactory
     {
         public List<OneCServerConnectionProfile> Opened { get; } = [];
         public List<FakeSession> Sessions { get; } = [];
         public Task<IOneCRasSession> OpenAsync(OneCServerConnectionProfile profile, CancellationToken token)
         {
             Opened.Add(profile);
-            var session = new FakeSession(response);
+            var session = new FakeSession(response, throwOnDispose);
             Sessions.Add(session);
             return Task.FromResult<IOneCRasSession>(session);
         }
     }
-    private sealed class FakeSession(Func<IReadOnlyList<string>, string> response) : IOneCRasSession
+    private sealed class FakeSession(Func<IReadOnlyList<string>, string> response, bool throwOnDispose = false) : IOneCRasSession
     {
         public List<IReadOnlyList<string>> Commands { get; } = [];
         public bool Disposed { get; private set; }
         public Task<string> RunAsync(IReadOnlyList<string> args, CancellationToken token)
         { Commands.Add(args); return Task.FromResult(response(args)); }
-        public ValueTask DisposeAsync() { Disposed = true; return ValueTask.CompletedTask; }
+        public ValueTask DisposeAsync()
+        {
+            Disposed = true;
+            if (throwOnDispose) throw new IOException("dispose failed");
+            return ValueTask.CompletedTask;
+        }
     }
 }

@@ -53,4 +53,43 @@ public sealed class OneCServiceCommandLineParserTests
 
         Assert.Equal("8.5.1.100", version);
     }
+
+    [Theory]
+    [InlineData(@"C:\Program Files\1cv8\8.3.27.2170\bin\ragent.exe", OneCServiceKind.ServerAgent)]
+    [InlineData(@"C:\Program Files\1cv8\8.3.27.2170\bin\RAS.EXE", OneCServiceKind.AdministrationServer)]
+    [InlineData(@"C:\Program Files\1cv8\8.3.27.2170\bin\dbgs.exe", OneCServiceKind.DebugServer)]
+    [InlineData(@"C:\Program Files\1cv8\8.3.27.2170\bin\crserver.exe", OneCServiceKind.RepositoryServer)]
+    [InlineData(@"C:\Program Files\1cv8\8.5.1.100\bin\ibsrv.exe", OneCServiceKind.StandaloneServer)]
+    public void GetKind_And_IsProbablyOneCService_MatchKnownExecutables(string executablePath, OneCServiceKind expected)
+    {
+        Assert.Equal(expected, OneCServiceCommandLineParser.GetKind("CustomName", "Custom Display", executablePath));
+        Assert.True(OneCServiceCommandLineParser.IsProbablyOneCService("CustomName", "Custom Display", executablePath));
+    }
+
+    [Theory]
+    [InlineData("CDPUserSvc_1c2a3b", "Connected Devices Platform User Service_1c2a3b", @"C:\Windows\system32\svchost.exe")]
+    [InlineData("OneSyncSvc_1c4f2", "Sync Host_1c4f2", @"C:\Windows\system32\svchost.exe")]
+    [InlineData("1C:Enterprise Fake", "Служба 1С", @"C:\Program Files\1cv8\8.3.27.2170\bin\helper.exe")]
+    [InlineData("1cv8-backup", "1C Backup", @"C:\Tools\ragent.exe.bak")]
+    [InlineData("1cv8-wrapper", "1C Wrapper", @"C:\Tools\my-ragent.exe")]
+    [InlineData("1cv8-null", "1C Null", null)]
+    [InlineData("1cv8-empty", "1C Empty", "   ")]
+    public void GetKind_And_IsProbablyOneCService_RejectNonOneCExecutables(string name, string display, string? executablePath)
+    {
+        Assert.Equal(OneCServiceKind.Unknown, OneCServiceCommandLineParser.GetKind(name, display, executablePath));
+        Assert.False(OneCServiceCommandLineParser.IsProbablyOneCService(name, display, executablePath));
+    }
+
+    [Theory]
+    [InlineData(@"C:\Windows\System32\svchost.exe -k ragent.exe", @"C:\Windows\System32\svchost.exe")]
+    [InlineData(@"C:\Windows\System32\cmd /c ragent.exe", null)]
+    [InlineData(@"powershell -File ragent.exe", null)]
+    [InlineData(@"C:\Tools\ragent.exe.bak", null)]
+    [InlineData("\"C:\\Program Files\\1cv8\\ragent.exe", null)]
+    [InlineData(@"C:\Program Files\1cv8\8.3.27.2170\bin\ragent.exe -srvc -agent", @"C:\Program Files\1cv8\8.3.27.2170\bin\ragent.exe")]
+    public void Parse_HandlesUnquotedAndMaliciousCommandLines(string commandLine, string? expectedExecutable)
+    {
+        var parsed = OneCServiceCommandLineParser.Parse(commandLine);
+        Assert.Equal(expectedExecutable, parsed.ExecutablePath);
+    }
 }

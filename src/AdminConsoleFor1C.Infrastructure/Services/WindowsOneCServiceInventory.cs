@@ -21,52 +21,56 @@ public sealed class WindowsOneCServiceInventory : IOneCServiceInventory
         using var searcher = new ManagementObjectSearcher(
             "root\\CIMV2",
             "SELECT Name, DisplayName, State, Status, StartMode, StartName, PathName, ProcessId FROM Win32_Service");
+        using var results = searcher.Get();
 
-        foreach (ManagementObject service in searcher.Get().Cast<ManagementObject>())
+        foreach (ManagementObject service in results)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var name = GetString(service, "Name") ?? string.Empty;
-            var displayName = GetString(service, "DisplayName") ?? name;
-            var pathName = GetString(service, "PathName");
-            var commandLine = OneCServiceCommandLineParser.Parse(pathName);
-            var kind = OneCServiceCommandLineParser.GetKind(name, displayName, commandLine.ExecutablePath);
-
-            if (!OneCServiceCommandLineParser.IsProbablyOneCService(name, displayName, commandLine.ExecutablePath))
+            using (service)
             {
-                continue;
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var name = GetString(service, "Name") ?? string.Empty;
+                var displayName = GetString(service, "DisplayName") ?? name;
+                var pathName = GetString(service, "PathName");
+                var commandLine = OneCServiceCommandLineParser.Parse(pathName);
+                var kind = OneCServiceCommandLineParser.GetKind(name, displayName, commandLine.ExecutablePath);
+
+                if (kind == OneCServiceKind.Unknown)
+                {
+                    continue;
+                }
+
+                var servicePort = GetInt32Option(commandLine.Arguments, "port");
+
+                services.Add(new OneCServiceInfo
+                {
+                    Name = name,
+                    DisplayName = displayName,
+                    Kind = kind,
+                    State = GetString(service, "State") ?? "Unknown",
+                    Status = GetString(service, "Status") ?? "Unknown",
+                    StartMode = GetString(service, "StartMode"),
+                    Account = GetString(service, "StartName"),
+                    ProcessId = GetUInt32(service, "ProcessId"),
+                    ExecutablePath = commandLine.ExecutablePath,
+                    Arguments = commandLine.Arguments,
+                    Version = OneCPlatformVersionResolver.ResolveExecutableVersion(commandLine.ExecutablePath),
+                    AgentPort = kind == OneCServiceKind.ServerAgent ? servicePort ?? OneCServerAgentDefaults.AgentPort : null,
+                    RegPort = kind == OneCServiceKind.ServerAgent ? GetInt32Option(commandLine.Arguments, "regport") : null,
+                    AdministrationServerPort = kind == OneCServiceKind.AdministrationServer ? servicePort : null,
+                    DebugServerPort = GetDebugServerPort(kind, commandLine.Arguments, servicePort),
+                    PortRange = kind == OneCServiceKind.ServerAgent
+                        ? OneCServiceCommandLineParser.GetOptionValue(commandLine.Arguments, "range")
+                        : null,
+                    DataDirectory = OneCServiceCommandLineParser.GetOptionValue(commandLine.Arguments, "d"),
+                    RawCommandLine = pathName
+                });
             }
-
-            var servicePort = GetInt32Option(commandLine.Arguments, "port");
-
-            services.Add(new OneCServiceInfo
-            {
-                Name = name,
-                DisplayName = displayName,
-                Kind = kind,
-                State = GetString(service, "State") ?? "Unknown",
-                Status = GetString(service, "Status") ?? "Unknown",
-                StartMode = GetString(service, "StartMode"),
-                Account = GetString(service, "StartName"),
-                ProcessId = GetUInt32(service, "ProcessId"),
-                ExecutablePath = commandLine.ExecutablePath,
-                Arguments = commandLine.Arguments,
-                Version = OneCPlatformVersionResolver.ResolveExecutableVersion(commandLine.ExecutablePath),
-                AgentPort = kind == OneCServiceKind.ServerAgent ? servicePort ?? OneCServerAgentDefaults.AgentPort : null,
-                RegPort = kind == OneCServiceKind.ServerAgent ? GetInt32Option(commandLine.Arguments, "regport") : null,
-                AdministrationServerPort = kind == OneCServiceKind.AdministrationServer ? servicePort : null,
-                DebugServerPort = GetDebugServerPort(kind, commandLine.Arguments, servicePort),
-                PortRange = kind == OneCServiceKind.ServerAgent
-                    ? OneCServiceCommandLineParser.GetOptionValue(commandLine.Arguments, "range")
-                    : null,
-                DataDirectory = OneCServiceCommandLineParser.GetOptionValue(commandLine.Arguments, "d"),
-                RawCommandLine = pathName
-            });
         }
 
         return services
             .OrderBy(static service => service.Kind)
-            .ThenBy(static service => service.Version)
+            .ThenBy(static service => service.Version, OneCPlatformVersionComparer.Instance)
             .ThenBy(static service => service.AgentPort)
             .ThenBy(static service => service.DisplayName, StringComparer.CurrentCultureIgnoreCase)
             .ToList();

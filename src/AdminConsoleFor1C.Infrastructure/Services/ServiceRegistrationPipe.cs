@@ -22,6 +22,13 @@ public static class ServiceRegistrationPipe
     public static NamedPipeServerStream CreateServer(out string pipeName)
     {
         pipeName = $"AdminConsoleFor1C-Registration-{Guid.NewGuid():N}";
+        var security = CreateRestrictedPipeSecurity();
+        return NamedPipeServerStreamAcl.Create(pipeName, PipeDirection.Out, 1, PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance, 0, 0, security);
+    }
+
+    internal static PipeSecurity CreateRestrictedPipeSecurity()
+    {
         using var identity = WindowsIdentity.GetCurrent();
         var security = new PipeSecurity();
         security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
@@ -29,19 +36,40 @@ public static class ServiceRegistrationPipe
             PipeAccessRights.FullControl, AccessControlType.Deny));
         security.AddAccessRule(new PipeAccessRule(identity.User!, PipeAccessRights.FullControl, AccessControlType.Allow));
         security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
-            PipeAccessRights.ReadWrite, AccessControlType.Allow));
-        return NamedPipeServerStreamAcl.Create(pipeName, PipeDirection.Out, 1, PipeTransmissionMode.Byte,
-            PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance, 0, 0, security);
+            PipeAccessRights.ReadWrite | PipeAccessRights.Synchronize, AccessControlType.Allow));
+        return security;
+    }
+
+    internal static void ValidatePipeName(string pipeName)
+    {
+        if (string.IsNullOrWhiteSpace(pipeName)
+            || pipeName.Any(static ch => char.IsControl(ch) || ch is '\\' or '/'))
+        {
+            throw new ArgumentException("Указано некорректное имя именованного канала.", nameof(pipeName));
+        }
+    }
+
+    internal static void VerifyClientProcessId(SafePipeHandle handle, int expectedProcessId, string mismatchMessage)
+    {
+        if (!GetNamedPipeClientProcessId(handle, out var clientId))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+        if (clientId != expectedProcessId)
+            throw new InvalidOperationException(mismatchMessage);
+    }
+
+    internal static void VerifyServerProcessId(SafePipeHandle handle, int expectedProcessId, string mismatchMessage)
+    {
+        if (!GetNamedPipeServerProcessId(handle, out var serverId))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+        if (serverId != expectedProcessId)
+            throw new InvalidOperationException(mismatchMessage);
     }
 
     public static async Task SendAsync(NamedPipeServerStream pipe, int expectedWorkerId,
         OneCServiceRegistrationRequest request, string? password, CancellationToken cancellationToken)
     {
         await pipe.WaitForConnectionAsync(cancellationToken);
-        if (!GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var clientId))
-            throw new Win32Exception(Marshal.GetLastWin32Error());
-        if (clientId != expectedWorkerId)
-            throw new InvalidOperationException("К каналу регистрации подключился неожиданный процесс.");
+        VerifyClientProcessId(pipe.SafePipeHandle, expectedWorkerId, "К каналу регистрации подключился неожиданный процесс.");
 
         var payload = JsonSerializer.SerializeToUtf8Bytes(new ServiceRegistrationPayload { Request = request, Password = password });
         try
@@ -63,15 +91,13 @@ public static class ServiceRegistrationPipe
     public static async Task<ServiceRegistrationPayload> ReceiveAsync(string pipeName, int expectedParentId,
         CancellationToken cancellationToken = default)
     {
+        ValidatePipeName(pipeName);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         await using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.In,
             PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
         await pipe.ConnectAsync(timeout.Token);
-        if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out var serverId))
-            throw new Win32Exception(Marshal.GetLastWin32Error());
-        if (serverId != expectedParentId)
-            throw new InvalidOperationException("Источник параметров регистрации не совпадает с процессом приложения.");
+        VerifyServerProcessId(pipe.SafePipeHandle, expectedParentId, "Источник параметров регистрации не совпадает с процессом приложения.");
 
         var lengthBytes = new byte[sizeof(int)];
         await pipe.ReadExactlyAsync(lengthBytes, timeout.Token);

@@ -206,9 +206,6 @@ public sealed partial class SessionsPageViewModel(IOneCServerSessionClient clien
     private Task ConnectAllAsync() => RefreshAllAsync();
 
     [RelayCommand(CanExecute = nameof(CanEdit))]
-    private Task ConnectScopeAsync() => RefreshScopeAsync();
-
-    [RelayCommand(CanExecute = nameof(CanEdit))]
     private Task RefreshScopeAsync() => RefreshConnectionsAsync(() => RefreshServerId);
 
     private Task RefreshConnectionsAsync(Func<Guid?> getServerId)
@@ -483,7 +480,6 @@ public sealed partial class SessionsPageViewModel(IOneCServerSessionClient clien
     {
         ConnectSelectedCommand.NotifyCanExecuteChanged();
         ConnectAllCommand.NotifyCanExecuteChanged();
-        ConnectScopeCommand.NotifyCanExecuteChanged();
         RefreshAllCommand.NotifyCanExecuteChanged();
         RefreshScopeCommand.NotifyCanExecuteChanged();
     }

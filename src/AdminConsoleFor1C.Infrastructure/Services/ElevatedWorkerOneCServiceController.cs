@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
+using System.IO.Pipes;
 using System.Runtime.Versioning;
 using System.Text.Json;
 using AdminConsoleFor1C.Application.Services;
@@ -11,17 +13,43 @@ namespace AdminConsoleFor1C.Infrastructure.Services;
 public sealed class ElevatedWorkerOneCServiceController : IOneCServiceController
 {
     private const int OperationCanceledByUserErrorCode = 1223;
-    private readonly string workerPath;
-    private readonly string resultDirectory;
+    private static readonly TimeSpan DefaultRegistrationPipeTimeout = TimeSpan.FromSeconds(30);
+    // Slightly exceeds the worker's 3-minute internal timeout so a TimeoutException result can be flushed over the pipe.
+    private static readonly TimeSpan DefaultOperationTimeout = TimeSpan.FromMinutes(3) + TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan DefaultExitTimeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan DefaultPostExitResultGrace = TimeSpan.FromSeconds(1);
 
-    public ElevatedWorkerOneCServiceController(string workerPath, string resultDirectory)
+    private readonly string workerPath;
+    private readonly bool useElevation;
+    private readonly TimeSpan registrationPipeTimeout;
+    private readonly TimeSpan operationTimeout;
+    private readonly TimeSpan exitTimeout;
+    private readonly TimeSpan postExitResultGrace;
+    private readonly IReadOnlyList<string>? extraLeadingArguments;
+
+    public ElevatedWorkerOneCServiceController(string workerPath)
+        : this(workerPath, useElevation: true)
+    {
+    }
+
+    internal ElevatedWorkerOneCServiceController(
+        string workerPath,
+        bool useElevation,
+        TimeSpan? registrationPipeTimeout = null,
+        TimeSpan? operationTimeout = null,
+        TimeSpan? exitTimeout = null,
+        TimeSpan? postExitResultGrace = null,
+        IReadOnlyList<string>? extraLeadingArguments = null)
     {
         this.workerPath = string.IsNullOrWhiteSpace(workerPath)
             ? throw new ArgumentException("Не указан путь к elevated worker.", nameof(workerPath))
             : workerPath;
-        this.resultDirectory = string.IsNullOrWhiteSpace(resultDirectory)
-            ? throw new ArgumentException("Не указан каталог результатов elevated worker.", nameof(resultDirectory))
-            : resultDirectory;
+        this.useElevation = useElevation;
+        this.registrationPipeTimeout = registrationPipeTimeout ?? DefaultRegistrationPipeTimeout;
+        this.operationTimeout = operationTimeout ?? DefaultOperationTimeout;
+        this.exitTimeout = exitTimeout ?? DefaultExitTimeout;
+        this.postExitResultGrace = postExitResultGrace ?? DefaultPostExitResultGrace;
+        this.extraLeadingArguments = extraLeadingArguments;
     }
 
     public Task StartAsync(string serviceName, CancellationToken cancellationToken = default)
@@ -74,63 +102,215 @@ public sealed class ElevatedWorkerOneCServiceController : IOneCServiceController
             throw new FileNotFoundException("Не найден elevated worker для управления службами.", workerPath);
         }
 
-        Directory.CreateDirectory(resultDirectory);
-        var resultPath = Path.Combine(resultDirectory, $"{Guid.NewGuid():N}.json");
+        cancellationToken.ThrowIfCancellationRequested();
+
+        using var resultPipe = ElevatedWorkerResultPipe.CreateServer(out var resultPipeName);
+        string? registrationPipeName = null;
+        using var registrationPipe = registration is null ? null : ServiceRegistrationPipe.CreateServer(out registrationPipeName);
+        using var process = StartWorker(action, serviceName, resultPipeName, registrationPipeName, deletion);
+
+        using var operationCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        operationCts.CancelAfter(operationTimeout);
+        using var resultCts = CancellationTokenSource.CreateLinkedTokenSource(operationCts.Token);
+        using var exitMonitorCts = new CancellationTokenSource();
+
+        var exitTask = process.WaitForExitAsync(exitMonitorCts.Token);
+        var receiveTask = ElevatedWorkerResultPipe.ReceiveAsync(resultPipe, process.Id, resultCts.Token);
 
         try
         {
-            string? pipeName = null;
-            using var pipe = registration is null ? null : ServiceRegistrationPipe.CreateServer(out pipeName);
-            using var process = StartWorker(action, serviceName, resultPath, pipeName, deletion);
-            if (pipe is not null)
+            if (registrationPipe is not null)
             {
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                timeout.CancelAfter(TimeSpan.FromSeconds(30));
+                await SendRegistrationAsync(
+                    registrationPipe,
+                    process.Id,
+                    registration!,
+                    password,
+                    receiveTask,
+                    exitTask,
+                    operationCts.Token,
+                    cancellationToken);
+                registrationPipe.Dispose();
+            }
+
+            var result = await ReceiveResultAsync(receiveTask, exitTask, resultCts, operationCts.Token, cancellationToken);
+            await WaitForWorkerExitAsync(exitTask, cancellationToken);
+            ValidateResult(process.ExitCode, result);
+        }
+        catch
+        {
+            resultCts.Cancel();
+            exitMonitorCts.Cancel();
+            registrationPipe?.Dispose();
+            resultPipe.Dispose();
+            TryTerminateWorker(process);
+            ObserveTask(receiveTask);
+            ObserveTask(exitTask);
+            throw;
+        }
+    }
+
+    private async Task SendRegistrationAsync(
+        NamedPipeServerStream registrationPipe,
+        int workerProcessId,
+        OneCServiceRegistrationRequest registration,
+        string? password,
+        Task<ElevatedWorkerCommandResult> receiveTask,
+        Task exitTask,
+        CancellationToken operationToken,
+        CancellationToken cancellationToken)
+    {
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(operationToken, cancellationToken);
+        timeoutCts.CancelAfter(registrationPipeTimeout);
+        var sendTask = ServiceRegistrationPipe.SendAsync(registrationPipe, workerProcessId, registration, password, timeoutCts.Token);
+        var completed = await Task.WhenAny(sendTask, exitTask);
+        if (completed != sendTask)
+        {
+            timeoutCts.Cancel();
+            ObserveTask(sendTask);
+            return;
+        }
+
+        try
+        {
+            await sendTask;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException("Не удалось передать параметры регистрации процессу с правами администратора.");
+        }
+        catch (IOException)
+        {
+            if (!receiveTask.IsCompleted && !exitTask.IsCompleted)
+            {
+                using var graceCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                graceCts.CancelAfter(postExitResultGrace);
                 try
                 {
-                    await ServiceRegistrationPipe.SendAsync(pipe, process.Id, registration!, password, timeout.Token);
+                    await Task.WhenAny(receiveTask, exitTask).WaitAsync(graceCts.Token);
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 {
-                    throw new TimeoutException("Не удалось передать параметры регистрации процессу с правами администратора.");
                 }
             }
-            await process.WaitForExitAsync(cancellationToken);
-            await ValidateResultAsync(process.ExitCode, resultPath, cancellationToken);
+
+            if (receiveTask.IsCompletedSuccessfully && !receiveTask.Result.Success)
+            {
+                return;
+            }
+
+            if (exitTask.IsCompleted && !receiveTask.IsCompletedSuccessfully)
+            {
+                return;
+            }
+
+            throw;
         }
-        finally
+    }
+
+    private async Task<ElevatedWorkerCommandResult?> ReceiveResultAsync(
+        Task<ElevatedWorkerCommandResult> receiveTask,
+        Task exitTask,
+        CancellationTokenSource resultCts,
+        CancellationToken operationToken,
+        CancellationToken cancellationToken)
+    {
+        var completed = await Task.WhenAny(receiveTask, exitTask);
+        if (completed == exitTask && !receiveTask.IsCompleted)
         {
-            TryDeleteResult(resultPath);
+            resultCts.CancelAfter(postExitResultGrace);
+            try
+            {
+                return await receiveTask;
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return null;
+            }
+            catch (IOException)
+            {
+                return null;
+            }
+        }
+
+        try
+        {
+            return await receiveTask;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && operationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException("Превышено время ожидания ответа от elevated worker.");
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
+    private async Task WaitForWorkerExitAsync(Task exitTask, CancellationToken cancellationToken)
+    {
+        if (exitTask.IsCompleted)
+        {
+            await exitTask;
+            return;
+        }
+
+        using var exitCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        exitCts.CancelAfter(exitTimeout);
+        try
+        {
+            await exitTask.WaitAsync(exitCts.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException("Elevated worker не завершился за отведённое время.");
         }
     }
 
     private Process StartWorker(
         OneCServiceControlAction action,
         string serviceName,
-        string resultPath,
+        string resultPipe,
         string? registrationPipe,
         OneCServiceDeletionRequest? deletion)
     {
         var startInfo = new ProcessStartInfo
         {
             FileName = workerPath,
-            UseShellExecute = true,
-            Verb = "runas",
+            UseShellExecute = useElevation,
+            CreateNoWindow = !useElevation,
             WindowStyle = ProcessWindowStyle.Hidden
         };
+
+        if (useElevation)
+        {
+            startInfo.Verb = "runas";
+        }
+
+        if (extraLeadingArguments is not null)
+        {
+            foreach (var argument in extraLeadingArguments)
+            {
+                startInfo.ArgumentList.Add(argument);
+            }
+        }
 
         startInfo.ArgumentList.Add("service");
         startInfo.ArgumentList.Add(ToWorkerActionName(action));
         startInfo.ArgumentList.Add("--name");
         startInfo.ArgumentList.Add(serviceName);
-        startInfo.ArgumentList.Add("--result");
-        startInfo.ArgumentList.Add(resultPath);
+        startInfo.ArgumentList.Add("--result-pipe");
+        startInfo.ArgumentList.Add(resultPipe);
+        startInfo.ArgumentList.Add("--parent-pid");
+        startInfo.ArgumentList.Add(Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
         if (registrationPipe is not null)
         {
             startInfo.ArgumentList.Add("--registration-pipe");
             startInfo.ArgumentList.Add(registrationPipe);
-            startInfo.ArgumentList.Add("--parent-pid");
-            startInfo.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
         if (deletion is not null)
         {
@@ -149,19 +329,12 @@ public sealed class ElevatedWorkerOneCServiceController : IOneCServiceController
         }
     }
 
-    private static async Task ValidateResultAsync(
-        int exitCode,
-        string resultPath,
-        CancellationToken cancellationToken)
+    internal static void ValidateResult(int exitCode, ElevatedWorkerCommandResult? result)
     {
-        if (!File.Exists(resultPath))
+        if (result is null)
         {
-            throw new InvalidOperationException($"Elevated worker завершился с кодом {exitCode}, но не записал результат действия.");
+            throw new InvalidOperationException($"Elevated worker завершился с кодом {exitCode}, но не передал результат действия.");
         }
-
-        var json = await File.ReadAllTextAsync(resultPath, cancellationToken);
-        var result = JsonSerializer.Deserialize<ElevatedWorkerCommandResult>(json)
-            ?? throw new InvalidOperationException("Elevated worker вернул пустой результат действия.");
 
         if (!result.Success)
         {
@@ -169,6 +342,44 @@ public sealed class ElevatedWorkerOneCServiceController : IOneCServiceController
                 ? $"Elevated worker завершился с кодом {exitCode}."
                 : result.ErrorMessage);
         }
+
+        if (exitCode != 0)
+        {
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(result.ErrorMessage)
+                ? $"Elevated worker завершился с ошибкой (код {exitCode}), несмотря на подтверждение результата."
+                : result.ErrorMessage);
+        }
+    }
+
+    private static void TryTerminateWorker(Process process)
+    {
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or NotSupportedException)
+        {
+            // An unelevated caller cannot terminate an elevated worker (ERROR_ACCESS_DENIED);
+            // closing the pipes above lets the worker fail fast on its own timeout.
+        }
+    }
+
+    private static void ObserveTask(Task task)
+    {
+        if (task.IsCompleted)
+        {
+            _ = task.Exception;
+            return;
+        }
+
+        _ = task.ContinueWith(
+            static completed => _ = completed.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 
     private static string ToWorkerActionName(OneCServiceControlAction action)
@@ -183,25 +394,4 @@ public sealed class ElevatedWorkerOneCServiceController : IOneCServiceController
             _ => throw new ArgumentOutOfRangeException(nameof(action), action, null)
         };
     }
-
-    private static void TryDeleteResult(string resultPath)
-    {
-        try
-        {
-            if (File.Exists(resultPath))
-            {
-                File.Delete(resultPath);
-            }
-        }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
-    }
-
-    private sealed record ElevatedWorkerCommandResult(
-        bool Success,
-        string? ErrorMessage);
 }

@@ -104,4 +104,11 @@ public sealed class LocalServerConnectionCatalogTests
     [Fact]
     public void OmittedAgentPortUsesPlatformDefault()
         => Assert.Equal(1540, Assert.Single(LocalServerConnectionCatalog.Merge([], [Agent(port: null)], Computer)).Profile.AgentPort);
+
+    [Fact]
+    public void DiscoveredAgentsAreOrderedNumericallyByVersion()
+    {
+        var entries = LocalServerConnectionCatalog.Merge([], [Agent("8.3.10.20", 1540), Agent("8.3.9.100", 2540)], Computer);
+        Assert.Equal(["8.3.9.100", "8.3.10.20"], entries.Select(e => e.Profile.PlatformVersion).ToArray());
+    }
 }

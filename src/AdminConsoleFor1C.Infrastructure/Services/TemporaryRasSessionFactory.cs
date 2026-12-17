@@ -15,6 +15,7 @@ public sealed class TemporaryRasSessionFactory : IOneCRasSessionFactory
 {
     // FreePort releases its listener before RAS binds it; keep concurrent startups from reusing those ports.
     private static readonly SemaphoreSlim startupGate = new(1);
+    private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(5);
 
     public static string GetPlatformVersion(string directory)
     {
@@ -68,13 +69,13 @@ public sealed class TemporaryRasSessionFactory : IOneCRasSessionFactory
             {
                 while (true)
                 {
-                    if (ras.HasExited) throw new InvalidOperationException("Сервер администрирования не запустился: " + await rasError);
+                    if (ras.HasExited) throw new InvalidOperationException("Сервер администрирования не запустился: " + await ReadBoundedAsync(rasError, ShutdownTimeout));
                     using var client = new TcpClient();
                     try { await client.ConnectAsync(IPAddress.Loopback, port, timeout.Token); break; }
                     catch (SocketException) { await Task.Delay(100, timeout.Token); }
                 }
                 await Task.Delay(200, timeout.Token);
-                if (ras.HasExited) throw new InvalidOperationException("Сервер администрирования завершился: " + await rasError);
+                if (ras.HasExited) throw new InvalidOperationException("Сервер администрирования завершился: " + await ReadBoundedAsync(rasError, ShutdownTimeout));
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested)
             { throw new TimeoutException("Сервер администрирования не запустился за 8 секунд."); }
@@ -92,19 +93,26 @@ public sealed class TemporaryRasSessionFactory : IOneCRasSessionFactory
             try
             {
                 await process.WaitForExitAsync(timeout.Token);
-                var text = await output;
-                var diagnostic = await error;
+                var text = await output.WaitAsync(ShutdownTimeout, token);
+                var diagnostic = await error.WaitAsync(ShutdownTimeout, token);
                 if (process.ExitCode != 0)
-                    throw new InvalidOperationException(string.IsNullOrWhiteSpace(diagnostic) ? text.Trim() : diagnostic.Trim());
+                {
+                    var rawMessage = string.IsNullOrWhiteSpace(diagnostic) ? text.Trim() : diagnostic.Trim();
+                    var hasDiagnostic = !string.IsNullOrWhiteSpace(rawMessage);
+                    var isTransportFailure = IsExited(ras);
+                    throw new RacCommandFailedException(
+                        process.ExitCode,
+                        hasDiagnostic ? rawMessage : $"Команда rac.exe завершилась с кодом {process.ExitCode} без сообщения.",
+                        hasDiagnostic,
+                        isTransportFailure);
+                }
                 return text;
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested)
             { throw new TimeoutException($"Сервер {profile.AgentAddress} не ответил за {seconds} секунд."); }
             finally
             {
-                KillOwned(process);
-                await process.WaitForExitAsync();
-                await Task.WhenAll(output, error);
+                await TerminateAndDrainAsync(process, output, error, ShutdownTimeout);
             }
         }
 
@@ -131,22 +139,87 @@ public sealed class TemporaryRasSessionFactory : IOneCRasSessionFactory
         public async ValueTask DisposeAsync()
         {
             job.Dispose(); // Kills only this operation's RAS/RAC, also on app termination.
-            if (ras is not null)
+            var process = ras;
+            var output = rasOutput;
+            var error = rasError;
+            ras = null;
+            rasOutput = null;
+            rasError = null;
+            if (process is not null)
             {
-                KillOwned(ras);
-                await ras.WaitForExitAsync();
-                ras.Dispose();
-                ras = null;
+                try { await TerminateAndDrainAsync(process, output, error, ShutdownTimeout); }
+                finally { process.Dispose(); }
+                return;
             }
-            if (rasOutput is not null) await rasOutput;
-            if (rasError is not null) await rasError;
+
+            await DrainTaskAsync(output, ShutdownTimeout);
+            await DrainTaskAsync(error, ShutdownTimeout);
         }
     }
 
-    private static void KillOwned(Process process)
+    internal static async Task TerminateAndDrainAsync(Process process, Task<string>? output, Task<string>? error, TimeSpan timeout)
     {
-        try { if (!process.HasExited) process.Kill(); }
-        catch (InvalidOperationException) { }
+        KillOwned(process);
+        using var shutdown = new CancellationTokenSource(timeout);
+        try { await process.WaitForExitAsync(shutdown.Token); }
+        catch (Exception exception) when (exception is OperationCanceledException or InvalidOperationException or Win32Exception or ObjectDisposedException) { }
+        await DrainTaskAsync(output, shutdown.Token);
+        await DrainTaskAsync(error, shutdown.Token);
+    }
+
+    private static async Task DrainTaskAsync(Task? task, TimeSpan timeout)
+    {
+        if (task is null) return;
+        using var shutdown = new CancellationTokenSource(timeout);
+        await DrainTaskAsync(task, shutdown.Token);
+    }
+
+    private static async Task DrainTaskAsync(Task? task, CancellationToken token)
+    {
+        if (task is null) return;
+        try { await task.WaitAsync(token); }
+        catch (Exception exception) when (exception is OperationCanceledException or IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            if (!task.IsCompleted)
+            {
+                _ = task.ContinueWith(
+                    static completed => _ = completed.Exception,
+                    CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
+            }
+        }
+    }
+
+    private static async Task<string> ReadBoundedAsync(Task<string>? task, TimeSpan timeout)
+    {
+        if (task is null) return string.Empty;
+        try { return (await task.WaitAsync(timeout)).Trim(); }
+        catch (Exception)
+        {
+            if (!task.IsCompleted)
+            {
+                _ = task.ContinueWith(
+                    static completed => _ = completed.Exception,
+                    CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
+            }
+            return string.Empty;
+        }
+    }
+
+    internal static void KillOwned(Process process)
+    {
+        try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+        catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or NotSupportedException) { }
+    }
+
+    private static bool IsExited(Process? process)
+    {
+        if (process is null) return true;
+        try { return process.HasExited; }
+        catch (Exception exception) when (exception is InvalidOperationException or ObjectDisposedException or Win32Exception) { return true; }
     }
 
     private static int FreePort()
@@ -191,4 +264,16 @@ public sealed class TemporaryRasSessionFactory : IOneCRasSessionFactory
     [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool AssignProcessToJobObject(SafeFileHandle job, IntPtr process);
     [DllImport("kernel32.dll")] private static extern uint GetOEMCP();
+}
+
+public sealed class RacCommandFailedException(
+    int exitCode,
+    string message,
+    bool hasDiagnosticOutput = true,
+    bool isTransportFailure = false)
+    : InvalidOperationException(message)
+{
+    public int ExitCode { get; } = exitCode;
+    public bool HasDiagnosticOutput { get; } = hasDiagnosticOutput;
+    public bool IsTransportFailure { get; } = isTransportFailure;
 }

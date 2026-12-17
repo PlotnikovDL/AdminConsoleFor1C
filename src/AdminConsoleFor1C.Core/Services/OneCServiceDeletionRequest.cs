@@ -11,6 +11,10 @@ public sealed record OneCServiceDeletionRequest
     {
         var service = services.SingleOrDefault(s => string.Equals(s.Name, ServiceName, StringComparison.OrdinalIgnoreCase))
             ?? throw new InvalidOperationException("Служба больше не найдена. Обновите список.");
+        if (service.Kind == OneCServiceKind.Unknown
+            || string.IsNullOrWhiteSpace(service.ExecutablePath)
+            || OneCServiceCommandLineParser.GetKind(service.Name, service.DisplayName, service.ExecutablePath) == OneCServiceKind.Unknown)
+            throw new InvalidOperationException("Удаление доступно только для распознанных служб 1С.");
         if (string.IsNullOrWhiteSpace(ExpectedCommandLine) || service.RawCommandLine != ExpectedCommandLine)
             throw new InvalidOperationException("Параметры службы изменились. Откройте подтверждение удаления заново.");
         if (DataDirectory is null)

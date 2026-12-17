@@ -1,9 +1,11 @@
+using System.Text.RegularExpressions;
 using AdminConsoleFor1C.Application.Services;
 using AdminConsoleFor1C.Core.Administration;
+using AdminConsoleFor1C.Core.Diagnostics;
 
 namespace AdminConsoleFor1C.Infrastructure.Services;
 
-public sealed class RacInfobaseClient(IOneCRasSessionFactory factory) : IOneCInfobaseClient
+public sealed partial class RacInfobaseClient(IOneCRasSessionFactory factory) : IOneCInfobaseClient
 {
     public async Task<IReadOnlyList<OneCClusterInfo>> ReadAsync(OneCServerConnectionProfile profile, string? password,
         CancellationToken cancellationToken = default)
@@ -24,12 +26,12 @@ public sealed class RacInfobaseClient(IOneCRasSessionFactory factory) : IOneCInf
                     result.Add(cluster with { Infobases = ParseInfobases(text) });
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
-                { result.Add(cluster with { DetailsMessage = Redact(ex.Message, password) }); }
+                { result.Add(cluster with { DetailsMessage = SecretRedactor.Redact(ex.Message, password) }); }
             }
             return result;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
-        { throw new InvalidOperationException(Redact(ex.Message, password)); }
+        { throw new InvalidOperationException(SecretRedactor.Redact(ex.Message, password)); }
     }
 
     public async Task<string> CreateAsync(OneCServerConnectionProfile profile, OneCInfobaseCreationTarget target,
@@ -41,12 +43,13 @@ public sealed class RacInfobaseClient(IOneCRasSessionFactory factory) : IOneCInf
         if (profile.Id != target.ConnectionId || !Guid.TryParse(target.Cluster.Uuid, out _))
             throw new ArgumentException("Выбранный кластер не относится к этому подключению.");
         var sent = false;
+        string? createdUuid = null;
         try
         {
             await using var session = await factory.OpenAsync(profile, cancellationToken);
             await RacAgentVersionValidator.CheckAsync(session.RunAsync, profile, cancellationToken);
             var clusters = await ReadClustersAsync(session, cancellationToken);
-            var current = clusters.SingleOrDefault(c => c.Uuid == target.Cluster.Uuid);
+            var current = clusters.SingleOrDefault(c => string.Equals(c.Uuid, target.Cluster.Uuid, StringComparison.OrdinalIgnoreCase));
             if (current is null || !string.Equals(current.Host, target.Cluster.Host, StringComparison.OrdinalIgnoreCase)
                 || current.Port != target.Cluster.Port)
                 throw new InvalidOperationException("Кластер исчез или его адрес изменился. Обновите список и выберите кластер заново.");
@@ -69,16 +72,25 @@ public sealed class RacInfobaseClient(IOneCRasSessionFactory factory) : IOneCInf
             var output = await session.RunAsync(Authenticate(profile, clusterPassword, current.Uuid, args), cancellationToken);
             var created = ParseInfobases(output).SingleOrDefault(b => Guid.TryParse(b.Uuid, out _));
             if (created is null) throw new InvalidOperationException("Сервер не вернул идентификатор созданной базы.");
-            return created.Uuid;
+            createdUuid = created.Uuid;
+            return createdUuid;
+        }
+        catch (Exception) when (createdUuid is not null)
+        {
+            return createdUuid;
+        }
+        catch (RacCommandFailedException ex) when (sent && ex.HasDiagnosticOutput && !ex.IsTransportFailure && !IsLikelyTransportOrTimeoutError(ex.Message))
+        {
+            throw new InvalidOperationException(SecretRedactor.Redact(ex.Message, clusterPassword, databasePassword));
         }
         catch (Exception ex) when (sent)
         {
             throw new OneCInfobaseCreationUncertainException(
                 "Команда создания отправлена, но результат не подтверждён. Обновите список баз и проверьте СУБД перед повторной попыткой.\n"
-                + Redact(ex.Message, clusterPassword, databasePassword));
+                + SecretRedactor.Redact(ex.Message, clusterPassword, databasePassword));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
-        { throw new InvalidOperationException(Redact(ex.Message, clusterPassword, databasePassword)); }
+        { throw new InvalidOperationException(SecretRedactor.Redact(ex.Message, clusterPassword, databasePassword)); }
     }
 
     private static async Task<IReadOnlyList<OneCClusterInfo>> ReadClustersAsync(IOneCRasSession session, CancellationToken token)
@@ -93,10 +105,64 @@ public sealed class RacInfobaseClient(IOneCRasSessionFactory factory) : IOneCInf
             result = result.Concat([$"--cluster-user={profile.ClusterUser}", $"--cluster-pwd={password ?? ""}"]);
         return result.ToArray();
     }
-    private static string Redact(string text, params string?[] secrets)
+    private static bool IsLikelyTransportOrTimeoutError(string message)
     {
-        foreach (var secret in secrets.Where(s => !string.IsNullOrEmpty(s)).OrderByDescending(s => s!.Length))
-            text = text.Replace(secret!, "***", StringComparison.Ordinal);
-        return text;
+        return WinsockTransportErrorRegex().IsMatch(message)
+            || message.Contains("timed out", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("timeout", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("время ожидания", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("таймаут", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("принудительно разорвал", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("forcibly closed", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("connection error", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("connection reset", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("connection closed", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("connection lost", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("connection aborted", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("connection abort", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("connection refused", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("connection failed", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("no connection could be made", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("error connecting", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("error establishing connection", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("cannot connect", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("could not connect", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("failed to connect", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("unable to connect", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("not responding", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("unreachable", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("disconnected", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("recv returns zero", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("dataexchangetcpclient", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("rtrsrvc", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("broken pipe", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("end of stream", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("network error", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("administration server", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("ошибка соединения", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("ошибка установки соединения", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("подключение не установлено", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("не удалось подключиться", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("не удалось установить соединение", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("попытка установить соединение была безуспешной", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("отверг запрос на подключение", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("соединение разорвано", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("соединение закрыто", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("разрыв соединения", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("потеряно соединение", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("не отвечает", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("недоступен", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("ошибка сетевого", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("сетевая ошибка", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("ошибка передачи данных", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("ошибка чтения из сокета", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("ошибка записи в сокет", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("сервер администрирования", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("сервера администрирования", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("серверу администрирования", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("сервером администрирования", StringComparison.OrdinalIgnoreCase);
     }
+
+    [GeneratedRegex(@"\b100(?:5[1-478]|6[0145])\b", RegexOptions.CultureInvariant)]
+    private static partial Regex WinsockTransportErrorRegex();
 }

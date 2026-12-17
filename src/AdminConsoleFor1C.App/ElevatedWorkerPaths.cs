@@ -18,13 +18,4 @@ internal static class ElevatedWorkerPaths
             .Select(static path => Path.GetFullPath(path))
             .FirstOrDefault(File.Exists) ?? candidates[0];
     }
-
-    public static string ResolveResultDirectory()
-    {
-        return Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "AdminConsoleFor1C",
-            "Temp",
-            "ElevatedActions");
-    }
 }

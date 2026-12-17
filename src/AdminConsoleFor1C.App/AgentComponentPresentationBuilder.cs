@@ -99,6 +99,8 @@ public sealed partial class AgentComponentPresentationBuilder
                 OneCServiceKind.ServerAgent => 0,
                 OneCServiceKind.AdministrationServer => 10,
                 OneCServiceKind.DebugServer => 20,
+                OneCServiceKind.RepositoryServer => 30,
+                OneCServiceKind.StandaloneServer => 40,
                 _ => 100
             },
             Icon = service.Kind switch
@@ -106,12 +108,15 @@ public sealed partial class AgentComponentPresentationBuilder
                 OneCServiceKind.ServerAgent => Icon.ServiceBell,
                 OneCServiceKind.AdministrationServer => Icon.ServerPlay,
                 OneCServiceKind.DebugServer => Icon.DeveloperBoardLightning,
+                OneCServiceKind.RepositoryServer => Icon.Database,
+                OneCServiceKind.StandaloneServer => Icon.ServerMultiple,
                 _ => Icon.ServiceBell
             },
             Details = BuildServiceDetails(service, processes),
             Processes = processItems,
             ServiceName = service.Name,
             ServiceDisplayName = service.DisplayNameText,
+            IsKnownOneCService = service.Kind != OneCServiceKind.Unknown,
             CanStartService = CanStart(service),
             CanStopService = CanStop(service),
             CanRestartService = CanRestart(service)
@@ -205,14 +210,16 @@ public sealed partial class AgentComponentPresentationBuilder
 
     private static bool CanStart(OneCServiceInfo service)
     {
-        return !string.IsNullOrWhiteSpace(service.Name)
+        return service.Kind != OneCServiceKind.Unknown
+            && !string.IsNullOrWhiteSpace(service.Name)
             && string.Equals(service.State, "Stopped", StringComparison.OrdinalIgnoreCase)
             && !string.Equals(service.StartMode, "Disabled", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool CanStop(OneCServiceInfo service)
     {
-        return !string.IsNullOrWhiteSpace(service.Name)
+        return service.Kind != OneCServiceKind.Unknown
+            && !string.IsNullOrWhiteSpace(service.Name)
             && string.Equals(service.State, "Running", StringComparison.OrdinalIgnoreCase);
     }
 

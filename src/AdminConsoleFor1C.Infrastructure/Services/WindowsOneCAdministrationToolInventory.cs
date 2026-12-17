@@ -1,5 +1,6 @@
 using AdminConsoleFor1C.Application.Services;
 using AdminConsoleFor1C.Core.Administration;
+using AdminConsoleFor1C.Core.Services;
 
 namespace AdminConsoleFor1C.Infrastructure.Services;
 
@@ -29,7 +30,7 @@ public sealed class WindowsOneCAdministrationToolInventory : IOneCAdministration
 
         return toolsByPath.Values
             .OrderBy(static tool => tool.Kind)
-            .ThenByDescending(static tool => ParseVersion(tool.Version))
+            .ThenByDescending(static tool => tool.Version, OneCPlatformVersionComparer.Instance)
             .ThenBy(static tool => tool.FilePath, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
@@ -178,12 +179,5 @@ public sealed class WindowsOneCAdministrationToolInventory : IOneCAdministration
         {
             return path;
         }
-    }
-
-    private static Version ParseVersion(string? version)
-    {
-        return Version.TryParse(version, out var parsed)
-            ? parsed
-            : new Version();
     }
 }

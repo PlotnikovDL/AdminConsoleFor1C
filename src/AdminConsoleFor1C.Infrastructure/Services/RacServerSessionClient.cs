@@ -1,5 +1,6 @@
 using AdminConsoleFor1C.Application.Services;
 using AdminConsoleFor1C.Core.Administration;
+using AdminConsoleFor1C.Core.Diagnostics;
 
 namespace AdminConsoleFor1C.Infrastructure.Services;
 
@@ -55,21 +56,54 @@ public sealed class RacServerSessionClient(IOneCRasSessionFactory factory) : IOn
         string? password, IReadOnlyList<OneCSessionTarget> targets, string message, CancellationToken cancellationToken = default)
     {
         profile.Validate();
-        foreach (var target in targets) target.Validate(profile);
         if (targets.Count == 0) return [];
+        if (targets.Any(t => t.ConnectionId != profile.Id))
+            throw new ArgumentException("Сеанс не относится к выбранному подключению.");
+
+        var deduplicated = targets
+            .DistinctBy(t => (t.ClusterUuid?.Trim().ToUpperInvariant(), t.Session.Uuid?.Trim().ToUpperInvariant()))
+            .ToArray();
+        var invalidResults = new Dictionary<int, OneCSessionTerminationResult>();
+        var validCount = 0;
+        for (var index = 0; index < deduplicated.Length; index++)
+        {
+            var target = deduplicated[index];
+            try
+            {
+                target.Validate(profile);
+                validCount++;
+            }
+            catch (ArgumentException ex)
+            {
+                invalidResults[index] = new(target.Session.Uuid, false, ex.Message);
+            }
+        }
+
+        if (validCount == 0)
+        {
+            return deduplicated.Select((_, index) => invalidResults[index]).ToArray();
+        }
+
         await using var connection = await factory.OpenAsync(profile, cancellationToken);
         await RacAgentVersionValidator.CheckAsync((args, token) => RunAsync(connection, args, password, token),
             profile, cancellationToken);
-        var results = new List<OneCSessionTerminationResult>();
-        foreach (var target in targets.DistinctBy(t => (t.ClusterUuid, t.Session.Uuid)))
+        var results = new List<OneCSessionTerminationResult>(deduplicated.Length);
+        for (var index = 0; index < deduplicated.Length; index++)
         {
+            if (invalidResults.TryGetValue(index, out var invalidResult))
+            {
+                results.Add(invalidResult);
+                continue;
+            }
+
+            var target = deduplicated[index];
             try
             {
                 // Re-read the exact session before mutation. Never turn a filtered list into "terminate all".
                 var text = await RunAsync(connection, WithAuthentication(profile, password, target.ClusterUuid,
                     ["session", "info", $"--session={target.Session.Uuid}"]), password, cancellationToken);
                 var current = OneCRacOutputParser.ParseObjects(text).Select(OneCSessionInfo.FromProperties)
-                    .SingleOrDefault(s => s.Uuid == target.Session.Uuid);
+                    .SingleOrDefault(s => string.Equals(s.Uuid, target.Session.Uuid, StringComparison.OrdinalIgnoreCase));
                 if (current is null || !target.Matches(current))
                     throw new InvalidOperationException("Сеанс исчез или изменился. Обновите список; завершение отменено.");
                 await RunAsync(connection, WithAuthentication(profile, password, target.ClusterUuid,
@@ -78,7 +112,7 @@ public sealed class RacServerSessionClient(IOneCRasSessionFactory factory) : IOn
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                results.Add(new(target.Session.Uuid, false, Redact(ex.Message, password)));
+                results.Add(new(target.Session.Uuid, false, SecretRedactor.Redact(ex.Message, password)));
             }
         }
         return results;
@@ -100,10 +134,7 @@ public sealed class RacServerSessionClient(IOneCRasSessionFactory factory) : IOn
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // rac accepts credentials only as arguments; never echo them to the UI, files or diagnostics.
-            throw new InvalidOperationException(Redact(ex.Message, password));
+            throw new InvalidOperationException(SecretRedactor.Redact(ex.Message, password));
         }
     }
-
-    private static string Redact(string message, string? password) => string.IsNullOrEmpty(password)
-        ? message : message.Replace(password, "***", StringComparison.Ordinal);
 }

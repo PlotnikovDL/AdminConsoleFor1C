@@ -36,7 +36,7 @@ public static class OneCServiceCandidatePlanner
         }
 
         return candidatesByPath.Values
-            .OrderByDescending(static candidate => ParseVersion(candidate.Version))
+            .OrderByDescending(static candidate => candidate.Version, OneCPlatformVersionComparer.Instance)
             .ThenBy(static candidate => candidate.ExecutablePath, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
@@ -56,12 +56,5 @@ public static class OneCServiceCandidatePlanner
         {
             return path.Trim();
         }
-    }
-
-    private static Version ParseVersion(string? version)
-    {
-        return Version.TryParse(version, out var parsed)
-            ? parsed
-            : new Version();
     }
 }

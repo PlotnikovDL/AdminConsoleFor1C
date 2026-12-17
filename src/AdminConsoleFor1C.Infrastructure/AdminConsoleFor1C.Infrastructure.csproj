@@ -16,4 +16,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="AdminConsoleFor1C.Application.Tests" />
+  </ItemGroup>
+
 </Project>

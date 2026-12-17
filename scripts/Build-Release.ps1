@@ -23,6 +23,8 @@ if (-not $MSBuildPath) {
 }
 if (-not $MSBuildPath -or -not (Test-Path -LiteralPath $MSBuildPath)) { throw 'MSBuild.exe was not found.' }
 
+& (Join-Path $PSScriptRoot 'Invoke-Tests.ps1') -Configuration Release
+
 $runName = '{0}-x64-{1}-{2}' -f $version, (Get-Date -Format 'yyyyMMdd-HHmmss'), ([Guid]::NewGuid().ToString('N').Substring(0, 6))
 $outputDirectory = [IO.Path]::GetFullPath((Join-Path $OutputRoot $runName))
 $workerDirectory = Join-Path $outputDirectory 'worker'

@@ -17,6 +17,7 @@ if (-not $MSBuildPath) {
     $MSBuildPath = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
 }
 if (-not $MSBuildPath -or -not (Test-Path -LiteralPath $MSBuildPath)) { throw 'MSBuild.exe was not found.' }
+& (Join-Path $PSScriptRoot 'Invoke-Tests.ps1') -Configuration Release
 $runName = '{0}-exe-x64-{1}-{2}' -f $packageVersion, (Get-Date -Format 'yyyyMMdd-HHmmss'), ([Guid]::NewGuid().ToString('N').Substring(0, 6))
 $outputDirectory = [IO.Path]::GetFullPath((Join-Path $OutputRoot $runName))
 $workerDirectory = Join-Path $outputDirectory 'worker'

@@ -15,21 +15,37 @@ public static partial class OneCServiceCommandLineParser
         if (trimmed.StartsWith('"'))
         {
             var closingQuoteIndex = trimmed.IndexOf('"', 1);
-            if (closingQuoteIndex > 0)
-            {
-                return new OneCServiceCommandLine(
+            return closingQuoteIndex > 0
+                ? new OneCServiceCommandLine(
                     trimmed[1..closingQuoteIndex],
-                    trimmed[(closingQuoteIndex + 1)..].Trim());
-            }
+                    trimmed[(closingQuoteIndex + 1)..].Trim())
+                : new OneCServiceCommandLine(null, trimmed);
         }
 
-        var exeIndex = trimmed.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
-        if (exeIndex >= 0)
+        var searchStart = 0;
+        while (searchStart < trimmed.Length)
         {
+            var exeIndex = trimmed.IndexOf(".exe", searchStart, StringComparison.OrdinalIgnoreCase);
+            if (exeIndex < 0)
+            {
+                break;
+            }
+
             var executableEnd = exeIndex + ".exe".Length;
-            return new OneCServiceCommandLine(
-                trimmed[..executableEnd],
-                trimmed[executableEnd..].Trim());
+            if (executableEnd == trimmed.Length || char.IsWhiteSpace(trimmed[executableEnd]))
+            {
+                var candidate = trimmed[..executableEnd];
+                if (IsValidUnquotedExecutableCandidate(candidate))
+                {
+                    return new OneCServiceCommandLine(
+                        candidate,
+                        trimmed[executableEnd..].Trim());
+                }
+
+                break;
+            }
+
+            searchStart = executableEnd;
         }
 
         return new OneCServiceCommandLine(null, trimmed);
@@ -66,7 +82,18 @@ public static partial class OneCServiceCommandLineParser
 
     public static OneCServiceKind GetKind(string? serviceName, string? displayName, string? executablePath)
     {
-        var executableName = Path.GetFileName(executablePath ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(executablePath))
+        {
+            return OneCServiceKind.Unknown;
+        }
+
+        var trimmed = executablePath.Trim();
+        if (trimmed.Any(static ch => ch == '"' || char.IsControl(ch)))
+        {
+            return OneCServiceKind.Unknown;
+        }
+
+        var executableName = Path.GetFileName(trimmed);
         if (executableName.Equals("ragent.exe", StringComparison.OrdinalIgnoreCase))
         {
             return OneCServiceKind.ServerAgent;
@@ -82,32 +109,22 @@ public static partial class OneCServiceCommandLineParser
             return OneCServiceKind.DebugServer;
         }
 
+        if (executableName.Equals("crserver.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            return OneCServiceKind.RepositoryServer;
+        }
+
+        if (executableName.Equals("ibsrv.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            return OneCServiceKind.StandaloneServer;
+        }
+
         return OneCServiceKind.Unknown;
     }
 
     public static bool IsProbablyOneCService(string? serviceName, string? displayName, string? executablePath)
     {
-        return ContainsOneCMarker(serviceName)
-            || ContainsOneCMarker(displayName)
-            || ContainsOneCPathMarker(executablePath);
-    }
-
-    private static bool ContainsOneCMarker(string? value)
-    {
-        return !string.IsNullOrWhiteSpace(value)
-            && (value.Contains("1C", StringComparison.OrdinalIgnoreCase)
-                || value.Contains("1С", StringComparison.OrdinalIgnoreCase)
-                || value.Contains("1cv8", StringComparison.OrdinalIgnoreCase));
-    }
-
-    private static bool ContainsOneCPathMarker(string? value)
-    {
-        return !string.IsNullOrWhiteSpace(value)
-            && (value.Contains(@"\1cv8\", StringComparison.OrdinalIgnoreCase)
-                || value.Contains("/1cv8/", StringComparison.OrdinalIgnoreCase)
-                || value.Contains("ragent.exe", StringComparison.OrdinalIgnoreCase)
-                || value.Contains("ras.exe", StringComparison.OrdinalIgnoreCase)
-                || value.Contains("dbgs.exe", StringComparison.OrdinalIgnoreCase));
+        return GetKind(serviceName, displayName, executablePath) != OneCServiceKind.Unknown;
     }
 
     private static Regex OptionRegex(string optionName)
@@ -118,6 +135,45 @@ public static partial class OneCServiceCommandLineParser
             RegexOptions.CultureInvariant);
     }
 
+    private static bool IsValidUnquotedExecutableCandidate(string candidate)
+    {
+        if (string.IsNullOrWhiteSpace(candidate)
+            || candidate.Any(static ch => ch == '"' || char.IsControl(ch)))
+        {
+            return false;
+        }
+
+        if (candidate.IndexOf(':', startIndex: Math.Min(2, candidate.Length)) >= 0)
+        {
+            return false;
+        }
+
+        if (!candidate.Any(char.IsWhiteSpace))
+        {
+            return true;
+        }
+
+        var isRootedOrExpanded = candidate.StartsWith('\\')
+            || candidate.StartsWith('%')
+            || (candidate.Length >= 3
+                && char.IsAsciiLetter(candidate[0])
+                && candidate[1] == ':'
+                && candidate[2] is '\\' or '/');
+        if (!isRootedOrExpanded)
+        {
+            return false;
+        }
+
+        return !UnquotedSwitchOrPathRegex().IsMatch(candidate)
+            && !PrecedingLauncherExtensionRegex().IsMatch(candidate);
+    }
+
     [GeneratedRegex(@"[\\/](?<version>\d+\.\d+\.\d+\.\d+)[\\/]bin[\\/]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex VersionInPathRegex();
+
+    [GeneratedRegex(@"\s[/\\-]", RegexOptions.CultureInvariant)]
+    private static partial Regex UnquotedSwitchOrPathRegex();
+
+    [GeneratedRegex(@"\.(?:bat|cmd|com|ps1|vbs|vbe|js|jse|wsf|wsh|msc|msi|dll|scr)\s", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PrecedingLauncherExtensionRegex();
 }

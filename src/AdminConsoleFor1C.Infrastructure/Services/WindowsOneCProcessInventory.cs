@@ -26,58 +26,62 @@ public sealed class WindowsOneCProcessInventory : IOneCProcessInventory
         using var searcher = new ManagementObjectSearcher(
             "root\\CIMV2",
             "SELECT Name, ProcessId, ParentProcessId, ExecutablePath, CommandLine FROM Win32_Process");
+        using var results = searcher.Get();
 
-        foreach (ManagementObject process in searcher.Get().Cast<ManagementObject>())
+        foreach (ManagementObject process in results)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var name = GetString(process, "Name") ?? string.Empty;
-            var kind = GetKind(name);
-            if (kind == OneCProcessKind.Unknown)
+            using (process)
             {
-                continue;
-            }
+                cancellationToken.ThrowIfCancellationRequested();
 
-            var rawCommandLine = GetString(process, "CommandLine");
-            var executablePath = GetString(process, "ExecutablePath");
-            var commandLine = OneCServiceCommandLineParser.Parse(rawCommandLine ?? executablePath);
-            var arguments = commandLine.Arguments;
-            var port = GetInt32Option(arguments, "port");
-            var processId = GetUInt32(process, "ProcessId") ?? 0;
-
-            processes.Add(new OneCProcessInfo
-            {
-                Name = name,
-                Kind = kind,
-                ProcessId = processId,
-                ParentProcessId = GetUInt32(process, "ParentProcessId"),
-                ExecutablePath = commandLine.ExecutablePath ?? executablePath,
-                Arguments = arguments,
-                Version = OneCPlatformVersionResolver.ResolveExecutableVersion(commandLine.ExecutablePath ?? executablePath),
-                Owner = GetOwner(process),
-                AgentPort = kind == OneCProcessKind.ServerAgent ? port ?? OneCServerAgentDefaults.AgentPort : null,
-                ClusterPort = kind switch
+                var name = GetString(process, "Name") ?? string.Empty;
+                var kind = GetKind(name);
+                if (kind == OneCProcessKind.Unknown)
                 {
-                    OneCProcessKind.ServerAgent => GetInt32Option(arguments, "regport"),
-                    OneCProcessKind.ClusterManager => port,
-                    _ => null
-                },
-                WorkerPort = kind == OneCProcessKind.WorkerProcess
-                    ? Prefer(GetFirstListeningTcpPort(listeningTcpPortsByProcessId, processId), port)
-                    : null,
-                AdministrationServerPort = kind == OneCProcessKind.AdministrationServer ? port : null,
-                DebugServerPort = GetDebugServerPort(kind, arguments, port),
-                PortRange = kind == OneCProcessKind.ServerAgent
-                    ? OneCServiceCommandLineParser.GetOptionValue(arguments, "range")
-                    : null,
-                DataDirectory = OneCServiceCommandLineParser.GetOptionValue(arguments, "d"),
-                RawCommandLine = rawCommandLine
-            });
+                    continue;
+                }
+
+                var rawCommandLine = GetString(process, "CommandLine");
+                var executablePath = GetString(process, "ExecutablePath");
+                var commandLine = OneCServiceCommandLineParser.Parse(rawCommandLine ?? executablePath);
+                var arguments = commandLine.Arguments;
+                var port = GetInt32Option(arguments, "port");
+                var processId = GetUInt32(process, "ProcessId") ?? 0;
+
+                processes.Add(new OneCProcessInfo
+                {
+                    Name = name,
+                    Kind = kind,
+                    ProcessId = processId,
+                    ParentProcessId = GetUInt32(process, "ParentProcessId"),
+                    ExecutablePath = commandLine.ExecutablePath ?? executablePath,
+                    Arguments = arguments,
+                    Version = OneCPlatformVersionResolver.ResolveExecutableVersion(commandLine.ExecutablePath ?? executablePath),
+                    Owner = GetOwner(process),
+                    AgentPort = kind == OneCProcessKind.ServerAgent ? port ?? OneCServerAgentDefaults.AgentPort : null,
+                    ClusterPort = kind switch
+                    {
+                        OneCProcessKind.ServerAgent => GetInt32Option(arguments, "regport"),
+                        OneCProcessKind.ClusterManager => port,
+                        _ => null
+                    },
+                    WorkerPort = kind == OneCProcessKind.WorkerProcess
+                        ? Prefer(GetFirstListeningTcpPort(listeningTcpPortsByProcessId, processId), port)
+                        : null,
+                    AdministrationServerPort = kind == OneCProcessKind.AdministrationServer ? port : null,
+                    DebugServerPort = GetDebugServerPort(kind, arguments, port),
+                    PortRange = kind == OneCProcessKind.ServerAgent
+                        ? OneCServiceCommandLineParser.GetOptionValue(arguments, "range")
+                        : null,
+                    DataDirectory = OneCServiceCommandLineParser.GetOptionValue(arguments, "d"),
+                    RawCommandLine = rawCommandLine
+                });
+            }
         }
 
         return processes
             .OrderBy(static process => process.Kind)
-            .ThenBy(static process => process.Version)
+            .ThenBy(static process => process.Version, OneCPlatformVersionComparer.Instance)
             .ThenBy(static process => process.ProcessId)
             .ToList();
     }

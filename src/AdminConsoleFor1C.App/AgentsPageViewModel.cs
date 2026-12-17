@@ -207,7 +207,9 @@ public sealed partial class AgentsPageViewModel : ObservableObject
 
     public bool CanRegisterService => HasLoaded && !HasError && !IsRefreshing && !IsServiceActionRunning;
 
-    public bool CanDeleteSelectedService => CanRegisterService && SelectedComponent?.HasService == true;
+    public bool CanDeleteSelectedService => CanRegisterService
+        && SelectedComponent?.CanManageService == true
+        && SelectedService is { Kind: not OneCServiceKind.Unknown };
 
     public OneCServiceInfo? SelectedService => knownServices.FirstOrDefault(service =>
         string.Equals(service.Name, SelectedComponent?.ServiceName, StringComparison.OrdinalIgnoreCase));
@@ -309,7 +311,7 @@ public sealed partial class AgentsPageViewModel : ObservableObject
         ? Visibility.Collapsed
         : Visibility.Visible;
 
-    public Visibility SelectedComponentServiceActionsVisibility => SelectedComponent?.HasService == true
+    public Visibility SelectedComponentServiceActionsVisibility => SelectedComponent?.CanManageService == true
         ? Visibility.Visible
         : Visibility.Collapsed;
 
@@ -496,7 +498,7 @@ public sealed partial class AgentsPageViewModel : ObservableObject
         AgentComponentItemViewModel component,
         OneCServiceControlAction action)
     {
-        if (string.IsNullOrWhiteSpace(component.ServiceName))
+        if (!component.CanManageService || string.IsNullOrWhiteSpace(component.ServiceName))
         {
             return;
         }
@@ -559,11 +561,7 @@ public sealed partial class AgentsPageViewModel : ObservableObject
                 break;
 
             case OneCServiceControlAction.Restart:
-                ServiceOperationMessage = $"Останавливается служба Windows: {component.ServiceDisplayName} ({serviceName})";
-                await serviceController.StopAsync(serviceName);
-                await WaitForRelatedProcessesExitAsync(component, relatedProcessIds);
-                ServiceOperationMessage = $"Запускается служба Windows: {component.ServiceDisplayName} ({serviceName})";
-                await serviceController.StartAsync(serviceName);
+                await serviceController.RestartAsync(serviceName);
                 break;
 
             default:

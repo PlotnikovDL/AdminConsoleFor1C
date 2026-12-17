@@ -89,7 +89,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Build-Release.ps1
 ## Данные и лицензия
 
 Подключения хранятся в `%AppData%\AdminConsoleFor1C\server-connections.json`; пароли подключений в этот файл не сохраняются.
-Временные результаты повышенных действий размещаются в `%LocalAppData%\AdminConsoleFor1C\Temp`.
+Результаты повышенных действий передаются через локальный именованный канал. Диагностические журналы с ротацией пишутся в `%LocalAppData%\AdminConsoleFor1C\Logs`.
 
 Исходный код распространяется по [лицензии MIT](LICENSE). Лицензии сторонних компонентов включены в папку `Licenses` установленного приложения.
 Техническое имя проекта — `AdminConsoleFor1C`, исполняемый файл — `AdminConsoleFor1C.App.exe`.

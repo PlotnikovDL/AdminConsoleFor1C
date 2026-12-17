@@ -23,7 +23,6 @@ public sealed partial class InfobasesPage : Page
             isPageActive = true;
             var generation = ++activationGeneration;
             viewModel.PropertyChanged += ViewModel_Changed;
-            viewModel.Infobases.CollectionChanged += Infobases_Changed;
             await viewModel.ActivateAsync();
             if (!isPageActive || generation != activationGeneration) return;
             timer.Start();
@@ -36,7 +35,6 @@ public sealed partial class InfobasesPage : Page
             activationGeneration++;
             timer.Stop();
             viewModel.PropertyChanged -= ViewModel_Changed;
-            viewModel.Infobases.CollectionChanged -= Infobases_Changed;
         };
         timer.Tick += async (_, _) =>
         {
@@ -44,13 +42,21 @@ public sealed partial class InfobasesPage : Page
                 await viewModel.RefreshAsync();
         };
     }
-    private void ViewModel_Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => UpdateEmptyState();
-    private void Infobases_Changed(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => UpdateEmptyState();
+    private void ViewModel_Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is null or nameof(InfobasesPageViewModel.EmptyStateText) or nameof(InfobasesPageViewModel.IsUpdating))
+            UpdateEmptyState();
+    }
     private void UpdateEmptyState()
     {
         if (EmptyState is null) return;
-        EmptyState.Visibility = viewModel.Infobases.Count == 0 && !viewModel.IsUpdating ? Visibility.Visible : Visibility.Collapsed;
-        EmptyState.Text = viewModel.EmptyStateText;
+        var visibility = viewModel.Infobases.Count == 0 && !viewModel.IsUpdating ? Visibility.Visible : Visibility.Collapsed;
+        if (EmptyState.Visibility != visibility) EmptyState.Visibility = visibility;
+        if (visibility == Visibility.Visible)
+        {
+            var text = viewModel.EmptyStateText;
+            if (!string.Equals(EmptyState.Text, text, StringComparison.Ordinal)) EmptyState.Text = text;
+        }
     }
     private void UpdateFilterLayout()
     {

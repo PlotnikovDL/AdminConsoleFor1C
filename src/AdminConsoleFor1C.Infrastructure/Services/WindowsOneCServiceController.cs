@@ -18,10 +18,38 @@ public sealed class WindowsOneCServiceController : IOneCServiceController
     private const uint ScManagerConnect = 0x0001;
     private const uint ServiceDeleteAccess = 0x00010000;
 
+    private readonly IOneCServiceInventory serviceInventory;
+    private readonly IOneCProcessInventory processInventory;
+    private readonly Action<string, CancellationToken> startAction;
+    private readonly Action<string, CancellationToken> stopAction;
+    private readonly TimeSpan commandTimeout;
+    private readonly TimeSpan pollInterval;
+
+    public WindowsOneCServiceController()
+        : this(new WindowsOneCServiceInventory(), new WindowsOneCProcessInventory(), StartService, StopService, CommandTimeout, PollInterval)
+    {
+    }
+
+    internal WindowsOneCServiceController(
+        IOneCServiceInventory serviceInventory,
+        IOneCProcessInventory processInventory,
+        Action<string, CancellationToken>? startAction = null,
+        Action<string, CancellationToken>? stopAction = null,
+        TimeSpan? commandTimeout = null,
+        TimeSpan? pollInterval = null)
+    {
+        this.serviceInventory = serviceInventory;
+        this.processInventory = processInventory;
+        this.startAction = startAction ?? StartService;
+        this.stopAction = stopAction ?? StopService;
+        this.commandTimeout = commandTimeout ?? CommandTimeout;
+        this.pollInterval = pollInterval ?? PollInterval;
+    }
+
     public async Task RegisterAsync(OneCServiceRegistrationRequest request, string? password = null, CancellationToken cancellationToken = default)
     {
         // Re-read in the elevated process: the UI snapshot may already be stale.
-        var services = await new WindowsOneCServiceInventory().GetServicesAsync(cancellationToken);
+        var services = await serviceInventory.GetServicesAsync(cancellationToken);
         var errors = request.Validate(services);
         if (errors.Count > 0)
             throw new ArgumentException(string.Join(Environment.NewLine, errors));
@@ -102,62 +130,49 @@ public sealed class WindowsOneCServiceController : IOneCServiceController
         }
     }
 
-    public Task StartAsync(string serviceName, CancellationToken cancellationToken = default)
+    public async Task StartAsync(string serviceName, CancellationToken cancellationToken = default)
     {
-        return Task.Run(() => StartService(serviceName, cancellationToken), cancellationToken);
+        await EnsureOneCServiceAsync(serviceName, cancellationToken);
+        await Task.Run(() => startAction(serviceName, cancellationToken), cancellationToken);
     }
 
-    public Task StopAsync(string serviceName, CancellationToken cancellationToken = default)
+    public async Task StopAsync(string serviceName, CancellationToken cancellationToken = default)
     {
-        return Task.Run(() => StopService(serviceName, cancellationToken), cancellationToken);
+        await EnsureOneCServiceAsync(serviceName, cancellationToken);
+        await Task.Run(() => stopAction(serviceName, cancellationToken), cancellationToken);
     }
 
-    public Task RestartAsync(string serviceName, CancellationToken cancellationToken = default)
+    public async Task RestartAsync(string serviceName, CancellationToken cancellationToken = default)
     {
-        return Task.Run(() =>
-        {
-            using var service = OpenServiceController(serviceName);
-
-            StopService(service, cancellationToken);
-            StartService(service, cancellationToken);
-        }, cancellationToken);
+        var (services, service) = await EnsureOneCServiceAsync(serviceName, cancellationToken);
+        var relatedIds = await CollectRelatedProcessIdsAsync(services, service, cancellationToken);
+        await Task.Run(() => stopAction(serviceName, cancellationToken), cancellationToken);
+        await WaitForProcessesExitAsync(
+            relatedIds,
+            dataDirectory: null,
+            remaining => $"Не завершились процессы службы {service.DisplayNameText}: PID {string.Join(", ", remaining)}",
+            cancellationToken);
+        await EnsureOneCServiceAsync(serviceName, cancellationToken);
+        await Task.Run(() => startAction(serviceName, cancellationToken), cancellationToken);
     }
 
     public async Task DeleteAsync(OneCServiceDeletionRequest request, CancellationToken cancellationToken = default)
     {
-        var inventory = new WindowsOneCServiceInventory();
-        var services = await inventory.GetServicesAsync(cancellationToken);
+        var services = await serviceInventory.GetServicesAsync(cancellationToken);
         var directory = request.ValidateAndGetDataDirectory(services);
         if (directory is not null)
             await Task.Run(() => ServiceDataDirectoryDeletion.ValidateTree(directory), cancellationToken);
 
-        var processInventory = new WindowsOneCProcessInventory();
-        var processes = await processInventory.GetProcessesAsync(cancellationToken);
-        var relatedIds = new HashSet<uint>();
-        var rootPid = services.Single(s => string.Equals(s.Name, request.ServiceName, StringComparison.OrdinalIgnoreCase)).ProcessId;
-        if (rootPid is > 0) relatedIds.Add(rootPid.Value);
-        while (true)
-        {
-            var children = processes.Where(p => p.ParentProcessId is { } parent && relatedIds.Contains(parent))
-                .Select(p => p.ProcessId).Where(id => !relatedIds.Contains(id)).ToArray();
-            if (children.Length == 0) break;
-            relatedIds.UnionWith(children);
-        }
-        await StopAsync(request.ServiceName, cancellationToken);
-        var deadline = DateTimeOffset.UtcNow.Add(CommandTimeout);
-        while (true)
-        {
-            processes = await processInventory.GetProcessesAsync(cancellationToken);
-            if (!processes.Any(p => relatedIds.Contains(p.ProcessId) || directory is not null
-                && !string.IsNullOrWhiteSpace(p.DataDirectory)
-                && (string.Equals(p.DataDirectory.TrimEnd('\\'), directory, StringComparison.OrdinalIgnoreCase)
-                    || p.DataDirectory.StartsWith(directory + "\\", StringComparison.OrdinalIgnoreCase)))) break;
-            if (DateTimeOffset.UtcNow >= deadline)
-                throw new System.TimeoutException("Процессы службы ещё работают. Удаление службы и каталога отменено.");
-            await Task.Delay(PollInterval, cancellationToken);
-        }
+        var targetService = services.Single(s => string.Equals(s.Name, request.ServiceName, StringComparison.OrdinalIgnoreCase));
+        var relatedIds = await CollectRelatedProcessIdsAsync(services, targetService, cancellationToken);
+        await Task.Run(() => stopAction(request.ServiceName, cancellationToken), cancellationToken);
+        await WaitForProcessesExitAsync(
+            relatedIds,
+            directory,
+            static _ => "Процессы службы ещё работают. Удаление службы и каталога отменено.",
+            cancellationToken);
         // Check the confirmation again after waiting for the service to stop.
-        services = await inventory.GetServicesAsync(cancellationToken);
+        services = await serviceInventory.GetServicesAsync(cancellationToken);
         request.ValidateAndGetDataDirectory(services);
         await Task.Run(() => DeleteServiceByName(request.ServiceName, cancellationToken), cancellationToken);
         try
@@ -165,7 +180,7 @@ public sealed class WindowsOneCServiceController : IOneCServiceController
             await Task.Run(() => WaitForServiceDeletion(request.ServiceName, cancellationToken), cancellationToken);
             if (directory is not null)
             {
-                var remaining = await inventory.GetServicesAsync(cancellationToken);
+                var remaining = await serviceInventory.GetServicesAsync(cancellationToken);
                 // Reuse the snapshot only for the deleted service; check all other services live.
                 request.ValidateAndGetDataDirectory(remaining.Append(services.Single(s =>
                     string.Equals(s.Name, request.ServiceName, StringComparison.OrdinalIgnoreCase))).ToArray());
@@ -178,6 +193,113 @@ public sealed class WindowsOneCServiceController : IOneCServiceController
                 ? "Служба помечена на удаление, но Windows ещё не подтвердила завершение операции."
                 : $"Служба удалена или помечена на удаление, но очистка каталога «{directory}» не завершена.";
             throw new InvalidOperationException($"{message} {exception.Message}", exception);
+        }
+    }
+
+    private async Task<(IReadOnlyList<OneCServiceInfo> Services, OneCServiceInfo Service)> EnsureOneCServiceAsync(
+        string serviceName,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(serviceName))
+        {
+            throw new ArgumentException("Не указано имя службы Windows.", nameof(serviceName));
+        }
+
+        var services = await serviceInventory.GetServicesAsync(cancellationToken);
+        var service = services.SingleOrDefault(s => string.Equals(s.Name, serviceName, StringComparison.OrdinalIgnoreCase));
+        if (service is null
+            || service.Kind == OneCServiceKind.Unknown
+            || string.IsNullOrWhiteSpace(service.ExecutablePath)
+            || OneCServiceCommandLineParser.GetKind(service.Name, service.DisplayName, service.ExecutablePath) == OneCServiceKind.Unknown
+            || (!string.IsNullOrWhiteSpace(service.RawCommandLine)
+                && OneCServiceCommandLineParser.GetKind(
+                    service.Name,
+                    service.DisplayName,
+                    OneCServiceCommandLineParser.Parse(service.RawCommandLine).ExecutablePath) == OneCServiceKind.Unknown))
+        {
+            throw new InvalidOperationException(
+                $"Служба «{serviceName}» не найдена среди распознанных служб 1С. Управление сторонними и системными службами Windows запрещено.");
+        }
+
+        return (services, service);
+    }
+
+    private async Task<HashSet<uint>> CollectRelatedProcessIdsAsync(
+        IReadOnlyList<OneCServiceInfo> services,
+        OneCServiceInfo service,
+        CancellationToken cancellationToken)
+    {
+        var processes = await processInventory.GetProcessesAsync(cancellationToken);
+        var relatedIds = new HashSet<uint>();
+        if (service.ProcessId is > 0)
+        {
+            relatedIds.Add(service.ProcessId.Value);
+        }
+
+        foreach (var process in OneCServiceProcessCorrelator.Correlate(services, processes))
+        {
+            if (process.ProcessId > 0
+                && string.Equals(process.RelatedServiceName, service.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                relatedIds.Add(process.ProcessId);
+            }
+        }
+
+        while (true)
+        {
+            var children = processes
+                .Where(p => p.ParentProcessId is { } parent && relatedIds.Contains(parent))
+                .Select(p => p.ProcessId)
+                .Where(id => id > 0 && !relatedIds.Contains(id))
+                .ToArray();
+            if (children.Length == 0)
+            {
+                break;
+            }
+
+            relatedIds.UnionWith(children);
+        }
+
+        return relatedIds;
+    }
+
+    private async Task WaitForProcessesExitAsync(
+        IReadOnlySet<uint> relatedIds,
+        string? dataDirectory,
+        Func<IReadOnlyList<uint>, string> buildTimeoutMessage,
+        CancellationToken cancellationToken)
+    {
+        if (relatedIds.Count == 0 && string.IsNullOrWhiteSpace(dataDirectory))
+        {
+            return;
+        }
+
+        var deadline = DateTimeOffset.UtcNow.Add(commandTimeout);
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var processes = await processInventory.GetProcessesAsync(cancellationToken);
+            var remaining = processes
+                .Where(p => relatedIds.Contains(p.ProcessId)
+                    || (dataDirectory is not null
+                        && !string.IsNullOrWhiteSpace(p.DataDirectory)
+                        && (string.Equals(p.DataDirectory.TrimEnd('\\'), dataDirectory, StringComparison.OrdinalIgnoreCase)
+                            || p.DataDirectory.StartsWith(dataDirectory + "\\", StringComparison.OrdinalIgnoreCase))))
+                .Select(p => p.ProcessId)
+                .Order()
+                .ToArray();
+
+            if (remaining.Length == 0)
+            {
+                return;
+            }
+
+            if (DateTimeOffset.UtcNow >= deadline)
+            {
+                throw new System.TimeoutException(buildTimeoutMessage(remaining));
+            }
+
+            await Task.Delay(pollInterval, cancellationToken);
         }
     }
 

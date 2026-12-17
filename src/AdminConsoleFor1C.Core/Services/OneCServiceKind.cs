@@ -5,5 +5,7 @@ public enum OneCServiceKind
     Unknown,
     ServerAgent,
     AdministrationServer,
-    DebugServer
+    DebugServer,
+    RepositoryServer,
+    StandaloneServer
 }

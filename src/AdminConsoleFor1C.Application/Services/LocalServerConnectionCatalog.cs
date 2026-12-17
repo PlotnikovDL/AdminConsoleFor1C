@@ -23,7 +23,7 @@ public sealed class LocalServerConnectionCatalog(IOneCServiceInventory inventory
             && s.EffectiveAgentPort is >= 1 and <= 65535).ToArray();
         var result = saved.Select(p => new ServerConnectionEntry(p, false,
             agents.FirstOrDefault(s => Matches(p, s, machineName)))).ToList();
-        foreach (var service in agents.OrderBy(s => s.Version).ThenBy(s => s.EffectiveAgentPort))
+        foreach (var service in agents.OrderBy(s => s.Version, OneCPlatformVersionComparer.Instance).ThenBy(s => s.EffectiveAgentPort))
         {
             if (result.Any(e => Matches(e.Profile, service, machineName))) continue;
             var port = service.EffectiveAgentPort!.Value;

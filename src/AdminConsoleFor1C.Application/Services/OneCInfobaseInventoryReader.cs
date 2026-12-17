@@ -1,4 +1,5 @@
 using AdminConsoleFor1C.Core.Administration;
+using AdminConsoleFor1C.Core.Diagnostics;
 
 namespace AdminConsoleFor1C.Application.Services;
 
@@ -32,8 +33,7 @@ public sealed class OneCInfobaseInventoryReader(IOneCInfobaseClient client)
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var error = string.IsNullOrEmpty(password) ? ex.Message
-                    : ex.Message.Replace(password, "***", StringComparison.Ordinal);
+                var error = SecretRedactor.Redact(ex.Message, password);
                 return new(profile, [], error, DateTimeOffset.Now);
             }
             finally { gate.Release(); }

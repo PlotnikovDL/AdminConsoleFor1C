@@ -1,15 +1,31 @@
 <Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+  </Configurations>
   <Folder Name="/src/">
     <Project Path="src/AdminConsoleFor1C.App/AdminConsoleFor1C.App.csproj">
       <Platform Project="x64" />
     </Project>
-    <Project Path="src/AdminConsoleFor1C.Application/AdminConsoleFor1C.Application.csproj" />
-    <Project Path="src/AdminConsoleFor1C.Core/AdminConsoleFor1C.Core.csproj" />
-    <Project Path="src/AdminConsoleFor1C.ElevatedWorker/AdminConsoleFor1C.ElevatedWorker.csproj" />
-    <Project Path="src/AdminConsoleFor1C.Infrastructure/AdminConsoleFor1C.Infrastructure.csproj" />
+    <Project Path="src/AdminConsoleFor1C.Application/AdminConsoleFor1C.Application.csproj">
+      <Platform Project="AnyCPU" />
+    </Project>
+    <Project Path="src/AdminConsoleFor1C.Core/AdminConsoleFor1C.Core.csproj">
+      <Platform Project="AnyCPU" />
+    </Project>
+    <Project Path="src/AdminConsoleFor1C.ElevatedWorker/AdminConsoleFor1C.ElevatedWorker.csproj">
+      <Platform Project="AnyCPU" />
+    </Project>
+    <Project Path="src/AdminConsoleFor1C.Infrastructure/AdminConsoleFor1C.Infrastructure.csproj">
+      <Platform Project="AnyCPU" />
+    </Project>
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/AdminConsoleFor1C.Application.Tests/AdminConsoleFor1C.Application.Tests.csproj" />
-    <Project Path="tests/AdminConsoleFor1C.Core.Tests/AdminConsoleFor1C.Core.Tests.csproj" />
+    <Project Path="tests/AdminConsoleFor1C.Application.Tests/AdminConsoleFor1C.Application.Tests.csproj">
+      <Platform Project="AnyCPU" />
+    </Project>
+    <Project Path="tests/AdminConsoleFor1C.Core.Tests/AdminConsoleFor1C.Core.Tests.csproj">
+      <Platform Project="AnyCPU" />
+    </Project>
   </Folder>
 </Solution>
