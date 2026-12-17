@@ -161,6 +161,67 @@ public sealed record OneCSessionInfo
             .ToArray();
     }
 
+    public static IReadOnlyList<OneCSessionInfo> MergeLicenses(
+        IReadOnlyList<OneCSessionInfo> sessions,
+        string? licensesOutput)
+    {
+        if (sessions.Count == 0 || string.IsNullOrWhiteSpace(licensesOutput))
+            return sessions;
+
+        var objects = OneCRacOutputParser.ParseObjects(licensesOutput);
+        if (objects.Count == 0)
+            return sessions;
+
+        var licensesBySession = new Dictionary<Guid, OneCSessionInfo>();
+        Guid? lastSessionGuid = null;
+        foreach (var obj in objects)
+        {
+            Guid sessionGuid;
+            if (obj.TryGetValue("session", out var sessionVal)
+                && Guid.TryParse(NormalizeValue(sessionVal), out var parsed))
+            {
+                sessionGuid = parsed;
+                lastSessionGuid = parsed;
+            }
+            else if (lastSessionGuid is { } previous && HasLicenseKey(obj))
+            {
+                sessionGuid = previous;
+            }
+            else
+            {
+                lastSessionGuid = null;
+                continue;
+            }
+
+            if (!HasLicenseKey(obj))
+            {
+                continue;
+            }
+
+            var candidate = FromProperties(obj);
+            if (!HasAnyLicenseInfo(candidate))
+                continue;
+
+            licensesBySession[sessionGuid] = licensesBySession.TryGetValue(sessionGuid, out var existing)
+                ? CombineLicenseInfo(existing, candidate)
+                : candidate;
+        }
+
+        if (licensesBySession.Count == 0)
+            return sessions;
+
+        return sessions.Select(session =>
+            Guid.TryParse(session.Uuid, out var sessionGuid)
+            && licensesBySession.TryGetValue(sessionGuid, out var license)
+                ? CombineLicenseInfo(session, license)
+                : session).ToArray();
+    }
+
+    private static bool HasLicenseKey(IReadOnlyDictionary<string, string> properties)
+        => LooksLikeLicenseBlock(properties)
+            || properties.ContainsKey("series")
+            || properties.ContainsKey("net");
+
     private static bool LooksLikeLicenseBlock(IReadOnlyDictionary<string, string> properties)
         => properties.ContainsKey("license-type")
             || properties.ContainsKey("short-presentation")
@@ -168,6 +229,50 @@ public sealed record OneCSessionInfo
             || properties.ContainsKey("full-name")
             || properties.ContainsKey("issued-by-server")
             || properties.ContainsKey("client-license");
+
+    private static bool HasAnyLicenseInfo(OneCSessionInfo session)
+        => session.LicenseType is not null
+            || session.LicenseSeries is not null
+            || session.LicenseShortPresentation is not null
+            || session.LicenseFullPresentation is not null
+            || session.LicenseIssuedByServer is true
+            || session.LicenseNet is true;
+
+    private static OneCSessionInfo CombineLicenseInfo(OneCSessionInfo target, OneCSessionInfo addition)
+    {
+        var primaryFull = target.LicenseFullPresentation;
+        var additionFull = addition.LicenseFullPresentation;
+        if (additionFull is null
+            && (!string.IsNullOrWhiteSpace(target.LicenseFullPresentation) || !string.IsNullOrWhiteSpace(target.LicenseShortPresentation))
+            && !string.IsNullOrWhiteSpace(addition.LicenseShortPresentation)
+            && !string.Equals(target.LicenseShortPresentation, addition.LicenseShortPresentation, StringComparison.OrdinalIgnoreCase))
+        {
+            primaryFull ??= target.LicenseShortPresentation;
+            additionFull = addition.LicenseShortPresentation;
+        }
+
+        return target with
+        {
+            LicenseType = target.LicenseType ?? addition.LicenseType,
+            LicenseIssuedByServer = target.LicenseIssuedByServer ?? addition.LicenseIssuedByServer,
+            LicenseNet = target.LicenseNet ?? addition.LicenseNet,
+            LicenseSeries = target.LicenseSeries ?? addition.LicenseSeries,
+            LicenseShortPresentation = target.LicenseShortPresentation ?? addition.LicenseShortPresentation,
+            LicenseFullPresentation = MergeDistinctLines(primaryFull, additionFull)
+        };
+    }
+
+    private static string? MergeDistinctLines(string? primary, string? secondary)
+    {
+        if (string.IsNullOrWhiteSpace(primary)) return secondary;
+        if (string.IsNullOrWhiteSpace(secondary)) return primary;
+        var existing = primary.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var added = secondary.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(line => !existing.Any(item => string.Equals(item, line, StringComparison.OrdinalIgnoreCase)))
+            .ToArray();
+        return added.Length == 0 ? primary : primary + "\n" + string.Join("\n", added);
+    }
 
     public static OneCSessionInfo FromProperties(IReadOnlyDictionary<string, string> properties)
     {
@@ -193,14 +298,14 @@ public sealed record OneCSessionInfo
             DurationAll = GetInt64(properties, "duration-all"),
             CpuTimeCurrent = GetInt64(properties, "cpu-time-current"),
             CpuTimeLast5Min = GetInt64(properties, "cpu-time-last-5min"),
-            CpuTimeAll = GetInt64(properties, "cpu-time-all"),
+            CpuTimeAll = GetInt64(properties, "cpu-time-total") ?? GetInt64(properties, "cpu-time-all"),
             MemoryCurrent = GetInt64(properties, "memory-current"),
             MemoryLast5Min = GetInt64(properties, "memory-last-5min"),
             MemoryTotal = GetInt64(properties, "memory-total"),
             BytesAll = GetInt64(properties, "bytes-all"),
             BytesLast5Min = GetInt64(properties, "bytes-last-5min"),
             ClientIp = GetNormalized(properties, "client-ip"),
-            ProcessUuid = GetNormalized(properties, "process"),
+            ProcessUuid = GetNonEmptyGuid(properties, "process"),
             LicenseType = GetNormalized(properties, "license-type"),
             LicenseIssuedByServer = GetBool(properties, "issued-by-server"),
             LicenseNet = GetBool(properties, "net"),
@@ -215,6 +320,12 @@ public sealed record OneCSessionInfo
 
     private static string? GetNormalized(IReadOnlyDictionary<string, string> properties, string key)
         => properties.TryGetValue(key, out var value) ? NormalizeValue(value) : null;
+
+    private static string? GetNonEmptyGuid(IReadOnlyDictionary<string, string> properties, string key)
+    {
+        var raw = GetNormalized(properties, key);
+        return raw is not null && Guid.TryParse(raw, out var guid) && guid == Guid.Empty ? null : raw;
+    }
 
     private static long? GetInt64(IReadOnlyDictionary<string, string> properties, string key)
     {

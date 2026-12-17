@@ -343,4 +343,161 @@ public sealed class Step2FeaturesTests
         Assert.Equal("HASP4 ORGL8", session.LicenseShortPresentation);
         Assert.Equal("1C:Enterprise 8.3 (x86-64)", session.LicenseFullPresentation);
     }
+
+    [Fact]
+    public void SessionInfo_ParsesCpuTimeTotalNormalizesZeroProcessGuidAndMergesRealRacLicenses()
+    {
+        const string session1 = "3a604cae-b46f-43fc-b1ca-c74910e831ff";
+        const string session2 = "5b715dbf-c570-440d-c2db-d85a21f94200";
+        const string extraSession = "99999999-9999-9999-9999-999999999999";
+        const string infobase = "0bc6fd36-6ea2-4443-9307-f56e8ebfe2b3";
+        const string activeProcess = "be74c5cf-cc2b-43b6-a045-f9355217aef7";
+
+        const string listOutput = $"""
+            session                          : {session1}
+            session-id                       : 1
+            infobase                         : {infobase}
+            connection                       : 00000000-0000-0000-0000-000000000000
+            process                          : 00000000-0000-0000-0000-000000000000
+            user-name                        : Администратор
+            host                             : WORKSTATION-1
+            app-id                           : 1CV8C
+            started-at                       : 2026-12-17T22:40:09
+            last-active-at                   : 2026-12-17T22:43:23
+            hibernate                        : no
+            blocked-by-dbms                  : 0
+            blocked-by-ls                    : 0
+            bytes-all                        : 2692280
+            duration-all                     : 13626
+            duration-current                 : 0
+            memory-current                   : 0
+            memory-total                     : 631858208
+            cpu-time-current                 : 0
+            cpu-time-last-5min               : 9546
+            cpu-time-total                   : 9546
+            client-ip                        : fe80::1%12
+
+            session                          : {session2}
+            session-id                       : 2
+            infobase                         : {infobase}
+            process                          : {activeProcess}
+            user-name                        : Фоновый
+            app-id                           : BackgroundJob
+            cpu-time-all                     : 500
+            """;
+
+        const string licensesOutput = $"""
+            session            : 3A604CAE-B46F-43FC-B1CA-C74910E831FF
+            user-name          : ДругоеИмяИгнорируется
+            host               : WORKSTATION-1
+            app-id             : 1CV8C
+            full-name          : "file://C:/ProgramData/1C/licenses/example.lic"
+            series             : "500000000001"
+            issued-by-server   : no
+            license-type       : soft
+            net                : no
+            short-presentation : "Клиент, 500000000001 4 4"
+            full-presentation  : "Клиент, 1000, 500000000001 4 4"
+
+            full-presentation  : "Клиент, 1000, 500000000001 4 4"
+
+            session            : {session1}
+            license-type       : HASP
+            full-presentation  : "Доп. лицензия, 2000"
+
+            session            : {session2}
+            issued-by-server   : no
+            net                : no
+            license-type       : 
+
+            session            : {extraSession}
+            license-type       : HASP
+            short-presentation : "Orphan"
+            """;
+
+        var parsed = OneCSessionInfo.ParseSessions(listOutput);
+        Assert.Equal(2, parsed.Count);
+        Assert.Null(parsed[0].ProcessUuid);
+        Assert.Equal(activeProcess, parsed[1].ProcessUuid);
+        Assert.Equal(9546, parsed[0].CpuTimeAll);
+        Assert.Equal(500, parsed[1].CpuTimeAll);
+
+        Assert.Same(parsed, OneCSessionInfo.MergeLicenses(parsed, "   "));
+        Assert.Empty(OneCSessionInfo.MergeLicenses([], licensesOutput));
+
+        var merged = OneCSessionInfo.MergeLicenses(parsed, licensesOutput);
+        Assert.Equal(2, merged.Count);
+
+        var first = merged[0];
+        Assert.Equal("1", first.SessionId);
+        Assert.Equal(infobase, first.InfobaseUuid);
+        Assert.Equal("Администратор", first.UserName);
+        Assert.Equal("2026-12-17T22:40:09", first.StartedAt);
+        Assert.Equal("2026-12-17T22:43:23", first.LastActiveAt);
+        Assert.Equal(false, first.Hibernate);
+        Assert.Equal(2692280, first.BytesAll);
+        Assert.Equal(9546, first.CpuTimeAll);
+        Assert.Equal("fe80::1%12", first.ClientIp);
+        Assert.Null(first.ProcessUuid);
+        Assert.Equal("soft", first.LicenseType);
+        Assert.Equal(false, first.LicenseIssuedByServer);
+        Assert.Equal(false, first.LicenseNet);
+        Assert.Equal("500000000001", first.LicenseSeries);
+        Assert.Equal("Клиент, 500000000001 4 4", first.LicenseShortPresentation);
+        Assert.Equal("Клиент, 1000, 500000000001 4 4\nДоп. лицензия, 2000", first.LicenseFullPresentation);
+
+        // Empty-license block (only false booleans) must not populate a fake license.
+        var second = merged[1];
+        Assert.Null(second.LicenseType);
+        Assert.Null(second.LicenseIssuedByServer);
+        Assert.Null(second.LicenseShortPresentation);
+        Assert.Equal(activeProcess, second.ProcessUuid);
+    }
+
+    [Fact]
+    public void MergeLicenses_HandlesTrailingSeriesShortOnlySecondLicenseAndInternalDuplicates()
+    {
+        const string session1 = "11111111-1111-1111-1111-111111111111";
+        const string session2 = "22222222-2222-2222-2222-222222222222";
+        const string session3 = "33333333-3333-3333-3333-333333333333";
+        var sessions = new[]
+        {
+            new OneCSessionInfo { Uuid = session1 },
+            new OneCSessionInfo { Uuid = session2 },
+            new OneCSessionInfo { Uuid = session3 }
+        };
+
+        const string licensesOutput = $"""
+            session            : {session1}
+            short-presentation : "Клиент, 111"
+
+            series             : "ORGL8"
+
+            session            : {session1}
+            short-presentation : "Доп., 222"
+
+            session            : {session2}
+            short-presentation : "Только короткое"
+
+            session            : {session3}
+            full-presentation  : "Основная"
+
+            session            : {session3}
+            full-presentation  : "Повтор
+            повтор
+            Уникальная"
+            """;
+
+        var merged = OneCSessionInfo.MergeLicenses(sessions, licensesOutput);
+
+        Assert.Equal("Клиент, 111", merged[0].LicenseShortPresentation);
+        Assert.Equal("ORGL8", merged[0].LicenseSeries);
+        Assert.Equal("Клиент, 111\nДоп., 222", merged[0].LicenseFullPresentation);
+
+        // Single short-only license must not fabricate LicenseFullPresentation.
+        Assert.Equal("Только короткое", merged[1].LicenseShortPresentation);
+        Assert.Null(merged[1].LicenseFullPresentation);
+
+        Assert.Equal("Основная\nПовтор\nУникальная", merged[2].LicenseFullPresentation);
+    }
 }

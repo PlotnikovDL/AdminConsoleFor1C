@@ -166,6 +166,12 @@ internal static class AdminDialogHelpers
         WinUI.TableView.TableView table,
         WinUI.TableView.TableViewCopyToClipboardEventArgs e)
     {
+        if (CopyTableViewSelection(table, e.IncludeHeaders))
+            e.Handled = true;
+    }
+
+    public static bool CopyTableViewSelection(WinUI.TableView.TableView table, bool includeHeaders)
+    {
         var rowIndices = table.SelectedRanges
             .SelectMany(static range => Enumerable.Range(range.FirstIndex, (int)range.Length))
             .Distinct()
@@ -177,13 +183,13 @@ internal static class AdminDialogHelpers
             var index = table.Items.IndexOf(table.SelectedItem);
             if (index >= 0) rowIndices = [index];
         }
-        if (rowIndices.Length == 0) return;
+        if (rowIndices.Length == 0) return false;
 
         var columns = table.Columns.VisibleColumns.ToArray();
-        if (columns.Length == 0) return;
+        if (columns.Length == 0) return false;
 
-        var lines = new List<string>(rowIndices.Length + (e.IncludeHeaders ? 1 : 0));
-        if (e.IncludeHeaders)
+        var lines = new List<string>(rowIndices.Length + (includeHeaders ? 1 : 0));
+        if (includeHeaders)
             lines.Add(string.Join('\t', columns.Select(static c => SanitizeClipboardCell(c.Header))));
 
         foreach (var rowIndex in rowIndices)
@@ -196,7 +202,7 @@ internal static class AdminDialogHelpers
         var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
         package.SetText(string.Join("\r\n", lines));
         Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
-        e.Handled = true;
+        return true;
     }
 
     private static string SanitizeClipboardCell(object? value)

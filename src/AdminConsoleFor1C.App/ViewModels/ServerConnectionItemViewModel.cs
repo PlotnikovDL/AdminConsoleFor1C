@@ -33,6 +33,14 @@ public sealed partial class ServerConnectionItemViewModel(OneCServerConnectionPr
 public sealed record ServerSessionRow(OneCServerConnectionProfile Profile, string ClusterUuid, string ClusterName,
     string InfobaseName, OneCSessionInfo Session)
 {
+    private static readonly string[] IsoDateFormats =
+    [
+        "yyyy-MM-ddTHH:mm:ss",
+        "yyyy-MM-ddTHH:mm:ss.FFFFFFFK",
+        "yyyy-MM-dd HH:mm:ss",
+        "yyyy-MM-dd"
+    ];
+
     public string SessionKey => $"{Profile.Id:N}|{ClusterUuid.ToUpperInvariant()}|{Session.Uuid.ToUpperInvariant()}";
     public string ServerText => ServerConnectionPresentation.DisplayName(Profile, Environment.MachineName);
     public string ServerDetails => $"{Profile.EndpointLabel} · Платформа: {Profile.PlatformVersion}";
@@ -72,22 +80,26 @@ public sealed record ServerSessionRow(OneCServerConnectionProfile Profile, strin
     public string CpuTimeText => FormatDurationMs(Session.CpuTimeCurrent ?? Session.CpuTimeAll);
     public string CpuTimeTooltip => $"Текущее: {FormatDurationMs(Session.CpuTimeCurrent)} · 5 мин: {FormatDurationMs(Session.CpuTimeLast5Min)} · Всего: {FormatDurationMs(Session.CpuTimeAll)}";
 
-    public long MemoryValue => Session.MemoryCurrent ?? -1;
-    public string MemoryText => FormatBytes(Session.MemoryCurrent);
-    public string MemoryTooltip => $"Текущая: {FormatBytes(Session.MemoryCurrent)} · 5 мин: {FormatBytes(Session.MemoryLast5Min)} · Всего: {FormatBytes(Session.MemoryTotal)}";
+    public long MemoryValue => Session.MemoryCurrent ?? long.MinValue;
+    public string MemoryText => FormatSignedBytes(Session.MemoryCurrent);
+    public string MemoryTooltip => $"Текущая: {FormatSignedBytes(Session.MemoryCurrent)} · 5 мин: {FormatSignedBytes(Session.MemoryLast5Min)} · Всего: {FormatSignedBytes(Session.MemoryTotal)}";
 
     public long BytesAllValue => Session.BytesAll ?? -1;
     public string BytesAllText => FormatBytes(Session.BytesAll);
 
     public string ClientIpText => string.IsNullOrWhiteSpace(Session.ClientIp) ? "—" : Session.ClientIp;
+    private string? ActiveProcessUuid => Session.ProcessUuid?.Trim() is { Length: > 0 } trimmed
+        && !(Guid.TryParse(trimmed, out var guid) && guid == Guid.Empty)
+        ? trimmed
+        : null;
     public string RphostText => !string.IsNullOrWhiteSpace(Session.ProcessPresentation)
         ? Session.ProcessPresentation
-        : string.IsNullOrWhiteSpace(Session.ProcessUuid)
+        : ActiveProcessUuid is not { } uuid
             ? "—"
-            : Session.ProcessUuid.Length > 8 ? Session.ProcessUuid[..8] + "…" : Session.ProcessUuid;
-    public string RphostTooltip => !string.IsNullOrWhiteSpace(Session.ProcessPresentation) && !string.IsNullOrWhiteSpace(Session.ProcessUuid)
-        ? $"{Session.ProcessPresentation}\nUUID: {Session.ProcessUuid}"
-        : Session.ProcessUuid ?? "—";
+            : uuid.Length > 8 ? uuid[..8] + "…" : uuid;
+    public string RphostTooltip => !string.IsNullOrWhiteSpace(Session.ProcessPresentation)
+        ? (ActiveProcessUuid is { } uuid ? $"{Session.ProcessPresentation}\nUUID: {uuid}" : Session.ProcessPresentation)
+        : ActiveProcessUuid ?? "Процесс rphost не назначен (нет активного вызова)";
 
     public string LicenseTypeText => FormatLicenseType(Session);
     public string LicenseTooltip
@@ -116,10 +128,20 @@ public sealed record ServerSessionRow(OneCServerConnectionProfile Profile, strin
     public override string ToString() => ConfirmationText;
 
     private static string FormatDateWithSeconds(string? value)
-        => DateTime.TryParse(value, out var date) ? date.ToString("G") : value ?? "—";
+    {
+        if (string.IsNullOrWhiteSpace(value)) return "—";
+        if (TryParseDate(value, out var date))
+            return date.Year > 1 ? date.ToString("G") : "—";
+        return value;
+    }
 
     private static DateTime ParseDateSort(string? value)
-        => DateTime.TryParse(value, out var date) ? date : DateTime.MinValue;
+        => TryParseDate(value, out var date) && date.Year > 1 ? date : DateTime.MinValue;
+
+    private static bool TryParseDate(string? value, out DateTime date)
+        => DateTime.TryParseExact(value?.Trim(), IsoDateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out date)
+            || DateTime.TryParse(value, CultureInfo.CurrentCulture, DateTimeStyles.None, out date)
+            || DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
 
     public static string FormatDurationMs(long? milliseconds)
     {
@@ -135,9 +157,18 @@ public sealed record ServerSessionRow(OneCServerConnectionProfile Profile, strin
     }
 
     public static string FormatBytes(long? bytes)
+        => bytes is null || bytes.Value < 0 ? "—" : FormatByteMagnitude(bytes.Value);
+
+    // 1C rac session memory counters (memory-current, memory-last-5min, memory-total) can be negative net deltas.
+    public static string FormatSignedBytes(long? bytes)
+        => bytes is null
+            ? "—"
+            : bytes.Value < 0
+                ? "-" + FormatByteMagnitude(Math.Abs((double)bytes.Value))
+                : FormatByteMagnitude(bytes.Value);
+
+    private static string FormatByteMagnitude(double value)
     {
-        if (bytes is null || bytes.Value < 0) return "—";
-        double value = bytes.Value;
         string[] units = ["Б", "КБ", "МБ", "ГБ", "ТБ"];
         var unitIndex = 0;
         while (value >= 1024 && unitIndex < units.Length - 1)

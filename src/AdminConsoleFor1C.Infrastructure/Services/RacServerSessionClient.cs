@@ -41,15 +41,8 @@ public sealed class RacServerSessionClient(IOneCRasSessionFactory factory) : IOn
             catch (Exception ex) when (ex is not OperationCanceledException) { errors.Add("Базы: " + ex.Message); }
             try
             {
-                var text = await RunAsync(connection, WithAuthentication(profile, password, cluster.Uuid,
-                    ["session", "list", "--licenses"]), password, cancellationToken);
-                sessions = OneCSessionInfo.ParseSessions(text);
-                if (sessions.Count > 0)
-                {
-                    var processMap = await TryReadProcessMapAsync(connection, profile, password, cluster.Uuid, cancellationToken);
-                    if (processMap.Count > 0)
-                        sessions = EnrichProcesses(sessions, processMap);
-                }
+                sessions = await ReadClusterSessionsAsync(
+                    connection, profile, password, cluster.Uuid, infobaseUuid: null, cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { errors.Add("Сеансы: " + ex.Message); }
             result.Add(cluster with { Infobases = infobases, Sessions = sessions, DetailsMessage = string.Join("\n", errors) });
@@ -67,18 +60,8 @@ public sealed class RacServerSessionClient(IOneCRasSessionFactory factory) : IOn
         await using var connection = await factory.OpenAsync(profile, cancellationToken);
         await RacAgentVersionValidator.CheckAsync((args, token) => RunAsync(connection, args, password, token),
             profile, cancellationToken, allowPatchMismatch: true);
-        var text = await RunAsync(connection, WithAuthentication(profile, password, clusterUuid,
-            ["session", "list", $"--infobase={infobaseUuid}", "--licenses"]), password, cancellationToken);
-        var sessions = OneCSessionInfo.ParseSessions(text)
-            .Select(s => string.IsNullOrWhiteSpace(s.InfobaseUuid) ? s with { InfobaseUuid = infobaseUuid } : s)
-            .ToArray();
-        if (sessions.Length > 0)
-        {
-            var processMap = await TryReadProcessMapAsync(connection, profile, password, clusterUuid, cancellationToken);
-            if (processMap.Count > 0)
-                return EnrichProcesses(sessions, processMap);
-        }
-        return sessions;
+        return await ReadClusterSessionsAsync(
+            connection, profile, password, clusterUuid, infobaseUuid, cancellationToken);
     }
 
     public async Task<IReadOnlyList<OneCSessionTerminationResult>> TerminateAsync(OneCServerConnectionProfile profile,
@@ -145,6 +128,63 @@ public sealed class RacServerSessionClient(IOneCRasSessionFactory factory) : IOn
             }
         }
         return results;
+    }
+
+    private static async Task<IReadOnlyList<OneCSessionInfo>> ReadClusterSessionsAsync(
+        IOneCRasSession connection, OneCServerConnectionProfile profile, string? password,
+        string clusterUuid, string? infobaseUuid, CancellationToken cancellationToken)
+    {
+        // In 1C rac (8.3 and 8.5), `session list --licenses` returns ONLY license records (session, user-name,
+        // host, app-id and license fields) and omits session-id, infobase, timestamps, process and all metrics.
+        // Read full diagnostics without `--licenses` first, then merge license records as best-effort enrichment.
+        string[] listCommand = infobaseUuid is null
+            ? ["session", "list"]
+            : ["session", "list", $"--infobase={infobaseUuid}"];
+        var text = await RunAsync(connection, WithAuthentication(profile, password, clusterUuid, listCommand),
+            password, cancellationToken);
+        IReadOnlyList<OneCSessionInfo> sessions = OneCSessionInfo.ParseSessions(text);
+        if (infobaseUuid is not null)
+        {
+            sessions = sessions
+                .Select(s => string.IsNullOrWhiteSpace(s.InfobaseUuid) ? s with { InfobaseUuid = infobaseUuid } : s)
+                .ToArray();
+        }
+
+        if (sessions.Count == 0)
+            return sessions;
+
+        var licensesText = await TryReadSessionLicensesAsync(
+            connection, profile, password, clusterUuid, infobaseUuid, cancellationToken);
+        if (!string.IsNullOrWhiteSpace(licensesText))
+            sessions = OneCSessionInfo.MergeLicenses(sessions, licensesText);
+
+        if (sessions.Any(static s => !string.IsNullOrWhiteSpace(s.ProcessUuid)))
+        {
+            var processMap = await TryReadProcessMapAsync(connection, profile, password, clusterUuid, cancellationToken);
+            if (processMap.Count > 0)
+                sessions = EnrichProcesses(sessions, processMap);
+        }
+
+        return sessions;
+    }
+
+    private static async Task<string?> TryReadSessionLicensesAsync(
+        IOneCRasSession connection, OneCServerConnectionProfile profile, string? password,
+        string clusterUuid, string? infobaseUuid, CancellationToken cancellationToken)
+    {
+        try
+        {
+            string[] command = infobaseUuid is null
+                ? ["session", "list", "--licenses"]
+                : ["session", "list", $"--infobase={infobaseUuid}", "--licenses"];
+            return await RunAsync(connection, WithAuthentication(profile, password, clusterUuid, command),
+                password, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Best-effort enrichment; keep full session diagnostics if `session list --licenses` fails.
+            return null;
+        }
     }
 
     private static async Task<Dictionary<string, string>> TryReadProcessMapAsync(

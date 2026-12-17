@@ -170,6 +170,174 @@ public sealed class Step2FeaturesTests
     }
 
     [Fact]
+    public async Task SessionClient_ReadsDiagnosticsSeparatelyFromLicensesAndSupportsTerminationMatch()
+    {
+        const string idleSessionId = "55555555-5555-5555-5555-555555555555";
+        const string orphanSessionId = "66666666-6666-6666-6666-666666666666";
+
+        var activeDiagnostics = $"""
+            session          : {SessionId}
+            session-id       : 11
+            infobase         : {InfobaseId}
+            process          : {ProcessId}
+            user-name        : "Иванов"
+            host             : WS-01
+            app-id           : 1CV8C
+            started-at       : 2026-12-17T22:40:09
+            last-active-at   : 2026-12-17T22:43:23
+            hibernate        : no
+            bytes-all        : 4096
+            duration-current : 0
+            memory-current   : 0
+            cpu-time-current : 0
+            cpu-time-total   : 1234
+            client-ip        : fe80::1%12
+            """;
+
+        var listWithoutLicenses = activeDiagnostics + $"""
+
+
+            session          : {idleSessionId}
+            session-id       : 12
+            infobase         : {InfobaseId}
+            process          : 00000000-0000-0000-0000-000000000000
+            user-name        : "Фоновый"
+            host             : APP-01
+            app-id           : BackgroundJob
+            started-at       : 2026-12-17T22:41:00
+            """;
+
+        // Matches real rac 8.3/8.5: `--licenses` omits infobase, session-id, timestamps, process and all metrics.
+        var licensesOnly = $"""
+            session            : {SessionId}
+            user-name          : "Иванов"
+            host               : WS-01
+            app-id             : 1CV8C
+            license-type       : soft
+            issued-by-server   : no
+            net                : no
+            series             : "500000000001"
+            short-presentation : "Клиент, 500000000001"
+            full-presentation  : "Клиент, 100, 500000000001"
+
+            session            : {orphanSessionId}
+            license-type       : HASP
+            """;
+
+        var factory = new FakeRasFactory(args => args[0] switch
+        {
+            "agent" => "version : 8.3.27.2170\n",
+            "cluster" => $"cluster : {ClusterId}\nname : \"C\"\n",
+            "infobase" => $"infobase : {InfobaseId}\nname : \"Trade\"\n",
+            "process" => $"process : {ProcessId}\nhost : app01\nport : 1560\npid : 9001\n",
+            "session" when args.Contains("info") => activeDiagnostics,
+            "session" when args.Contains("terminate") => string.Empty,
+            "session" when args.Contains("--licenses") => licensesOnly,
+            "session" => listWithoutLicenses,
+            _ => string.Empty
+        });
+
+        var profile = Profile();
+        var client = new RacServerSessionClient(factory);
+
+        var snapshot = await client.ReadAsync(profile, null);
+        var cluster = Assert.Single(snapshot.Clusters);
+        Assert.Equal(string.Empty, cluster.DetailsMessage);
+        Assert.Equal(2, cluster.Sessions.Count);
+
+        var readCommands = factory.Sessions[0].Commands;
+        Assert.Contains(readCommands, c => c.Contains("session") && c.Contains("list") && !c.Contains("--licenses"));
+        Assert.Contains(readCommands, c => c.Contains("session") && c.Contains("list") && c.Contains("--licenses"));
+        Assert.Contains(readCommands, c => c.Contains("process") && c.Contains("list"));
+
+        var active = cluster.Sessions[0];
+        Assert.Equal("11", active.SessionId);
+        Assert.Equal(InfobaseId, active.InfobaseUuid);
+        Assert.Equal("2026-12-17T22:40:09", active.StartedAt);
+        Assert.Equal(1234, active.CpuTimeAll);
+        Assert.Equal(4096, active.BytesAll);
+        Assert.Equal("fe80::1%12", active.ClientIp);
+        Assert.Equal("app01:1560 (PID 9001)", active.ProcessPresentation);
+        Assert.Equal("soft", active.LicenseType);
+        Assert.Equal(false, active.LicenseIssuedByServer);
+        Assert.Equal("Клиент, 100, 500000000001", active.LicenseFullPresentation);
+
+        var idle = cluster.Sessions[1];
+        Assert.Null(idle.ProcessUuid);
+        Assert.Null(idle.ProcessPresentation);
+        Assert.Null(idle.LicenseType);
+
+        // Termination re-reads `session info` (without `--licenses`) and requires InfobaseUuid + StartedAt to match.
+        var termResults = await client.TerminateAsync(profile, null, [new OneCSessionTarget(profile.Id, ClusterId, active)], "Stop");
+        Assert.True(Assert.Single(termResults).Success);
+
+        // ReadInfobaseSessionsAsync also splits diagnostics and licenses calls with `--infobase=...`.
+        var ibSessions = await client.ReadInfobaseSessionsAsync(profile, ClusterId, InfobaseId, null);
+        Assert.Equal(2, ibSessions.Count);
+        Assert.Equal("soft", ibSessions[0].LicenseType);
+        Assert.Equal("11", ibSessions[0].SessionId);
+        var ibCommands = factory.Sessions[2].Commands;
+        Assert.Contains(ibCommands, c => c.Contains("session") && c.Contains($"--infobase={InfobaseId}") && !c.Contains("--licenses"));
+        Assert.Contains(ibCommands, c => c.Contains("session") && c.Contains($"--infobase={InfobaseId}") && c.Contains("--licenses"));
+    }
+
+    [Fact]
+    public async Task SessionClient_KeepsDiagnosticsWhenLicensesFailAndSkipsUnusedEnrichmentCalls()
+    {
+        var profile = Profile();
+        var idleSession = $"""
+            session    : {SessionId}
+            session-id : 1
+            infobase   : {InfobaseId}
+            process    : 00000000-0000-0000-0000-000000000000
+            user-name  : "User"
+            """;
+
+        // Failure in `--licenses` must be swallowed as best-effort; empty process UUID must skip `process list`.
+        var failingLicFactory = new FakeRasFactory(args => args[0] switch
+        {
+            "agent" => "version : 8.3.27.2170\n",
+            "cluster" => $"cluster : {ClusterId}\n",
+            "infobase" => string.Empty,
+            "session" when args.Contains("--licenses") => throw new InvalidOperationException("license error"),
+            "session" => idleSession,
+            _ => string.Empty
+        });
+        var snap = await new RacServerSessionClient(failingLicFactory).ReadAsync(profile, null);
+        var cluster = Assert.Single(snap.Clusters);
+        Assert.Equal(string.Empty, cluster.DetailsMessage);
+        var session = Assert.Single(cluster.Sessions);
+        Assert.Equal("1", session.SessionId);
+        Assert.Null(session.LicenseType);
+        Assert.Null(session.ProcessUuid);
+        Assert.DoesNotContain(failingLicFactory.Sessions[0].Commands, c => c.Contains("process"));
+
+        // Cancellation in `--licenses` must propagate.
+        var cancelLicFactory = new FakeRasFactory(args => args[0] switch
+        {
+            "agent" => "version : 8.3.27.2170\n",
+            "cluster" => $"cluster : {ClusterId}\n",
+            "infobase" => string.Empty,
+            "session" when args.Contains("--licenses") => throw new OperationCanceledException(),
+            "session" => idleSession,
+            _ => string.Empty
+        });
+        await Assert.ThrowsAsync<OperationCanceledException>(() => new RacServerSessionClient(cancelLicFactory).ReadAsync(profile, null));
+
+        // Empty session list must skip both `--licenses` and `process list`.
+        var emptyFactory = new FakeRasFactory(args => args[0] switch
+        {
+            "agent" => "version : 8.3.27.2170\n",
+            "cluster" => $"cluster : {ClusterId}\n",
+            _ => string.Empty
+        });
+        var emptySnap = await new RacServerSessionClient(emptyFactory).ReadAsync(profile, null);
+        Assert.Empty(Assert.Single(emptySnap.Clusters).Sessions);
+        Assert.DoesNotContain(emptyFactory.Sessions[0].Commands, c => c.Contains("--licenses"));
+        Assert.DoesNotContain(emptyFactory.Sessions[0].Commands, c => c.Contains("process"));
+    }
+
+    [Fact]
     public async Task ServiceController_TerminateProcessRejectsNonOneCAndInvalidPid()
     {
         var controller = new WindowsOneCServiceController();

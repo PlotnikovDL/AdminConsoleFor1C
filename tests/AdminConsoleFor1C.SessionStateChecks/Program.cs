@@ -1,3 +1,4 @@
+using System.Globalization;
 using AdminConsoleFor1C.App.ViewModels;
 using AdminConsoleFor1C.Application.Services;
 using AdminConsoleFor1C.Core.Administration;
@@ -30,6 +31,8 @@ await CacheHydrationRespectsIncludesSessionsAsync();
 await PatchWarningExposedSeparatelyAsync();
 await CancelBeforeFirstSessionDoesNotReportEmptyAsync();
 await PatchWarningBlocksTerminateAndSearchTrimsAsync();
+SessionRowFormatsIdleAndRealRacFields();
+SessionRowFormatsSignedMemoryDatesAndRphostEdgeCases();
 Console.WriteLine($"PASS: {passed} state scenarios; no real service or session operations.");
 
 async Task ProfileLoadAndUnifiedRefreshAsync()
@@ -616,6 +619,121 @@ async Task PatchWarningBlocksTerminateAndSearchTrimsAsync()
     Require(vm.Message is not null && !vm.Message.Contains(secret, StringComparison.Ordinal), "TerminateAsync leaked cluster password in Message");
     Require(!vm.SelectedConnectionError.Contains(secret, StringComparison.Ordinal), "ReadSingleConnectionAsync leaked cluster password in connection error");
     Pass("Patch warning blocks terminate helper, search trims whitespace, and errors redact password");
+}
+
+void SessionRowFormatsIdleAndRealRacFields()
+{
+    var row = new ServerSessionRow(remote, "cluster-1", "Cluster", "UT_DEMO", new OneCSessionInfo
+    {
+        Uuid = "3a604cae-b46f-43fc-b1ca-c74910e831ff",
+        SessionId = "1",
+        InfobaseUuid = "0bc6fd36-6ea2-4443-9307-f56e8ebfe2b3",
+        ProcessUuid = "00000000-0000-0000-0000-000000000000",
+        StartedAt = "0001-01-01T00:00:00",
+        LastActiveAt = "2026-12-17T22:43:23",
+        Hibernate = false,
+        BlockedByDbms = 0,
+        BlockedByLs = 0,
+        DurationCurrent = 0,
+        CpuTimeCurrent = 0,
+        CpuTimeLast5Min = 9546,
+        CpuTimeAll = 9546,
+        MemoryCurrent = 0,
+        BytesAll = 2692280,
+        ClientIp = "fe80::1%12",
+        LicenseType = "soft",
+        LicenseIssuedByServer = false,
+        LicenseFullPresentation = "Клиент, 100"
+    });
+    Require(row.SessionId == "1", $"Expected numeric SessionId, got {row.SessionId}");
+    Require(row.RphostText == "—", $"Zero process GUID must render as dash, got {row.RphostText}");
+    Require(row.RphostTooltip.Contains("rphost"), $"Expected explanatory rphost tooltip, got {row.RphostTooltip}");
+    Require(row.StartedAt == "—", $"Year-1 timestamp must render as dash, got {row.StartedAt}");
+    Require(row.StartedAtSort == DateTime.MinValue, "Year-1 timestamp must sort as MinValue");
+    Require(row.LastActiveAt != "—" && row.LastActiveAt.Contains("2026"), $"Expected formatted LastActiveAt, got {row.LastActiveAt}");
+    Require(row.HibernateText == "Нет", $"Expected Нет, got {row.HibernateText}");
+    Require(row.CpuTimeText == "0 мс" && !row.CpuTimeTooltip.EndsWith("—"), $"Expected CPU total in tooltip, got {row.CpuTimeTooltip}");
+    Require(row.LicenseTypeText == "Программная", $"Expected Программная, got {row.LicenseTypeText}");
+    Require(row.ClientIpText == "fe80::1%12", $"Expected ClientIpText, got {row.ClientIpText}");
+    Pass("ServerSessionRow formats idle zero-GUID process, year-1 timestamp, CPU total and license fields");
+}
+
+void SessionRowFormatsSignedMemoryDatesAndRphostEdgeCases()
+{
+    var previousCulture = CultureInfo.CurrentCulture;
+    try
+    {
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("ru-RU");
+
+        // Signed memory deltas (real 1C rac returns negative memory-last-5min when memory was freed).
+        Require(ServerSessionRow.FormatSignedBytes(-9371608) == "-8,9 МБ",
+            $"Expected -8,9 МБ, got {ServerSessionRow.FormatSignedBytes(-9371608)}");
+        Require(ServerSessionRow.FormatSignedBytes(0) == "0 Б", "Expected 0 Б");
+        Require(ServerSessionRow.FormatSignedBytes(null) == "—", "Expected dash for null signed bytes");
+        Require(ServerSessionRow.FormatSignedBytes(long.MinValue).StartsWith("-", StringComparison.Ordinal),
+            "long.MinValue must not overflow");
+        Require(ServerSessionRow.FormatBytes(-1) == "—", "Unsigned FormatBytes must keep dash for negative");
+
+        var nullMem = new ServerSessionRow(remote, "c", "C", "B", new OneCSessionInfo { Uuid = "1" });
+        var negMem = new ServerSessionRow(remote, "c", "C", "B", new OneCSessionInfo
+        {
+            Uuid = "2",
+            MemoryCurrent = -2048,
+            MemoryLast5Min = -9371608,
+            MemoryTotal = 636459824
+        });
+        var zeroMem = new ServerSessionRow(remote, "c", "C", "B", new OneCSessionInfo { Uuid = "3", MemoryCurrent = 0 });
+        Require(nullMem.MemoryValue < negMem.MemoryValue && negMem.MemoryValue < zeroMem.MemoryValue,
+            $"Expected null < -2048 < 0 sort order, got {nullMem.MemoryValue}, {negMem.MemoryValue}, {zeroMem.MemoryValue}");
+        Require(negMem.MemoryText == "-2 КБ", $"Expected -2 КБ, got {negMem.MemoryText}");
+        Require(negMem.MemoryTooltip.Contains("5 мин: -8,9 МБ", StringComparison.Ordinal),
+            $"Expected signed 5-min memory in tooltip, got {negMem.MemoryTooltip}");
+
+        // Date parsing: invariant year-1, whitespace, and ru-RU dd.MM.yyyy must not be swapped by InvariantCulture.
+        var dates = new ServerSessionRow(remote, "c", "C", "B", new OneCSessionInfo
+        {
+            Uuid = "4",
+            StartedAt = "01/15/0001",
+            LastActiveAt = "   "
+        });
+        Require(dates.StartedAt == "—", $"Expected dash for invariant year-1 date under ru-RU, got {dates.StartedAt}");
+        Require(dates.StartedAtSort == DateTime.MinValue, "Expected MinValue sort for invariant year-1 date");
+        Require(dates.LastActiveAt == "—", $"Expected dash for whitespace date, got '{dates.LastActiveAt}'");
+
+        var ruDate = new ServerSessionRow(remote, "c", "C", "B", new OneCSessionInfo
+        {
+            Uuid = "5",
+            StartedAt = "01.02.2026 10:20:30"
+        });
+        Require(ruDate.StartedAtSort == new DateTime(2026, 2, 1, 10, 20, 30),
+            $"Expected 2026-02-01 under ru-RU, got {ruDate.StartedAtSort:O}");
+
+        // RphostTooltip when ProcessPresentation is populated without active UUID, and whitespace-padded UUID.
+        var presOnly = new ServerSessionRow(remote, "c", "C", "B", new OneCSessionInfo
+        {
+            Uuid = "6",
+            ProcessPresentation = "app01:1560 (PID 9001)",
+            ProcessUuid = "00000000-0000-0000-0000-000000000000"
+        });
+        Require(presOnly.RphostText == "app01:1560 (PID 9001)", $"Unexpected RphostText: {presOnly.RphostText}");
+        Require(presOnly.RphostTooltip == "app01:1560 (PID 9001)",
+            $"Expected presentation tooltip without idle fallback, got {presOnly.RphostTooltip}");
+
+        var paddedUuid = new ServerSessionRow(remote, "c", "C", "B", new OneCSessionInfo
+        {
+            Uuid = "7",
+            ProcessUuid = "  be74c5cf-cc2b-43b6-a045-f9355217aef7  "
+        });
+        Require(paddedUuid.RphostText == "be74c5cf…", $"Expected trimmed short UUID, got {paddedUuid.RphostText}");
+        Require(paddedUuid.RphostTooltip == "be74c5cf-cc2b-43b6-a045-f9355217aef7",
+            $"Expected trimmed tooltip UUID, got '{paddedUuid.RphostTooltip}'");
+    }
+    finally
+    {
+        CultureInfo.CurrentCulture = previousCulture;
+    }
+
+    Pass("ServerSessionRow handles signed memory deltas, locale/whitespace dates, and rphost tooltip edge cases");
 }
 
 OneCServerSessionSnapshot ScopeSnapshot(string clusterName = "Cluster 2", string baseName = "Base 2") => new([

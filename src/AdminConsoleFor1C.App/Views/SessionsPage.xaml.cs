@@ -2,10 +2,14 @@ using AdminConsoleFor1C.App.Dialogs;
 using AdminConsoleFor1C.App.ViewModels;
 using AdminConsoleFor1C.Core.Administration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
+using Windows.System;
+using Windows.UI.Core;
 
 namespace AdminConsoleFor1C.App.Views;
 
@@ -168,6 +172,17 @@ public sealed partial class SessionsPage : Page
 
     private void MessageInfoBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
         => viewModel.Message = null;
+
+    private void SelectAll_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.C || SessionsTable is null) return;
+        var ctrlDown = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
+        var altDown = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Menu).HasFlag(CoreVirtualKeyStates.Down);
+        if (!ctrlDown || altDown) return;
+        var shiftDown = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
+        if (AdminDialogHelpers.CopyTableViewSelection(SessionsTable, includeHeaders: shiftDown))
+            e.Handled = true;
+    }
 
     private void SelectAll_Click(object sender, RoutedEventArgs e)
     {

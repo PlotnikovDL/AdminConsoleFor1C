@@ -10,6 +10,7 @@
     Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
     <Page.Resources>
         <Style x:Key="SessionCellStyle" TargetType="TextBlock">
+            <Setter Property="Margin" Value="12,0" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
             <Setter Property="TextWrapping" Value="NoWrap" />
@@ -99,7 +100,7 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <CheckBox x:Name="SelectAllCheckBox" Content="Выбрать все" IsThreeState="True" Click="SelectAll_Click"
-                        MinWidth="0" AutomationProperties.AutomationId="SelectAllSessions" />
+                        KeyDown="SelectAll_KeyDown" MinWidth="0" AutomationProperties.AutomationId="SelectAllSessions" />
                     <TextBlock Grid.Column="1" VerticalAlignment="Center"
                         Text="Ctrl+C копирует выделенные строки. Нажмите на заголовок колонки для сортировки; ширину и порядок колонок можно менять."
                         Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
@@ -128,9 +129,21 @@
                         CopyToClipboard="SessionsTable_CopyToClipboard"
                         AutomationProperties.AutomationId="ServerSessionsList">
                         <tv:TableView.Columns>
-                            <tv:TableViewTextColumn Header="Пользователь" Binding="{Binding UserName}" SortMemberPath="UserName" Width="160" MinWidth="110" ElementStyle="{StaticResource SessionCellStyle}" />
-                            <tv:TableViewTextColumn Header="База" Binding="{Binding InfobaseName}" SortMemberPath="InfobaseName" Width="160" MinWidth="110" ElementStyle="{StaticResource SessionCellStyle}" />
-                            <tv:TableViewTemplateColumn Header="Приложение" CanSort="True" SortMemberPath="Application" ClipboardContentBinding="{Binding Application}" Width="140" MinWidth="100">
+                            <tv:TableViewTemplateColumn Header="Пользователь" CanSort="True" SortMemberPath="UserName" ClipboardContentBinding="{Binding UserName}" Width="225" MinWidth="120">
+                                <tv:TableViewTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="local:ServerSessionRow">
+                                        <TextBlock Text="{Binding UserName}" Style="{StaticResource SessionCellStyle}" ToolTipService.ToolTip="{Binding UserName}" />
+                                    </DataTemplate>
+                                </tv:TableViewTemplateColumn.CellTemplate>
+                            </tv:TableViewTemplateColumn>
+                            <tv:TableViewTemplateColumn Header="База" CanSort="True" SortMemberPath="InfobaseName" ClipboardContentBinding="{Binding InfobaseName}" Width="178" MinWidth="115">
+                                <tv:TableViewTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="local:ServerSessionRow">
+                                        <TextBlock Text="{Binding InfobaseName}" Style="{StaticResource SessionCellStyle}" ToolTipService.ToolTip="{Binding InfobaseName}" />
+                                    </DataTemplate>
+                                </tv:TableViewTemplateColumn.CellTemplate>
+                            </tv:TableViewTemplateColumn>
+                            <tv:TableViewTemplateColumn Header="Приложение" CanSort="True" SortMemberPath="Application" ClipboardContentBinding="{Binding Application}" Width="142" MinWidth="105">
                                 <tv:TableViewTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="local:ServerSessionRow">
                                         <TextBlock Text="{Binding Application}" Style="{StaticResource SessionCellStyle}" ToolTipService.ToolTip="{Binding ApplicationTooltip}" />
@@ -138,43 +151,49 @@
                                 </tv:TableViewTemplateColumn.CellTemplate>
                             </tv:TableViewTemplateColumn>
                             <tv:TableViewTextColumn Header="Компьютер" Binding="{Binding Host}" SortMemberPath="Host" Width="130" MinWidth="90" ElementStyle="{StaticResource SessionCellStyle}" />
-                            <tv:TableViewTextColumn Header="Сеанс" Binding="{Binding SessionId}" SortMemberPath="SessionIdNumber" Width="72" MinWidth="60" ElementStyle="{StaticResource SessionRightTabularCellStyle}" />
-                            <tv:TableViewTextColumn Header="Начало" Binding="{Binding StartedAt}" SortMemberPath="StartedAtSort" Width="148" MinWidth="130" ElementStyle="{StaticResource SessionTabularCellStyle}" />
-                            <tv:TableViewTextColumn Header="Активность" Binding="{Binding LastActiveAt}" SortMemberPath="LastActiveAtSort" Width="148" MinWidth="130" ElementStyle="{StaticResource SessionTabularCellStyle}" />
-                            <tv:TableViewTextColumn Header="Блок. СУБД" Binding="{Binding BlockedByDbmsText}" SortMemberPath="BlockedByDbmsValue" Width="92" MinWidth="70" ElementStyle="{StaticResource SessionRightTabularCellStyle}" />
-                            <tv:TableViewTextColumn Header="Блок. 1С" Binding="{Binding BlockedByLsText}" SortMemberPath="BlockedByLsValue" Width="82" MinWidth="65" ElementStyle="{StaticResource SessionRightTabularCellStyle}" />
-                            <tv:TableViewTextColumn Header="Спящий" Binding="{Binding HibernateText}" SortMemberPath="HibernateSort" Width="78" MinWidth="60" ElementStyle="{StaticResource SessionCellStyle}" />
-                            <tv:TableViewTemplateColumn Header="Вызов" CanSort="True" SortMemberPath="DurationCurrentValue" ClipboardContentBinding="{Binding DurationCurrentText}" Width="90" MinWidth="70">
+                            <tv:TableViewTextColumn Header="Сеанс" Binding="{Binding SessionId}" SortMemberPath="SessionIdNumber" Width="80" MinWidth="68" ElementStyle="{StaticResource SessionRightTabularCellStyle}" />
+                            <tv:TableViewTextColumn Header="Начало" Binding="{Binding StartedAt}" SortMemberPath="StartedAtSort" Width="154" MinWidth="144" ElementStyle="{StaticResource SessionTabularCellStyle}" />
+                            <tv:TableViewTextColumn Header="Активность" Binding="{Binding LastActiveAt}" SortMemberPath="LastActiveAtSort" Width="154" MinWidth="144" ElementStyle="{StaticResource SessionTabularCellStyle}" />
+                            <tv:TableViewTextColumn Header="Блок. СУБД" Binding="{Binding BlockedByDbmsText}" SortMemberPath="BlockedByDbmsValue" Width="108" MinWidth="98" ElementStyle="{StaticResource SessionRightTabularCellStyle}" />
+                            <tv:TableViewTextColumn Header="Блок. 1С" Binding="{Binding BlockedByLsText}" SortMemberPath="BlockedByLsValue" Width="92" MinWidth="82" ElementStyle="{StaticResource SessionRightTabularCellStyle}" />
+                            <tv:TableViewTextColumn Header="Спящий" Binding="{Binding HibernateText}" SortMemberPath="HibernateSort" Width="82" MinWidth="74" ElementStyle="{StaticResource SessionCellStyle}" />
+                            <tv:TableViewTemplateColumn Header="Вызов" CanSort="True" SortMemberPath="DurationCurrentValue" ClipboardContentBinding="{Binding DurationCurrentText}" Width="86" MinWidth="74">
                                 <tv:TableViewTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="local:ServerSessionRow">
                                         <TextBlock Text="{Binding DurationCurrentText}" Style="{StaticResource SessionRightTabularCellStyle}" ToolTipService.ToolTip="{Binding DurationTooltip}" />
                                     </DataTemplate>
                                 </tv:TableViewTemplateColumn.CellTemplate>
                             </tv:TableViewTemplateColumn>
-                            <tv:TableViewTemplateColumn Header="CPU" CanSort="True" SortMemberPath="CpuTimeValue" ClipboardContentBinding="{Binding CpuTimeText}" Width="90" MinWidth="70">
+                            <tv:TableViewTemplateColumn Header="CPU" CanSort="True" SortMemberPath="CpuTimeValue" ClipboardContentBinding="{Binding CpuTimeText}" Width="86" MinWidth="74">
                                 <tv:TableViewTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="local:ServerSessionRow">
                                         <TextBlock Text="{Binding CpuTimeText}" Style="{StaticResource SessionRightTabularCellStyle}" ToolTipService.ToolTip="{Binding CpuTimeTooltip}" />
                                     </DataTemplate>
                                 </tv:TableViewTemplateColumn.CellTemplate>
                             </tv:TableViewTemplateColumn>
-                            <tv:TableViewTemplateColumn Header="RAM" CanSort="True" SortMemberPath="MemoryValue" ClipboardContentBinding="{Binding MemoryText}" Width="92" MinWidth="70">
+                            <tv:TableViewTemplateColumn Header="RAM" CanSort="True" SortMemberPath="MemoryValue" ClipboardContentBinding="{Binding MemoryText}" Width="90" MinWidth="76">
                                 <tv:TableViewTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="local:ServerSessionRow">
                                         <TextBlock Text="{Binding MemoryText}" Style="{StaticResource SessionRightTabularCellStyle}" ToolTipService.ToolTip="{Binding MemoryTooltip}" />
                                     </DataTemplate>
                                 </tv:TableViewTemplateColumn.CellTemplate>
                             </tv:TableViewTemplateColumn>
-                            <tv:TableViewTextColumn Header="Обмен" Binding="{Binding BytesAllText}" SortMemberPath="BytesAllValue" Width="96" MinWidth="75" ElementStyle="{StaticResource SessionRightTabularCellStyle}" />
-                            <tv:TableViewTextColumn Header="IP клиента" Binding="{Binding ClientIpText}" SortMemberPath="ClientIpText" Width="125" MinWidth="95" ElementStyle="{StaticResource SessionTabularCellStyle}" />
-                            <tv:TableViewTemplateColumn Header="rphost" CanSort="True" SortMemberPath="RphostText" ClipboardContentBinding="{Binding RphostText}" Width="165" MinWidth="110">
+                            <tv:TableViewTextColumn Header="Обмен" Binding="{Binding BytesAllText}" SortMemberPath="BytesAllValue" Width="90" MinWidth="76" ElementStyle="{StaticResource SessionRightTabularCellStyle}" />
+                            <tv:TableViewTemplateColumn Header="IP клиента" CanSort="True" SortMemberPath="ClientIpText" ClipboardContentBinding="{Binding ClientIpText}" Width="156" MinWidth="105">
+                                <tv:TableViewTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="local:ServerSessionRow">
+                                        <TextBlock Text="{Binding ClientIpText}" Style="{StaticResource SessionTabularCellStyle}" ToolTipService.ToolTip="{Binding ClientIpText}" />
+                                    </DataTemplate>
+                                </tv:TableViewTemplateColumn.CellTemplate>
+                            </tv:TableViewTemplateColumn>
+                            <tv:TableViewTemplateColumn Header="rphost" CanSort="True" SortMemberPath="RphostText" ClipboardContentBinding="{Binding RphostText}" Width="155" MinWidth="110">
                                 <tv:TableViewTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="local:ServerSessionRow">
                                         <TextBlock Text="{Binding RphostText}" Style="{StaticResource SessionTabularCellStyle}" ToolTipService.ToolTip="{Binding RphostTooltip}" />
                                     </DataTemplate>
                                 </tv:TableViewTemplateColumn.CellTemplate>
                             </tv:TableViewTemplateColumn>
-                            <tv:TableViewTemplateColumn Header="Лицензия" CanSort="True" SortMemberPath="LicenseTypeText" ClipboardContentBinding="{Binding LicenseTypeText}" Width="140" MinWidth="100">
+                            <tv:TableViewTemplateColumn Header="Лицензия" CanSort="True" SortMemberPath="LicenseTypeText" ClipboardContentBinding="{Binding LicenseTypeText}" Width="165" MinWidth="105">
                                 <tv:TableViewTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="local:ServerSessionRow">
                                         <TextBlock Text="{Binding LicenseTypeText}" Style="{StaticResource SessionCellStyle}" ToolTipService.ToolTip="{Binding LicenseTooltip}" />
