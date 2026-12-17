@@ -1,3 +1,4 @@
+using AdminConsoleFor1C.App.Views;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 

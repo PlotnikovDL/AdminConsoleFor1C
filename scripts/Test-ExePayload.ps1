@@ -22,7 +22,7 @@ foreach ($relativePath in @('AdminConsoleFor1C.App.runtimeconfig.json', 'Elevate
 }
 $unexpected = @(Get-ChildItem -LiteralPath $PublishDirectory -Recurse -File | Where-Object {
     $_.Extension -in @('.pfx', '.pdb', '.binlog', '.cs', '.csproj', '.ps1', '.msix', '.appx') -or
-    $_.Name -in @('server-connections.json', 'auth.json', 'ragent.exe', 'ras.exe', 'rac.exe', 'AppxSignature.p7x')
+    $_.Name -in @('server-connections.json', 'credentials.dat', 'auth.json', 'ragent.exe', 'ras.exe', 'rac.exe', 'AppxSignature.p7x')
 })
 if ($unexpected.Count) { throw "Unexpected distribution files: $($unexpected.FullName -join ', ')" }
 Write-Output 'EXE payload verified: application, elevated worker and self-contained runtimes.'

@@ -149,6 +149,18 @@ public sealed class ServerConnectionPresentationTests
         Assert.Equal([short2, padded2, long9, long10], Order(long10, padded2, long9, short2));
     }
 
+    [Fact]
+    public void RemoteRasDisplayNameAndSortingUseRasPort()
+    {
+        var ras2545 = new ServerConnectionEntry(
+            Profile("linux:2545", "linux") with { RasMode = OneCRasConnectionMode.RemoteServer, RasPort = 2545, AgentPort = 1540 }, false, null);
+        var ras1545 = new ServerConnectionEntry(
+            Profile("linux:1545", "linux") with { RasMode = OneCRasConnectionMode.RemoteServer, RasPort = 1545, AgentPort = 9540 }, false, null);
+        var ordered = Order(ras2545, ras1545);
+        Assert.Equal([ras1545, ras2545], ordered);
+        Assert.Equal("linux:1545", ServerConnectionPresentation.DisplayName(ras1545.Profile, "WORKSTATION"));
+    }
+
     private static ServerConnectionEntry Entry(string name, string host, int port,
         string version = "8.3.27.2214", bool discovered = false, bool service = false, Guid? id = null)
     {

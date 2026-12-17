@@ -21,15 +21,17 @@ public static class ServerConnectionPresentation
     public static string DisplayName(OneCServerConnectionProfile profile, string machineName)
     {
         var name = profile.Name;
-        var automatic = name.Equals(profile.AgentAddress, StringComparison.OrdinalIgnoreCase)
-            || name.Equals($"{profile.Host}:{profile.AgentPort}", StringComparison.OrdinalIgnoreCase);
+        var port = profile.EffectivePort;
+        var automatic = name.Equals(profile.EndpointAddress, StringComparison.OrdinalIgnoreCase)
+            || name.Equals($"{profile.Host}:{port}", StringComparison.OrdinalIgnoreCase);
         if (IsLocalHost(profile.Host, machineName))
         {
             automatic |= new[] { machineName, "localhost", "127.0.0.1", "::1" }
-                .Any(host => name.Equals(Address(host, profile.AgentPort), StringComparison.OrdinalIgnoreCase));
-            automatic |= name.Equals($"Этот компьютер · {profile.PlatformVersion}", StringComparison.OrdinalIgnoreCase);
+                .Any(host => name.Equals(Address(host, port), StringComparison.OrdinalIgnoreCase));
+            automatic |= profile.RasMode == OneCRasConnectionMode.LocalManaged
+                && name.Equals($"Этот компьютер · {profile.PlatformVersion}", StringComparison.OrdinalIgnoreCase);
         }
-        return automatic ? SuggestedName(profile.Host, profile.AgentPort, machineName) : name;
+        return automatic ? SuggestedName(profile.Host, port, machineName) : name;
     }
 
     public static IEnumerable<T> OrderForDisplay<T>(IEnumerable<T> connections,
@@ -56,7 +58,7 @@ public static class ServerConnectionPresentation
             .OrderBy(item => item.IsLocal ? 0 : 1)
             .ThenBy(item => item.IsLocal ? item.Host : item.Name, NaturalText)
             .ThenBy(item => item.Host, NaturalText)
-            .ThenBy(item => item.Profile.AgentPort)
+            .ThenBy(item => item.Profile.EffectivePort)
             .ThenBy(item => item.Profile.PlatformVersion, NaturalText)
             .ThenBy(item => item.Name, NaturalText)
             .ThenBy(item => item.Profile.Id)

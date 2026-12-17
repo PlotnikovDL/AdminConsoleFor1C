@@ -21,8 +21,8 @@ public sealed class RacServerSessionClient(IOneCRasSessionFactory factory) : IOn
     {
         profile.Validate();
         await using var connection = await factory.OpenAsync(profile, cancellationToken);
-        await RacAgentVersionValidator.CheckAsync((args, token) => RunAsync(connection, args, password, token),
-            profile, cancellationToken);
+        var versionCheck = await RacAgentVersionValidator.CheckAsync((args, token) => RunAsync(connection, args, password, token),
+            profile, cancellationToken, allowPatchMismatch: true);
         var output = await RunAsync(connection, ["cluster", "list"], password, cancellationToken);
         var clusters = OneCRacOutputParser.ParseObjects(output).Select(OneCClusterInfo.FromProperties)
             .Where(c => Guid.TryParse(c.Uuid, out _)).ToList();
@@ -49,7 +49,7 @@ public sealed class RacServerSessionClient(IOneCRasSessionFactory factory) : IOn
             catch (Exception ex) when (ex is not OperationCanceledException) { errors.Add("Сеансы: " + ex.Message); }
             result.Add(cluster with { Infobases = infobases, Sessions = sessions, DetailsMessage = string.Join("\n", errors) });
         }
-        return new(result, DateTimeOffset.Now);
+        return new(result, DateTimeOffset.Now, versionCheck.Warning);
     }
 
     public async Task<IReadOnlyList<OneCSessionTerminationResult>> TerminateAsync(OneCServerConnectionProfile profile,
@@ -86,7 +86,7 @@ public sealed class RacServerSessionClient(IOneCRasSessionFactory factory) : IOn
 
         await using var connection = await factory.OpenAsync(profile, cancellationToken);
         await RacAgentVersionValidator.CheckAsync((args, token) => RunAsync(connection, args, password, token),
-            profile, cancellationToken);
+            profile, cancellationToken, allowPatchMismatch: false);
         var results = new List<OneCSessionTerminationResult>(deduplicated.Length);
         for (var index = 0; index < deduplicated.Length; index++)
         {

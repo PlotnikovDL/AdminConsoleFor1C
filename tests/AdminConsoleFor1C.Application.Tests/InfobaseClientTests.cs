@@ -225,6 +225,20 @@ public sealed class InfobaseClientTests
         Assert.DoesNotContain("secret", result[0].DetailsMessage);
     }
 
+    [Fact]
+    public async Task AllowsPatchMismatchOnReadWithWarningButRejectsOnCreate()
+    {
+        var factory = new FakeFactory(args => args[0] == "agent" ? "version : 8.3.27.2214" : Response(args));
+        var profile = Profile("8.3.27.2170");
+        var client = new RacInfobaseClient(factory);
+
+        var read = await client.ReadDetailedAsync(profile, null);
+        Assert.Single(read.Clusters);
+        Assert.NotNull(read.Warning);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => client.CreateAsync(profile, new(profile.Id, Cluster), Options, null, null));
+    }
+
     private sealed class FakeFactory(Func<IReadOnlyList<string>, string> response, bool throwOnDispose = false) : IOneCRasSessionFactory
     {
         public List<OneCServerConnectionProfile> Opened { get; } = [];

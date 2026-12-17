@@ -1,5 +1,5 @@
 using System.Text.Json;
-using AdminConsoleFor1C.App;
+using AdminConsoleFor1C.App.ViewModels;
 using AdminConsoleFor1C.Application.Services;
 using AdminConsoleFor1C.Core.Administration;
 using AdminConsoleFor1C.Core.Services;
@@ -183,16 +183,26 @@ await Case("Saving a discovered profile updates Infobases removal capability", a
     Require(fixture.Vm.SelectedServer is { IsDiscovered: false } && fixture.Vm.CanRemoveSelected, "Saved profile still treated as discovered and cannot be removed");
 });
 
-await Case("Shared connection owner busy transitions notify Infobases bindings", async () =>
+await Case("Shared connection registry busy transitions notify Infobases bindings", async () =>
 {
     var fixture = await Fixture.Create(p1);
     var notifications = new List<string?>();
     fixture.Vm.PropertyChanged += (_, e) => notifications.Add(e.PropertyName);
-    fixture.Owner.IsBusy = true;
-    Require(!fixture.Vm.CanEdit, "Computed busy state did not propagate");
-    fixture.Owner.IsBusy = false;
-    Require(fixture.Vm.CanEdit, "Computed edit state did not recover");
-    Require(notifications.Contains(nameof(InfobasesPageViewModel.CanEdit)), "CanEdit changed without PropertyChanged; UI can remain disabled after page navigation during owner load");
+    var pendingSave = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    fixture.Store.SaveOverride = _ => pendingSave.Task;
+    var save = fixture.Registry.SaveConnectionAsync(p1 with { Name = "Updated" }, new OneCServerCredentialsInput(null, false));
+    try
+    {
+        Require(fixture.Registry.IsBusy && !fixture.Vm.CanEdit, "Registry busy state did not propagate");
+        Require(!fixture.Vm.Scope.CanEditScope, "Scope dropdowns remained enabled during registry save");
+    }
+    finally
+    {
+        pendingSave.TrySetResult();
+        await save.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+    Require(fixture.Vm.CanEdit && fixture.Vm.Scope.CanEditScope, "Computed edit state did not recover");
+    Require(notifications.Contains(nameof(InfobasesPageViewModel.CanEdit)), "CanEdit changed without PropertyChanged; UI can remain disabled after page navigation during registry work");
 });
 
 await Case("Returning to the page does not unlock an active inventory read", async () =>
@@ -390,26 +400,26 @@ await Case("Repeated activation during pending read coalesces into at most one q
     Require(calls == 2 && !fixture.Vm.IsBusy && fixture.Vm.Infobases.Count == 1, "Repeated activation produced more than one queued read");
 });
 
-await Case("Infobases activation waits for pending Sessions owner work without extra Sessions read", async () =>
+await Case("Infobases activation waits for pending Registry save without extra Sessions read", async () =>
 {
     var fixture = await Fixture.Create(p1);
     fixture.Client.Data[p1.Id] = [Cluster("One", Base("Accounting"))];
-    var pending = new TaskCompletionSource<OneCServerSessionSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
-    fixture.SessionClient.ReadOverride = (_, _, _) => pending.Task;
-    var sessionsActivation = fixture.Owner.ActivateAsync();
+    var pendingSave = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    fixture.Store.SaveOverride = _ => pendingSave.Task;
+    var save = fixture.Registry.SaveConnectionAsync(p1 with { Name = "Renamed" }, new OneCServerCredentialsInput(null, false));
     var infobasesActivation = fixture.Vm.ActivateAsync();
     try
     {
-        Require(fixture.Owner.IsBusy && !infobasesActivation.IsCompleted && fixture.Client.Reads.Count == 0, "Infobases did not wait for pending owner work");
-        Require(fixture.SessionClient.ReadCount == 1, "Unexpected additional session reads during owner wait");
+        Require(fixture.Registry.IsBusy && !infobasesActivation.IsCompleted && fixture.Client.Reads.Count == 0, "Infobases did not wait for pending registry work");
+        Require(fixture.SessionClient.ReadCount == 0, "Unexpected session reads during registry wait");
     }
     finally
     {
-        pending.TrySetResult(new([], DateTimeOffset.Now));
-        await sessionsActivation.WaitAsync(TimeSpan.FromSeconds(5));
+        pendingSave.TrySetResult();
+        await save.WaitAsync(TimeSpan.FromSeconds(5));
         await infobasesActivation.WaitAsync(TimeSpan.FromSeconds(5));
     }
-    Require(fixture.Client.Reads[p1.Id] == 1 && fixture.Vm.Infobases.Count == 1 && fixture.SessionClient.ReadCount == 1, "Activation after owner work was lost or queried Sessions again");
+    Require(fixture.Client.Reads[p1.Id] == 1 && fixture.Vm.Infobases.Count == 1 && fixture.SessionClient.ReadCount == 0, "Activation after registry work was lost or queried Sessions");
 });
 
 await Case("Queued return activation reads the latest selected server scope", async () =>
@@ -427,35 +437,25 @@ await Case("Queued return activation reads the latest selected server scope", as
     Require(fixture.Vm.ConnectionFilter?.Id == p2.Id && fixture.Vm.Infobases.All(row => row.Profile.Id == p2.Id), "Queued return reset latest selected server");
 });
 
-await Case("Infobases activation is not lost between coalesced owner session reads", async () =>
+await Case("Infobases activation runs independently while Sessions network read is pending", async () =>
 {
     var fixture = await Fixture.Create(p1);
     fixture.Client.Data[p1.Id] = [Cluster("One", Base("Accounting"))];
-    var firstPending = new TaskCompletionSource<OneCServerSessionSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
-    var secondPending = new TaskCompletionSource<OneCServerSessionSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
-    var secondStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-    fixture.SessionClient.ReadOverride = (_, _, _) =>
-    {
-        if (fixture.SessionClient.ReadCount == 1) return firstPending.Task;
-        secondStarted.TrySetResult();
-        return secondPending.Task;
-    };
-    var ownerActivation = fixture.Owner.ActivateAsync();
-    var ownerReturnActivation = fixture.Owner.ActivateAsync();
-    var infobasesActivation = fixture.Vm.ActivateAsync();
+    var sessionPending = new TaskCompletionSource<OneCServerSessionSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+    fixture.SessionClient.ReadOverride = (_, _, _) => sessionPending.Task;
+    var sessionsActivation = fixture.Owner.ActivateAsync();
     try
     {
-        firstPending.TrySetResult(new([], DateTimeOffset.Now));
-        await secondStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Require(fixture.Owner.IsBusy && !sessionsActivation.IsCompleted, "Sessions read did not start");
+        await fixture.Vm.ActivateAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Require(fixture.Client.Reads.GetValueOrDefault(p1.Id) == 1 && fixture.Vm.Infobases.Count == 1, "Infobases was blocked by unrelated Sessions network read");
+        Require(fixture.SessionClient.ReadCount == 1, "Infobases triggered extra session reads");
     }
     finally
     {
-        firstPending.TrySetResult(new([], DateTimeOffset.Now));
-        secondPending.TrySetResult(new([], DateTimeOffset.Now));
-        await Task.WhenAll(ownerActivation, ownerReturnActivation, infobasesActivation).WaitAsync(TimeSpan.FromSeconds(5));
+        sessionPending.TrySetResult(new([], DateTimeOffset.Now));
+        await sessionsActivation.WaitAsync(TimeSpan.FromSeconds(5));
     }
-    Require(fixture.Client.Reads.GetValueOrDefault(p1.Id) == 1 && fixture.Vm.Infobases.Count == 1, "Owner reactivation caused Infobases automatic load to be skipped");
-    Require(fixture.SessionClient.ReadCount == 2, "Infobases caused extra session reads while waiting for owner reactivation");
 });
 
 await Case("Activation during manual Infobases refresh waits and then reads the latest scope", async () =>
@@ -585,6 +585,147 @@ await Case("Server cluster synchronization completes without selector reentry lo
     Require(fixture.Vm.SelectedCluster?.ServerId == p2.Id && fixture.Vm.CanCreate, "Parent change failed to select its unique child");
 });
 
+await Case("Progressive loading displays first server, supports live search, and cancel keeps partial result", async () =>
+{
+    var fixture = await Fixture.Create(p1, p2);
+    var slowPending = new TaskCompletionSource<IReadOnlyList<OneCClusterInfo>>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var firstObserved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    fixture.Vm.Infobases.CollectionChanged += (_, _) =>
+    {
+        if (fixture.Vm.Infobases.Count == 2) firstObserved.TrySetResult();
+    };
+    fixture.Client.ReadOverride = (profile, _, token) =>
+    {
+        if (profile.Id == p1.Id)
+            return Task.FromResult<IReadOnlyList<OneCClusterInfo>>([Cluster("One", Base("Accounting", Guid.NewGuid().ToString()), Base("Trade", Guid.NewGuid().ToString()))]);
+        token.Register(() => slowPending.TrySetCanceled(token));
+        return slowPending.Task;
+    };
+    var refresh = fixture.Vm.RefreshAsync();
+    try
+    {
+        await firstObserved.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Require(fixture.Vm.IsBusy && fixture.Vm.CanCancel, "Slow server should keep refresh active and cancelable");
+        Require(fixture.Vm.Status.Contains("1 из 2"), $"Expected progress indicator, got: {fixture.Vm.Status}");
+        fixture.Vm.SearchText = "Acc";
+        Require(fixture.Vm.Infobases.Count == 1 && fixture.Vm.Infobases[0].NameText == "Accounting", "Search must filter while refresh is in progress");
+        fixture.Vm.CancelRefreshCommand.Execute(null);
+    }
+    finally
+    {
+        slowPending.TrySetCanceled();
+        await refresh.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+    Require(!fixture.Vm.IsBusy && !fixture.Vm.CanCancel, "Cancel did not exit busy state");
+    Require(fixture.Vm.MessageSeverity == InfoBarSeverity.Informational && fixture.Vm.Message!.Contains("отменено", StringComparison.OrdinalIgnoreCase), "Cancel did not show informational message");
+    fixture.Vm.SearchText = "";
+    Require(fixture.Vm.Infobases.Count == 2, "Already loaded server data was lost on cancel");
+    Require(!fixture.Vm.HasConnectionError, "User cancel was reported as a connection error");
+});
+
+await Case("Patch version warning is surfaced and blocks creation while keeping infobase rows", async () =>
+{
+    var fixture = await Fixture.Create(p1);
+    fixture.Client.DetailedOverride = (_, _, _) => Task.FromResult(new OneCInfobaseReadResult(
+        [Cluster("One", Base("Accounting"))],
+        "На сервере установлена 8.3.27.2214 вместо 8.3.27.2170."));
+    await fixture.Vm.RefreshAsync();
+    fixture.Vm.SelectServer(p1.Id);
+    Require(fixture.Vm.Infobases.Count == 1 && fixture.Vm.HasConnectionWarning && !fixture.Vm.HasConnectionError, "Patch warning was not exposed separately from errors");
+    Require(!fixture.Vm.CanCreate && fixture.Vm.CreationHint.Contains("точную сборку"), "Creation remained enabled despite patch mismatch");
+});
+
+await Case("Shared cluster snapshot cache hydrates infobases while refresh is pending", async () =>
+{
+    var fixture = await Fixture.Create(p1);
+    fixture.Cache.Set(p1, [Cluster("One", Base("CachedBase"))], DateTimeOffset.Now, includesSessions: true);
+    var pending = new TaskCompletionSource<IReadOnlyList<OneCClusterInfo>>(TaskCreationOptions.RunContinuationsAsynchronously);
+    fixture.Client.ReadOverride = (_, _, _) => pending.Task;
+    var activation = fixture.Vm.ActivateAsync();
+    try
+    {
+        Require(fixture.Vm.Infobases.Count == 1 && fixture.Vm.Infobases[0].NameText == "CachedBase", "Warm start did not hydrate from snapshot cache");
+    }
+    finally
+    {
+        pending.TrySetResult([Cluster("One", Base("FreshBase"))]);
+        await activation.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+    Require(fixture.Vm.Infobases.Count == 1 && fixture.Vm.Infobases[0].NameText == "FreshBase", "Fresh refresh did not replace hydrated snapshot");
+});
+
+await Case("Connection editor reuses tool.Version without synchronous resolver and toggles RAS mode", async () =>
+{
+    var resolverCalls = 0;
+    var tools = new FakeToolInventory([
+        new() { Kind = OneCAdministrationToolKind.Rac, FilePath = @"C:\1C\8.3.27.2170\bin\rac.exe", Version = "8.3.27.2170" },
+        new() { Kind = OneCAdministrationToolKind.Ras, FilePath = @"C:\1C\8.3.27.2170\bin\ras.exe", Version = "8.3.27.2170" },
+        new() { Kind = OneCAdministrationToolKind.Rac, FilePath = @"C:\1C\8.5.1.1529\bin\rac.exe", Version = "8.5.1.1529" }
+    ]);
+    var existing = new OneCServerConnectionProfile
+    {
+        Name = "srv:1540", Host = "srv.local", AgentPort = 1540,
+        PlatformDirectory = @"C:\1C\8.3.27.2170\bin", PlatformVersion = "8.3.27.2170"
+    };
+    var editor = new ServerConnectionEditorViewModel(existing, new FakeInventory(), tools, new FakeTester(), (dir, requireRas) =>
+    {
+        Interlocked.Increment(ref resolverCalls);
+        return dir.Contains("8.5.1.1529") ? "8.5.1.1529" : "8.3.27.2170";
+    });
+    await editor.LoadAsync();
+    Require(resolverCalls == 0, "LoadAsync must reuse tool.Version instead of calling FileVersionInfo resolver");
+    Require(editor.Platforms.Count == 1 && editor.PlatformDirectory == @"C:\1C\8.3.27.2170\bin", "Local mode must show rac+ras platforms and keep existing PlatformDirectory");
+    Require(editor.Port == 1540 && editor.PortHeader == "Порт агента", "Local mode must show agent port");
+    editor.SelectedRasMode = editor.RasModes.Single(m => m.Mode == OneCRasConnectionMode.RemoteServer);
+    Require(editor.Port == 1545 && editor.PortHeader == "Порт RAS" && editor.Platforms.Count == 2, "Remote mode must switch to RAS port 1545 and include rac-only platform");
+    editor.PlatformDirectory = @"C:\1C\8.5.1.1529\bin";
+    var validated = await editor.ValidateAsync();
+    Require(validated is not null && validated.RasMode == OneCRasConnectionMode.RemoteServer && validated.RasPort == 1545 && validated.PlatformVersion == "8.5.1.1529", "Remote profile validation failed");
+    await editor.TestConnectionAsync("pwd", CancellationToken.None);
+    Require(editor.HasTestResult && editor.TestResultSeverity == InfoBarSeverity.Success, "Connection test did not report success");
+});
+
+await Case("Cancel before first infobase server responds does not report empty cluster list", async () =>
+{
+    var fixture = await Fixture.Create(p1);
+    var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    fixture.Client.ReadOverride = (_, _, token) =>
+    {
+        started.TrySetResult();
+        return new TaskCompletionSource<IReadOnlyList<OneCClusterInfo>>(TaskCreationOptions.RunContinuationsAsynchronously).Task.WaitAsync(token);
+    };
+    var refresh = fixture.Vm.RefreshAsync();
+    await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    fixture.Vm.CancelRefreshCommand.Execute(null);
+    await refresh.WaitAsync(TimeSpan.FromSeconds(5));
+    Require(!fixture.Vm.EmptyStateText.Contains("пока нет баз", StringComparison.OrdinalIgnoreCase),
+        $"Cancelled initial read must not claim zero infobases, got: {fixture.Vm.EmptyStateText}");
+});
+
+await Case("Connection editor keeps relative path unexpanded and resets invalid inactive port", async () =>
+{
+    string? receivedDirectory = null;
+    var remoteWithInvalidAgentPort = new OneCServerConnectionProfile
+    {
+        Name = "linux:1545", Host = "linux.local", RasMode = OneCRasConnectionMode.RemoteServer,
+        RasPort = 1545, AgentPort = 0, PlatformDirectory = @"C:\1C\bin", PlatformVersion = "8.3.27.2170"
+    };
+    var editor = new ServerConnectionEditorViewModel(remoteWithInvalidAgentPort, new FakeInventory(),
+        new FakeToolInventory([]), new FakeTester(), (dir, _) =>
+        {
+            receivedDirectory = dir;
+            if (!Path.IsPathFullyQualified(dir)) throw new ArgumentException("Укажите полный путь к каталогу bin платформы.");
+            return "8.3.27.2170";
+        });
+    editor.SelectedRasMode = editor.RasModes.Single(m => m.Mode == OneCRasConnectionMode.LocalManaged);
+    Require(editor.Port == OneCServerConnectionProfile.DefaultAgentPort, $"Expected fallback port 1540, got {editor.Port}");
+    editor.PlatformDirectory = "bin";
+    var validated = await editor.ValidateAsync();
+    Require(validated is null && receivedDirectory == "bin", $"Relative path was unexpectedly expanded to: {receivedDirectory}");
+    var target = new CreateInfobaseViewModel(remoteWithInvalidAgentPort, new OneCClusterInfo { Uuid = Guid.NewGuid().ToString(), Name = "C", Host = "linux", Port = 1541 });
+    Require(target.TargetText.Contains("Порт RAS: 1545") && !target.TargetText.Contains("Порт агента"), $"Unexpected TargetText: {target.TargetText}");
+});
+
 foreach (var result in results) Console.WriteLine($"{(result.Passed ? "PASS" : "FAIL")} {result.Name}{(result.Error is null ? "" : ": " + result.Error)}");
 Console.WriteLine($"Total: {results.Count}; passed: {results.Count(r => r.Passed)}; failed: {results.Count(r => !r.Passed)}");
 File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "state-check-results.json"), JsonSerializer.Serialize(results.Select(r => new { r.Name, r.Passed, r.Error }), new JsonSerializerOptions { WriteIndented = true }));
@@ -627,14 +768,17 @@ sealed class Fixture
     public FakeSessionClient SessionClient { get; } = new();
     public FakeInventory Inventory { get; }
     public FakeStore Store { get; }
+    public OneCClusterSnapshotCache Cache { get; } = new();
+    public ServerConnectionRegistry Registry { get; }
     public SessionsPageViewModel Owner { get; }
     public InfobasesPageViewModel Vm { get; }
     private Fixture(OneCServerConnectionProfile[] profiles, OneCServiceInfo[] services)
     {
         Inventory = new() { Services = services };
         Store = new(profiles);
-        Owner = new(SessionClient, Store, new(Inventory, "TEST-MACHINE"));
-        Vm = new(Client, Owner);
+        Registry = new(Store, new(Inventory, "TEST-MACHINE"), NullOneCCredentialStore.Instance, Cache);
+        Owner = new(SessionClient, Registry, Cache);
+        Vm = new(Client, Registry, Cache);
     }
     public static Task<Fixture> Create(params OneCServerConnectionProfile[] profiles) => Create(profiles, []);
     public static Fixture CreateUnloaded(params OneCServerConnectionProfile[] profiles) => new(profiles, []);
@@ -657,12 +801,17 @@ sealed class FakeStore(OneCServerConnectionProfile[] profiles) : IOneCServerConn
     private int loadCount;
     public int LoadCount => Volatile.Read(ref loadCount);
     public Func<CancellationToken, Task<IReadOnlyList<OneCServerConnectionProfile>>>? LoadOverride { get; set; }
+    public Func<CancellationToken, Task>? SaveOverride { get; set; }
     public Task<IReadOnlyList<OneCServerConnectionProfile>> LoadAsync(CancellationToken cancellationToken = default)
     {
         Interlocked.Increment(ref loadCount);
         return LoadOverride?.Invoke(cancellationToken) ?? Task.FromResult(saved);
     }
-    public Task SaveAsync(IReadOnlyList<OneCServerConnectionProfile> value, CancellationToken cancellationToken = default) { saved = value; return Task.CompletedTask; }
+    public async Task SaveAsync(IReadOnlyList<OneCServerConnectionProfile> value, CancellationToken cancellationToken = default)
+    {
+        if (SaveOverride is not null) await SaveOverride(cancellationToken);
+        saved = value;
+    }
 }
 sealed class FakeSessionClient : IOneCServerSessionClient
 {
@@ -684,6 +833,18 @@ sealed class FakeInfobaseClient : IOneCInfobaseClient
     public Dictionary<Guid, Exception> Errors { get; } = [];
     public Dictionary<Guid, int> Reads { get; } = [];
     public Func<OneCServerConnectionProfile, string?, CancellationToken, Task<IReadOnlyList<OneCClusterInfo>>>? ReadOverride { get; set; }
+    public Func<OneCServerConnectionProfile, string?, CancellationToken, Task<OneCInfobaseReadResult>>? DetailedOverride { get; set; }
+    public Task<OneCInfobaseReadResult> ReadDetailedAsync(OneCServerConnectionProfile profile, string? password, CancellationToken cancellationToken = default)
+    {
+        if (DetailedOverride is { } detailed)
+        {
+            Reads[profile.Id] = Reads.GetValueOrDefault(profile.Id) + 1;
+            return detailed(profile, password, cancellationToken);
+        }
+        return ReadDetailedFromAsync(profile, password, cancellationToken);
+    }
+    private async Task<OneCInfobaseReadResult> ReadDetailedFromAsync(OneCServerConnectionProfile profile, string? password, CancellationToken cancellationToken)
+        => new(await ReadAsync(profile, password, cancellationToken), null);
     public Task<IReadOnlyList<OneCClusterInfo>> ReadAsync(OneCServerConnectionProfile profile, string? password, CancellationToken cancellationToken = default)
     {
         Reads[profile.Id] = Reads.GetValueOrDefault(profile.Id) + 1;
@@ -693,5 +854,15 @@ sealed class FakeInfobaseClient : IOneCInfobaseClient
     }
     public Task<string> CreateAsync(OneCServerConnectionProfile profile, OneCInfobaseCreationTarget target,
         OneCEmptyInfobaseOptions options, string? clusterPassword, string? databasePassword, CancellationToken cancellationToken = default)
-        => throw new InvalidOperationException("Unexpected mutating call in state audit");
+        => throw new NotSupportedException("Unexpected mutating call in state audit");
+}
+sealed class FakeToolInventory(IReadOnlyList<OneCAdministrationToolInfo> items) : IOneCAdministrationToolInventory
+{
+    public Task<IReadOnlyList<OneCAdministrationToolInfo>> GetToolsAsync(IReadOnlyCollection<string> knownExecutablePaths, CancellationToken cancellationToken = default)
+        => Task.FromResult(items);
+}
+sealed class FakeTester : IOneCServerConnectionTester
+{
+    public Task<OneCConnectionTestResult> TestAsync(OneCServerConnectionProfile profile, string? clusterPassword, CancellationToken cancellationToken = default)
+        => Task.FromResult(new OneCConnectionTestResult(true, profile.PlatformVersion, 1, "OK"));
 }

@@ -41,6 +41,7 @@ public sealed class LocalServerConnectionCatalog(IOneCServiceInventory inventory
     }
 
     private static bool Matches(OneCServerConnectionProfile profile, OneCServiceInfo service, string machineName)
-        => ServerConnectionPresentation.IsLocalHost(profile.Host, machineName) && profile.AgentPort == service.EffectiveAgentPort
+        => profile.RasMode == OneCRasConnectionMode.LocalManaged
+            && ServerConnectionPresentation.IsLocalHost(profile.Host, machineName) && profile.AgentPort == service.EffectiveAgentPort
             && profile.PlatformVersion == service.Version;
 }

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="AdminConsoleFor1C.App.Controls.ServerScopeFilterBar"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    HorizontalAlignment="Stretch">
+    <Grid
+        x:Name="FiltersGrid"
+        Margin="16,8,16,16"
+        HorizontalAlignment="Left"
+        ColumnSpacing="16"
+        MaxWidth="1320"
+        RowSpacing="12">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="2*" />
+        </Grid.ColumnDefinitions>
+        <ComboBox
+            x:Name="ServerFilter"
+            HorizontalAlignment="Stretch"
+            AutomationProperties.AutomationId="ServerFilter"
+            Header="Сервер"
+            IsEnabled="{Binding CanEditScope}"
+            ItemTemplate="{StaticResource ServerScopeFilterTemplate}"
+            ItemsSource="{Binding ConnectionFilters}"
+            SelectedItem="{Binding ConnectionFilter, Mode=TwoWay}" />
+        <ComboBox
+            x:Name="ClusterFilter"
+            Grid.Column="1"
+            HorizontalAlignment="Stretch"
+            Header="Кластер"
+            IsEnabled="{Binding CanEditScope}"
+            ItemTemplate="{StaticResource ServerDataScopeFilterTemplate}"
+            ItemsSource="{Binding Clusters}"
+            SelectedItem="{Binding SelectedCluster, Mode=TwoWay}" />
+        <ComboBox
+            x:Name="InfobaseFilter"
+            Grid.Column="2"
+            HorizontalAlignment="Stretch"
+            Header="База"
+            IsEnabled="{Binding CanEditScope}"
+            ItemTemplate="{StaticResource ServerDataScopeFilterTemplate}"
+            ItemsSource="{Binding InfobaseFilters}"
+            SelectedItem="{Binding InfobaseFilter, Mode=TwoWay}" />
+        <TextBox
+            x:Name="SearchFilter"
+            Grid.Column="3"
+            Header="Поиск"
+            PlaceholderText="{Binding SearchPlaceholder}"
+            Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+    </Grid>
+</UserControl>

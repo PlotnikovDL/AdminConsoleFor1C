@@ -8,9 +8,12 @@
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <ProjectReference Include="../../src/AdminConsoleFor1C.Application/AdminConsoleFor1C.Application.csproj" />
-    <Compile Include="../../src/AdminConsoleFor1C.App/InfobasesPageViewModel.cs" Link="InfobasesPageViewModel.cs" />
-    <Compile Include="../../src/AdminConsoleFor1C.App/SessionsPageViewModel.cs" Link="SessionsPageViewModel.cs" />
-    <Compile Include="../../src/AdminConsoleFor1C.App/ServerConnectionItemViewModel.cs" Link="ServerConnectionItemViewModel.cs" />
-    <Compile Include="../../src/AdminConsoleFor1C.App/ServerDataScopeChoices.cs" Link="ServerDataScopeChoices.cs" />
+    <Compile Include="../../src/AdminConsoleFor1C.App/ViewModels/InfobasesPageViewModel.cs" Link="InfobasesPageViewModel.cs" />
+    <Compile Include="../../src/AdminConsoleFor1C.App/ViewModels/SessionsPageViewModel.cs" Link="SessionsPageViewModel.cs" />
+    <Compile Include="../../src/AdminConsoleFor1C.App/ViewModels/ServerScopeFilterViewModel.cs" Link="ServerScopeFilterViewModel.cs" />
+    <Compile Include="../../src/AdminConsoleFor1C.App/ViewModels/ServerConnectionItemViewModel.cs" Link="ServerConnectionItemViewModel.cs" />
+    <Compile Include="../../src/AdminConsoleFor1C.App/ViewModels/ServerConnectionEditorViewModel.cs" Link="ServerConnectionEditorViewModel.cs" />
+    <Compile Include="../../src/AdminConsoleFor1C.App/ViewModels/CreateInfobaseViewModel.cs" Link="CreateInfobaseViewModel.cs" />
+    <Compile Include="../../src/AdminConsoleFor1C.App/ViewModels/ServerDataScopeChoices.cs" Link="ServerDataScopeChoices.cs" />
   </ItemGroup>
 </Project>

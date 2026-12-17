@@ -182,6 +182,31 @@ public sealed class OneCInfobaseInventoryReaderTests
         Assert.DoesNotContain(password, JsonSerializer.Serialize(result));
     }
 
+    [Fact]
+    public async Task ReadEachAsyncStreamsFasterServerFirstAndCancelsRemainingOnBreak()
+    {
+        var slow = Profile(1);
+        var fast = Profile(2);
+        var slowCanceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new FakeClient((profile, _, token) =>
+        {
+            if (profile.Id == fast.Id) return Task.FromResult<IReadOnlyList<OneCClusterInfo>>([Cluster()]);
+            token.Register(() => slowCanceled.TrySetResult());
+            return new TaskCompletionSource<IReadOnlyList<OneCClusterInfo>>(TaskCreationOptions.RunContinuationsAsynchronously).Task.WaitAsync(token);
+        });
+
+        var reader = new OneCInfobaseInventoryReader(client);
+        var received = new List<Guid>();
+        await foreach (var item in reader.ReadEachAsync([slow, fast], _ => null))
+        {
+            received.Add(item.Profile.Id);
+            break;
+        }
+
+        Assert.Equal([fast.Id], received);
+        await slowCanceled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
     private sealed class FakeClient(Func<OneCServerConnectionProfile, string?, CancellationToken,
         Task<IReadOnlyList<OneCClusterInfo>>> read) : IOneCInfobaseClient
     {

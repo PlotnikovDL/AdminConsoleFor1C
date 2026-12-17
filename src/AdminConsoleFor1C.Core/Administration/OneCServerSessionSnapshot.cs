@@ -1,7 +1,7 @@
 namespace AdminConsoleFor1C.Core.Administration;
 
 public sealed record OneCServerSessionSnapshot(
-    IReadOnlyList<OneCClusterInfo> Clusters, DateTimeOffset UpdatedAt);
+    IReadOnlyList<OneCClusterInfo> Clusters, DateTimeOffset UpdatedAt, string? Warning = null);
 
 public sealed record OneCSessionTarget(Guid ConnectionId, string ClusterUuid, OneCSessionInfo Session)
 {

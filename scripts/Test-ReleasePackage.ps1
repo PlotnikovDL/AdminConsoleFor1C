@@ -36,7 +36,7 @@ try {
         if (-not $config.runtimeOptions.includedFrameworks) { throw "Bundled runtime not declared: $configPath" }
     }
     $unexpectedFiles = @($package.Entries | Where-Object {
-        $_.FullName -match '(?i)(\.(pfx|pdb|binlog|cs|csproj|ps1)$|(^|/)(server-connections\.json|auth\.json|\.git/|ragent\.exe|ras\.exe|rac\.exe))'
+        $_.FullName -match '(?i)(\.(pfx|pdb|binlog|cs|csproj|ps1)$|(^|/)(server-connections\.json|credentials\.dat|auth\.json|\.git/|ragent\.exe|ras\.exe|rac\.exe))'
     })
     if ($unexpectedFiles.Count) { throw "Unexpected release files: $($unexpectedFiles.FullName -join ', ')" }
     Write-Output "Package structure verified: $($manifest.Package.Identity.Name) $($manifest.Package.Identity.Version), x64, $($package.Entries.Count) entries."

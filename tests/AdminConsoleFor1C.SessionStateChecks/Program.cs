@@ -1,4 +1,4 @@
-using AdminConsoleFor1C.App;
+using AdminConsoleFor1C.App.ViewModels;
 using AdminConsoleFor1C.Application.Services;
 using AdminConsoleFor1C.Core.Administration;
 using AdminConsoleFor1C.Core.Services;
@@ -25,6 +25,11 @@ await ClusterOwnerAndReverseSelectionAsync();
 await DelayedSingleClusterSelectionAsync();
 await MultiClusterAndSingletonSelectionAsync();
 await DirectConnectionSelectionAsync();
+await ProgressiveLoadingSearchAndCancelAsync();
+await CacheHydrationRespectsIncludesSessionsAsync();
+await PatchWarningExposedSeparatelyAsync();
+await CancelBeforeFirstSessionDoesNotReportEmptyAsync();
+await PatchWarningBlocksTerminateAndSearchTrimsAsync();
 Console.WriteLine($"PASS: {passed} state scenarios; no real service or session operations.");
 
 async Task ProfileLoadAndUnifiedRefreshAsync()
@@ -331,7 +336,8 @@ async Task SharedPendingLoadAsync()
     var profilesReady = new TaskCompletionSource<IReadOnlyList<OneCServerConnectionProfile>>(TaskCreationOptions.RunContinuationsAsynchronously);
     var store = new FakeStore([remote, second]) { PendingLoad = profilesReady.Task };
     var client = new FakeClient();
-    var vm = new SessionsPageViewModel(client, store, new(new FakeInventory(), Environment.MachineName));
+    var registry = new ServerConnectionRegistry(store, new(new FakeInventory(), Environment.MachineName));
+    var vm = new SessionsPageViewModel(client, registry);
     var firstLoad = vm.LoadAsync();
     var entry = vm.ActivateAsync();
     var repeatLoad = vm.LoadAsync();
@@ -350,7 +356,8 @@ async Task ActivationWaitsForSaveAsync()
     var saveReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     var store = new FakeStore([remote]) { PendingSave = saveReady.Task };
     var client = new FakeClient();
-    var vm = new SessionsPageViewModel(client, store, new(new FakeInventory(), Environment.MachineName));
+    var registry = new ServerConnectionRegistry(store, new(new FakeInventory(), Environment.MachineName));
+    var vm = new SessionsPageViewModel(client, registry);
     await vm.LoadAsync();
     var save = vm.SaveConnectionAsync(remote with { Name = "Saved alias" }, null);
     var entry = vm.ActivateAsync();
@@ -494,6 +501,123 @@ async Task DirectConnectionSelectionAsync()
     Pass("Direct SelectedConnection path synchronizes owner and selects both unread and cached sole clusters");
 }
 
+async Task ProgressiveLoadingSearchAndCancelAsync()
+{
+    var second = Profile("second.example");
+    var (vm, client, _) = Create([remote, second]);
+    await vm.LoadAsync();
+    var slow = new TaskCompletionSource<OneCServerSessionSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var firstReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    vm.Sessions.CollectionChanged += (_, _) =>
+    {
+        if (vm.Sessions.Count == 2) firstReady.TrySetResult();
+    };
+    client.ReadAsyncWithToken = (profile, token) =>
+    {
+        if (profile.Id == remote.Id)
+            return Task.FromResult(new OneCServerSessionSnapshot([
+                Cluster("c1", "C1", [Base("b1", "B1")], [
+                    new OneCSessionInfo { Uuid = "s1", InfobaseUuid = "b1", UserName = "Alice" },
+                    new OneCSessionInfo { Uuid = "s2", InfobaseUuid = "b1", UserName = "Bob" }
+                ])
+            ], DateTimeOffset.Now));
+        token.Register(() => slow.TrySetCanceled(token));
+        return slow.Task;
+    };
+    var refresh = vm.RefreshAllCommand.ExecuteAsync(null);
+    try
+    {
+        await firstReady.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Require(vm.IsBusy && vm.CanCancel, "Refresh should be busy and cancelable while second server is pending");
+        vm.SearchText = "Ali";
+        Require(vm.Sessions.Count == 1 && vm.Sessions[0].UserName == "Alice", "Search must filter sessions while refreshing");
+        vm.CancelRefreshCommand.Execute(null);
+    }
+    finally
+    {
+        slow.TrySetCanceled();
+        await refresh.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+    Require(!vm.IsBusy && !vm.CanCancel && vm.Message!.Contains("отменено", StringComparison.OrdinalIgnoreCase), "Cancel did not complete cleanly");
+    vm.SearchText = "";
+    Require(vm.Sessions.Count == 2 && !vm.HasConnectionError, "Already loaded sessions were lost or marked as error on cancel");
+    Pass("Progressive session loading, live search and cancel keep already loaded results");
+}
+
+async Task CacheHydrationRespectsIncludesSessionsAsync()
+{
+    var cache = new OneCClusterSnapshotCache();
+    cache.Set(remote, [Cluster("c1", "C1", [Base("b1", "B1")], [])], DateTimeOffset.Now, includesSessions: false);
+    var client = new FakeClient();
+    var registry = new ServerConnectionRegistry(new FakeStore([remote]), new(new FakeInventory(), Environment.MachineName), NullOneCCredentialStore.Instance, cache);
+    var vm = new SessionsPageViewModel(client, registry, cache);
+    var pending = new TaskCompletionSource<OneCServerSessionSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+    client.ReadAsyncProfile = _ => pending.Task;
+    var act = vm.ActivateAsync();
+    try
+    {
+        Require(vm.Connections.Single().Snapshot is null && !vm.Connections.Single().IsConnected, "Sessions must not hydrate fake empty sessions from infobase-only cache");
+    }
+    finally
+    {
+        pending.TrySetResult(FullSnapshot());
+        await act.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+    Require(cache.TryGet(remote, requireSessions: true, out var stored) && stored is not null && stored.IncludesSessions, "Sessions refresh did not populate full snapshot cache");
+    Pass("Snapshot cache prevents fake empty sessions and stores full session snapshots");
+}
+
+async Task PatchWarningExposedSeparatelyAsync()
+{
+    var (vm, client, _) = Create([remote]);
+    client.NextRead = () => new([Cluster("c1", "C1", [], [Session("s1", "b1")])], DateTimeOffset.Now, "Различие патча");
+    await vm.ActivateAsync();
+    Require(vm.Sessions.Count == 1 && vm.HasConnectionWarning && !vm.HasConnectionError, "Patch warning must be shown without marking connection failed");
+    Pass("Patch version warning is surfaced separately from errors");
+}
+
+async Task CancelBeforeFirstSessionDoesNotReportEmptyAsync()
+{
+    var (vm, client, _) = Create([remote]);
+    await vm.LoadAsync();
+    var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    client.ReadAsyncWithToken = (_, token) =>
+    {
+        started.TrySetResult();
+        return new TaskCompletionSource<OneCServerSessionSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously).Task.WaitAsync(token);
+    };
+    var refresh = vm.RefreshAllCommand.ExecuteAsync(null);
+    await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    vm.CancelRefreshCommand.Execute(null);
+    await refresh.WaitAsync(TimeSpan.FromSeconds(5));
+    Require(!vm.EmptyStateText.Contains("Сеансы не найдены", StringComparison.OrdinalIgnoreCase),
+        $"Cancelled initial read must not claim zero sessions, got: {vm.EmptyStateText}");
+    Pass("Cancel before first session response does not report empty sessions");
+}
+
+async Task PatchWarningBlocksTerminateAndSearchTrimsAsync()
+{
+    var (vm, client, _) = Create([remote]);
+    client.NextRead = () => new([Cluster("c1", "C1", [], [new OneCSessionInfo { Uuid = "s1", InfobaseUuid = "b1", UserName = "Alice" }])],
+        DateTimeOffset.Now, "Различие патча");
+    await vm.ActivateAsync();
+    vm.SearchText = "  Alice  ";
+    Require(vm.Sessions.Count == 1, "Sessions search must trim leading and trailing whitespace");
+    Require(vm.HasPatchWarningFor(vm.Sessions), "HasPatchWarningFor must report true for server with patch warning");
+
+    const string secret = "TopSecretTermPwd!";
+    await vm.SaveConnectionAsync(remote, secret, rememberPassword: false);
+    client.NextRead = () => new([Cluster("c1", "C1", [], [new OneCSessionInfo { Uuid = "s1", InfobaseUuid = "b1", UserName = "Alice" }])], DateTimeOffset.Now);
+    await vm.RefreshAllCommand.ExecuteAsync(null);
+    Require(!vm.HasPatchWarningFor(vm.Sessions), "HasPatchWarningFor must be false without warning");
+    client.TerminateOverride = _ => throw new InvalidOperationException($"terminate failed with {secret}");
+    client.NextRead = () => throw new InvalidOperationException($"reread failed with {secret}");
+    await vm.TerminateAsync(vm.Sessions.ToArray(), "Stop");
+    Require(vm.Message is not null && !vm.Message.Contains(secret, StringComparison.Ordinal), "TerminateAsync leaked cluster password in Message");
+    Require(!vm.SelectedConnectionError.Contains(secret, StringComparison.Ordinal), "ReadSingleConnectionAsync leaked cluster password in connection error");
+    Pass("Patch warning blocks terminate helper, search trims whitespace, and errors redact password");
+}
+
 OneCServerSessionSnapshot ScopeSnapshot(string clusterName = "Cluster 2", string baseName = "Base 2") => new([
     Cluster("cluster-1", "Cluster 1", [Base("base-1", "Base 1")], [Session("session-one", "base-1")]),
     Cluster("cluster-2", clusterName, [Base("base-2", baseName)], [Session("session-two", "base-2")])
@@ -508,7 +632,9 @@ OneCSessionInfo Session(string uuid, string? baseUuid) => new() { Uuid = uuid, I
 {
     var client = new FakeClient();
     var inventory = new FakeInventory { Services = services ?? [] };
-    return (new(client, new FakeStore(profiles), new(inventory, Environment.MachineName)), client, inventory);
+    var cache = new OneCClusterSnapshotCache();
+    var registry = new ServerConnectionRegistry(new FakeStore(profiles), new(inventory, Environment.MachineName), NullOneCCredentialStore.Instance, cache);
+    return (new(client, registry, cache), client, inventory);
 }
 
 OneCServerConnectionProfile Profile(string host) => new()
@@ -537,10 +663,13 @@ sealed class FakeClient : IOneCServerSessionClient
         [new OneCClusterInfo { Uuid = "cluster-1", Name = "Cluster", Sessions = [new OneCSessionInfo { Uuid = "session-1", UserName = "Test user" }] }], DateTimeOffset.Now);
     public Func<OneCServerConnectionProfile, OneCServerSessionSnapshot>? ReadProfile { get; set; }
     public Func<OneCServerConnectionProfile, Task<OneCServerSessionSnapshot>>? ReadAsyncProfile { get; set; }
+    public Func<OneCServerConnectionProfile, CancellationToken, Task<OneCServerSessionSnapshot>>? ReadAsyncWithToken { get; set; }
+    public Func<IReadOnlyList<OneCSessionTarget>, Task<IReadOnlyList<OneCSessionTerminationResult>>>? TerminateOverride { get; set; }
     public Task<OneCServerSessionSnapshot> ReadAsync(OneCServerConnectionProfile profile, string? password, CancellationToken cancellationToken = default)
     {
         ReadCalls++;
         ReadProfiles.Add(profile.Id);
+        if (ReadAsyncWithToken is not null) return ReadAsyncWithToken(profile, cancellationToken);
         if (ReadAsyncProfile is not null) return ReadAsyncProfile(profile);
         return Task.FromResult(ReadProfile is null ? NextRead() : ReadProfile(profile));
     }
@@ -548,6 +677,7 @@ sealed class FakeClient : IOneCServerSessionClient
         IReadOnlyList<OneCSessionTarget> targets, string message, CancellationToken cancellationToken = default)
     {
         TerminateCalls++;
+        if (TerminateOverride is not null) return TerminateOverride(targets);
         throw new InvalidOperationException("Termination must not run in the stale-row scenario");
     }
 }

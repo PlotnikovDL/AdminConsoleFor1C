@@ -1,0 +1,241 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentDialog
+    x:Class="AdminConsoleFor1C.App.Dialogs.ServerConnectionDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ic="using:FluentIcons.WinUI"
+    Title="Подключение к серверу 1С"
+    CloseButtonText="Отмена"
+    Closing="Dialog_Closing"
+    DefaultButton="Primary"
+    PrimaryButtonClick="Save_Click"
+    PrimaryButtonText="Сохранить">
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">640</x:Double>
+        <x:Double x:Key="ContentDialogMaxHeight">960</x:Double>
+    </ContentDialog.Resources>
+    <Grid x:Name="DialogRoot" Width="540" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ScrollViewer
+            x:Name="DialogScroll"
+            Margin="0,0,-12,0"
+            IsTabStop="False"
+            VerticalScrollBarVisibility="Auto">
+            <StackPanel Padding="0,0,12,0" Spacing="10">
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="Укажите адрес сервера в сети или VPN. Служба 1С на этом компьютере не требуется."
+                    TextWrapping="Wrap" />
+
+                <StackPanel Spacing="4">
+                    <ComboBox
+                        HorizontalAlignment="Stretch"
+                        AutomationProperties.AutomationId="ConnectionRasMode"
+                        Header="Режим подключения RAS"
+                        ItemsSource="{Binding RasModes}"
+                        SelectedItem="{Binding SelectedRasMode, Mode=TwoWay}" />
+                    <TextBlock
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="{Binding ModeDescription}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="136" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox
+                        AutomationProperties.AutomationId="ConnectionHost"
+                        Header="Сервер"
+                        PlaceholderText="server.company.local"
+                        Text="{Binding Host, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <NumberBox
+                        Grid.Column="1"
+                        AutomationProperties.AutomationId="ConnectionAgentPort"
+                        Header="{Binding PortHeader}"
+                        Maximum="65535"
+                        Minimum="1"
+                        SpinButtonPlacementMode="Compact"
+                        Value="{Binding Port, Mode=TwoWay}" />
+                </Grid>
+
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="200" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox
+                        AutomationProperties.AutomationId="ConnectionName"
+                        Header="Название подключения"
+                        Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <ComboBox
+                        Grid.Column="1"
+                        HorizontalAlignment="Stretch"
+                        AutomationProperties.AutomationId="ConnectionPlatformVersion"
+                        Header="Версия платформы"
+                        ItemsSource="{Binding Platforms}"
+                        PlaceholderText="Выберите версию"
+                        SelectedItem="{Binding SelectedPlatform, Mode=TwoWay}" />
+                </Grid>
+
+                <StackPanel Spacing="4">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox
+                            AutomationProperties.AutomationId="ConnectionPlatform"
+                            Header="Каталог bin платформы на этом компьютере"
+                            PlaceholderText="C:\Program Files\1cv8\8.3.27.2170\bin"
+                            Text="{Binding PlatformDirectory, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <Button
+                            Grid.Column="1"
+                            VerticalAlignment="Bottom"
+                            AutomationProperties.AutomationId="BrowsePlatformDirectory"
+                            Click="BrowsePlatform_Click"
+                            Content="Обзор…" />
+                    </Grid>
+                    <TextBlock
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="{Binding PlatformDirectoryHint}"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="{Binding DiscoveryMessage}"
+                        TextWrapping="Wrap"
+                        Visibility="{Binding HasDiscoveryMessage, Converter={StaticResource BoolToVisibilityConverter}}" />
+                </StackPanel>
+
+                <StackPanel Spacing="4">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox
+                            AutomationProperties.AutomationId="ConnectionClusterUser"
+                            Header="Администратор кластера 1С"
+                            PlaceholderText="Если задан в кластере"
+                            Text="{Binding ClusterUser, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <PasswordBox
+                            x:Name="ClusterPassword"
+                            Grid.Column="1"
+                            AutomationProperties.AutomationId="ConnectionClusterPassword"
+                            Header="Пароль администратора кластера" />
+                    </Grid>
+                    <CheckBox
+                        MinHeight="28"
+                        AutomationProperties.AutomationId="RememberClusterPassword"
+                        Content="Запомнить пароль"
+                        IsChecked="{Binding RememberClusterPassword, Mode=TwoWay}" />
+                    <TextBlock
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="Если администраторы в кластере не заданы, оставьте поля пустыми. Сохранённый пароль шифруется Windows DPAPI для текущего пользователя и хранится отдельно от server-connections.json; без флажка пароль действует только до закрытия приложения."
+                        TextWrapping="Wrap" />
+                </StackPanel>
+
+                <Expander
+                    x:Name="InfobaseCredentialsExpander"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    Header="Администратор информационной базы (необязательно)">
+                    <StackPanel Spacing="6">
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox
+                                AutomationProperties.AutomationId="ConnectionInfobaseUser"
+                                Header="Администратор ИБ"
+                                PlaceholderText="Имя администратора ИБ"
+                                Text="{Binding InfobaseUser, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <PasswordBox
+                                x:Name="InfobasePassword"
+                                Grid.Column="1"
+                                AutomationProperties.AutomationId="ConnectionInfobasePassword"
+                                Header="Пароль администратора ИБ" />
+                        </Grid>
+                        <CheckBox
+                            MinHeight="28"
+                            AutomationProperties.AutomationId="RememberInfobasePassword"
+                            Content="Запомнить пароль"
+                            IsChecked="{Binding RememberInfobasePassword, Mode=TwoWay}" />
+                        <TextBlock
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            Text="Используется для операций на уровне информационной базы. Хранится отдельно в зашифрованном виде (DPAPI), если включено сохранение."
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </Expander>
+
+                <Expander
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    Header="Заполнить из локальной службы">
+                    <ComboBox
+                        HorizontalAlignment="Stretch"
+                        AutomationProperties.AutomationId="ConnectionLocalAgent"
+                        ItemsSource="{Binding LocalAgents}"
+                        PlaceholderText="Выберите службу, если она есть"
+                        SelectedItem="{Binding LocalAgent, Mode=TwoWay}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock FontSize="12" Opacity="0.75" Text="{Binding Details}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </Expander>
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="1" Spacing="8">
+            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <Button
+                    AutomationProperties.AutomationId="TestServerConnection"
+                    Click="TestConnection_Click"
+                    IsEnabled="{Binding CanTest}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ic:FluentIcon Icon="PlugConnected" IconSize="Size16" />
+                        <TextBlock Text="Проверить подключение" />
+                    </StackPanel>
+                </Button>
+                <Button
+                    AutomationProperties.AutomationId="CancelTestServerConnection"
+                    Click="CancelTest_Click"
+                    Content="Остановить"
+                    Visibility="{Binding IsTesting, Converter={StaticResource BoolToVisibilityConverter}}" />
+                <ProgressRing
+                    Width="16"
+                    Height="16"
+                    IsActive="{Binding IsTesting}" />
+            </StackPanel>
+
+            <InfoBar
+                Title="Проверка подключения"
+                IsClosable="False"
+                IsOpen="{Binding HasTestResult}"
+                Message="{Binding TestResultMessage}"
+                Severity="{Binding TestResultSeverity}" />
+            <InfoBar
+                Title="Проверьте подключение"
+                IsClosable="False"
+                IsOpen="{Binding HasError}"
+                Message="{Binding Error}"
+                Severity="Error" />
+        </StackPanel>
+    </Grid>
+</ContentDialog>

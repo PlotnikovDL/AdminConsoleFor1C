@@ -270,6 +270,48 @@ public sealed class ServerSessionClientTests
         }
     }
 
+    [Fact]
+    public async Task AllowsPatchMismatchOnSessionReadWithWarningButRejectsOnTerminate()
+    {
+        var factory = new FakeFactory(
+            args => args[0] == "cluster" ? $"cluster : {Cluster}\nname : C\n" : args[0] == "infobase" ? "" : SessionOutput(),
+            _ => "version : 8.3.27.2214");
+        var profile = Profile("8.3.27.2170");
+        var client = new RacServerSessionClient(factory);
+
+        var snapshot = await client.ReadAsync(profile, null);
+        Assert.Single(Assert.Single(snapshot.Clusters).Sessions);
+        Assert.NotNull(snapshot.Warning);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => client.TerminateAsync(profile, null, [Target(profile)], "Stop"));
+    }
+
+    [Fact]
+    public async Task ConnectionStoreRoundTripsRemoteRasProfileAndLegacyJsonWithoutPassword()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "connections-ras-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            var store = new JsonOneCServerConnectionStore(path);
+            var remote = Profile() with { RasMode = OneCRasConnectionMode.RemoteServer, RasPort = 1545, InfobaseUser = "ibadmin" };
+            await store.SaveAsync([remote]);
+            var raw = await File.ReadAllTextAsync(path);
+            Assert.DoesNotContain("password", raw, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("RemoteServer", raw, StringComparison.Ordinal);
+            var loaded = Assert.Single(await store.LoadAsync());
+            Assert.Equal(remote, loaded);
+
+            // Legacy JSON without RasMode/RasPort/InfobaseUser still loads as LocalManaged/1545.
+            var legacy = $"[{{\"Id\":\"{Guid.NewGuid():D}\",\"Name\":\"Old\",\"Host\":\"old.test\",\"AgentPort\":1540,\"PlatformDirectory\":\"C:\\\\1C\",\"PlatformVersion\":\"8.3.27.2170\",\"ClusterUser\":\"\"}}]";
+            await File.WriteAllTextAsync(path, legacy);
+            var legacyLoaded = Assert.Single(await store.LoadAsync());
+            Assert.Equal(OneCRasConnectionMode.LocalManaged, legacyLoaded.RasMode);
+            Assert.Equal(1545, legacyLoaded.RasPort);
+            Assert.Equal(string.Empty, legacyLoaded.InfobaseUser);
+        }
+        finally { if (File.Exists(path)) File.Delete(path); }
+    }
+
     private sealed class FakeFactory(Func<IReadOnlyList<string>, string> response,
         Func<OneCServerConnectionProfile, string>? versionResponse = null) : IOneCRasSessionFactory
     {

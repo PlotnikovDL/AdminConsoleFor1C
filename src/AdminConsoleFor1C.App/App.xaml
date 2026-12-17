@@ -3,13 +3,15 @@
     x:Class="AdminConsoleFor1C.App.App"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:AdminConsoleFor1C.App">
+    xmlns:converters="using:AdminConsoleFor1C.App.Converters">
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
                 <ResourceDictionary Source="Styles/AppThemeResources.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+            <converters:BoolToVisibilityConverter x:Key="InverseBoolToVisibilityConverter" Invert="True" />
             <DataTemplate x:Key="ServerScopeFilterTemplate">
                 <TextBlock Text="{Binding SelectionText}" TextTrimming="CharacterEllipsis">
                     <ToolTipService.ToolTip>

@@ -111,4 +111,15 @@ public sealed class LocalServerConnectionCatalogTests
         var entries = LocalServerConnectionCatalog.Merge([], [Agent("8.3.10.20", 1540), Agent("8.3.9.100", 2540)], Computer);
         Assert.Equal(["8.3.9.100", "8.3.10.20"], entries.Select(e => e.Profile.PlatformVersion).ToArray());
     }
+
+    [Fact]
+    public void RemoteRasProfileDoesNotBindToLocalAgentService()
+    {
+        var remote = Saved("localhost") with { RasMode = OneCRasConnectionMode.RemoteServer, RasPort = 1545 };
+        var entries = LocalServerConnectionCatalog.Merge([remote], [Agent()], Computer);
+        Assert.Equal(2, entries.Count);
+        Assert.Null(entries[0].LocalService);
+        Assert.Equal("RAS: localhost:1545", entries[0].Profile.EndpointLabel);
+        Assert.True(entries[1].IsDiscovered);
+    }
 }

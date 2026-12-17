@@ -9,12 +9,17 @@ public sealed partial class RacInfobaseClient(IOneCRasSessionFactory factory) : 
 {
     public async Task<IReadOnlyList<OneCClusterInfo>> ReadAsync(OneCServerConnectionProfile profile, string? password,
         CancellationToken cancellationToken = default)
+        => (await ReadDetailedAsync(profile, password, cancellationToken)).Clusters;
+
+    public async Task<OneCInfobaseReadResult> ReadDetailedAsync(OneCServerConnectionProfile profile, string? password,
+        CancellationToken cancellationToken = default)
     {
         profile.Validate();
         try
         {
             await using var session = await factory.OpenAsync(profile, cancellationToken);
-            await RacAgentVersionValidator.CheckAsync(session.RunAsync, profile, cancellationToken);
+            var versionCheck = await RacAgentVersionValidator.CheckAsync(
+                session.RunAsync, profile, cancellationToken, allowPatchMismatch: true);
             var clusters = await ReadClustersAsync(session, cancellationToken);
             var result = new List<OneCClusterInfo>();
             foreach (var cluster in clusters)
@@ -28,7 +33,7 @@ public sealed partial class RacInfobaseClient(IOneCRasSessionFactory factory) : 
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 { result.Add(cluster with { DetailsMessage = SecretRedactor.Redact(ex.Message, password) }); }
             }
-            return result;
+            return new(result, versionCheck.Warning);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         { throw new InvalidOperationException(SecretRedactor.Redact(ex.Message, password)); }
@@ -47,7 +52,7 @@ public sealed partial class RacInfobaseClient(IOneCRasSessionFactory factory) : 
         try
         {
             await using var session = await factory.OpenAsync(profile, cancellationToken);
-            await RacAgentVersionValidator.CheckAsync(session.RunAsync, profile, cancellationToken);
+            await RacAgentVersionValidator.CheckAsync(session.RunAsync, profile, cancellationToken, allowPatchMismatch: false);
             var clusters = await ReadClustersAsync(session, cancellationToken);
             var current = clusters.SingleOrDefault(c => string.Equals(c.Uuid, target.Cluster.Uuid, StringComparison.OrdinalIgnoreCase));
             if (current is null || !string.Equals(current.Host, target.Cluster.Host, StringComparison.OrdinalIgnoreCase)
