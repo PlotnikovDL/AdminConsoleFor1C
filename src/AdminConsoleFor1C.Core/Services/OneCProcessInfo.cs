@@ -32,7 +32,23 @@ public sealed record OneCProcessInfo
 
     public int? DebugServerPort { get; init; }
 
+    public int? RepositoryPort { get; init; }
+
+    public int? StandalonePort { get; init; }
+
+    public IReadOnlyList<int> ListeningPorts { get; init; } = [];
+
     public string? PortRange { get; init; }
+
+    public long? WorkingSetBytes { get; init; }
+
+    public TimeSpan? CpuTime { get; init; }
+
+    public double? CpuUsagePercent { get; init; }
+
+    public DateTimeOffset? StartedAtUtc { get; init; }
+
+    public DateTimeOffset? SampledAtUtc { get; init; }
 
     public string? DataDirectory { get; init; }
 
@@ -49,8 +65,29 @@ public sealed record OneCProcessInfo
         OneCProcessKind.WorkerProcess => "Рабочий процесс",
         OneCProcessKind.AdministrationServer => "Сервер администрирования",
         OneCProcessKind.DebugServer => "Сервер отладки",
+        OneCProcessKind.RepositoryServer => "Сервер хранилища",
+        OneCProcessKind.StandaloneServer => "Автономный сервер",
         _ => "Процесс 1С"
     };
+
+    public static OneCProcessKind GetKindByExecutableName(string? executableName)
+    {
+        if (string.IsNullOrWhiteSpace(executableName)) return OneCProcessKind.Unknown;
+        return Path.GetFileName(executableName.Trim()).ToLowerInvariant() switch
+        {
+            "ragent.exe" => OneCProcessKind.ServerAgent,
+            "rmngr.exe" => OneCProcessKind.ClusterManager,
+            "rphost.exe" => OneCProcessKind.WorkerProcess,
+            "ras.exe" => OneCProcessKind.AdministrationServer,
+            "dbgs.exe" => OneCProcessKind.DebugServer,
+            "crserver.exe" => OneCProcessKind.RepositoryServer,
+            "ibsrv.exe" => OneCProcessKind.StandaloneServer,
+            _ => OneCProcessKind.Unknown
+        };
+    }
+
+    public static bool IsKnownOneCProcessName(string? executableName)
+        => GetKindByExecutableName(executableName) != OneCProcessKind.Unknown;
 
     public string ProcessIdText => ProcessId.ToString();
 
@@ -73,6 +110,8 @@ public sealed record OneCProcessInfo
             : string.IsNullOrWhiteSpace(PortRange) ? "Рабочий процесс" : $"Диапазон: {PortRange}",
         OneCProcessKind.AdministrationServer => AdministrationServerPort is null ? "Сервер администрирования" : $"RAS: {AdministrationServerPort}",
         OneCProcessKind.DebugServer => DebugServerPort is null ? "Сервер отладки" : $"Отладка HTTP: {DebugServerPort}",
+        OneCProcessKind.RepositoryServer => RepositoryPort is null ? "Сервер хранилища" : $"Хранилище: {RepositoryPort}",
+        OneCProcessKind.StandaloneServer => StandalonePort is null ? "Автономный сервер" : $"Автономный: {StandalonePort}",
         _ => PortsText
     };
 
@@ -108,6 +147,16 @@ public sealed record OneCProcessInfo
             if (DebugServerPort is not null)
             {
                 ports.Add($"Отладка HTTP: {DebugServerPort}");
+            }
+
+            if (RepositoryPort is not null)
+            {
+                ports.Add($"Хранилище: {RepositoryPort}");
+            }
+
+            if (StandalonePort is not null)
+            {
+                ports.Add($"Автономный: {StandalonePort}");
             }
 
             if (!string.IsNullOrWhiteSpace(PortRange))

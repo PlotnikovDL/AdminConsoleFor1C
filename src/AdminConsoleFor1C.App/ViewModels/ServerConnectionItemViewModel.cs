@@ -1,3 +1,4 @@
+using System.Globalization;
 using AdminConsoleFor1C.Application.Services;
 using AdminConsoleFor1C.Core.Administration;
 using AdminConsoleFor1C.Core.Services;
@@ -32,18 +33,135 @@ public sealed partial class ServerConnectionItemViewModel(OneCServerConnectionPr
 public sealed record ServerSessionRow(OneCServerConnectionProfile Profile, string ClusterUuid, string ClusterName,
     string InfobaseName, OneCSessionInfo Session)
 {
+    public string SessionKey => $"{Profile.Id:N}|{ClusterUuid.ToUpperInvariant()}|{Session.Uuid.ToUpperInvariant()}";
     public string ServerText => ServerConnectionPresentation.DisplayName(Profile, Environment.MachineName);
     public string ServerDetails => $"{Profile.EndpointLabel} · Платформа: {Profile.PlatformVersion}";
-    public string SessionId => Session.Properties.TryGetValue("session-id", out var value) ? value : Session.Uuid;
+    public string SessionId => Session.SessionId
+        ?? (Session.Properties.TryGetValue("session-id", out var value) ? value : Session.Uuid);
+    public long SessionIdNumber => long.TryParse(SessionId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var num) ? num : long.MaxValue;
     public string UserName => Session.UserName ?? "—";
     public string Host => Session.Host ?? "—";
-    public string Application => Session.Application ?? "—";
-    public string StartedAt => FormatDate(Session.StartedAt);
-    public string LastActiveAt => FormatDate(Session.LastActiveAt);
-    public string ConfirmationText => $"{Profile.EndpointAddress} ({Profile.PlatformVersion}) · {InfobaseName} · {UserName} · сеанс {SessionId}";
+    public string ApplicationRaw => Session.Application ?? "—";
+    public string Application => Session.ApplicationDisplayName;
+    public string ApplicationTooltip => string.IsNullOrWhiteSpace(Session.Application) || Application == ApplicationRaw
+        ? Application
+        : $"{Application} ({ApplicationRaw})";
+    public bool IsDesigner => string.Equals(Session.Application, "Designer", StringComparison.OrdinalIgnoreCase);
+    public bool IsBackgroundJob => string.Equals(Session.Application, "BackgroundJob", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(Session.Application, "SystemBackgroundJob", StringComparison.OrdinalIgnoreCase);
+    public bool IsSensitiveSession => IsDesigner || IsBackgroundJob;
+
+    public string StartedAt => FormatDateWithSeconds(Session.StartedAt);
+    public DateTime StartedAtSort => ParseDateSort(Session.StartedAt);
+    public string LastActiveAt => FormatDateWithSeconds(Session.LastActiveAt);
+    public DateTime LastActiveAtSort => ParseDateSort(Session.LastActiveAt);
+
+    public long BlockedByDbmsValue => Session.BlockedByDbms ?? 0;
+    public string BlockedByDbmsText => Session.BlockedByDbms is > 0 ? Session.BlockedByDbms.Value.ToString(CultureInfo.InvariantCulture) : "—";
+    public long BlockedByLsValue => Session.BlockedByLs ?? 0;
+    public string BlockedByLsText => Session.BlockedByLs is > 0 ? Session.BlockedByLs.Value.ToString(CultureInfo.InvariantCulture) : "—";
+
+    public int HibernateSort => Session.Hibernate == true ? 1 : 0;
+    public string HibernateText => Session.Hibernate switch { true => "Да", false => "Нет", null => "—" };
+
+    public long DurationCurrentValue => Session.DurationCurrent ?? -1;
+    public string DurationCurrentText => FormatDurationMs(Session.DurationCurrent);
+    public string DurationTooltip => $"Текущий: {FormatDurationMs(Session.DurationCurrent)} · СУБД: {FormatDurationMs(Session.DurationCurrentDbms)} · 5 мин: {FormatDurationMs(Session.DurationLast5Min)} · Всего: {FormatDurationMs(Session.DurationAll)}";
+
+    public long CpuTimeValue => Session.CpuTimeCurrent ?? Session.CpuTimeAll ?? -1;
+    public string CpuTimeText => FormatDurationMs(Session.CpuTimeCurrent ?? Session.CpuTimeAll);
+    public string CpuTimeTooltip => $"Текущее: {FormatDurationMs(Session.CpuTimeCurrent)} · 5 мин: {FormatDurationMs(Session.CpuTimeLast5Min)} · Всего: {FormatDurationMs(Session.CpuTimeAll)}";
+
+    public long MemoryValue => Session.MemoryCurrent ?? -1;
+    public string MemoryText => FormatBytes(Session.MemoryCurrent);
+    public string MemoryTooltip => $"Текущая: {FormatBytes(Session.MemoryCurrent)} · 5 мин: {FormatBytes(Session.MemoryLast5Min)} · Всего: {FormatBytes(Session.MemoryTotal)}";
+
+    public long BytesAllValue => Session.BytesAll ?? -1;
+    public string BytesAllText => FormatBytes(Session.BytesAll);
+
+    public string ClientIpText => string.IsNullOrWhiteSpace(Session.ClientIp) ? "—" : Session.ClientIp;
+    public string RphostText => !string.IsNullOrWhiteSpace(Session.ProcessPresentation)
+        ? Session.ProcessPresentation
+        : string.IsNullOrWhiteSpace(Session.ProcessUuid)
+            ? "—"
+            : Session.ProcessUuid.Length > 8 ? Session.ProcessUuid[..8] + "…" : Session.ProcessUuid;
+    public string RphostTooltip => !string.IsNullOrWhiteSpace(Session.ProcessPresentation) && !string.IsNullOrWhiteSpace(Session.ProcessUuid)
+        ? $"{Session.ProcessPresentation}\nUUID: {Session.ProcessUuid}"
+        : Session.ProcessUuid ?? "—";
+
+    public string LicenseTypeText => FormatLicenseType(Session);
+    public string LicenseTooltip
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(Session.LicenseFullPresentation))
+                parts.Add(Session.LicenseFullPresentation);
+            else if (!string.IsNullOrWhiteSpace(Session.LicenseShortPresentation))
+                parts.Add(Session.LicenseShortPresentation);
+            if (!string.IsNullOrWhiteSpace(Session.LicenseType))
+                parts.Add($"Тип: {Session.LicenseType}");
+            if (!string.IsNullOrWhiteSpace(Session.LicenseSeries))
+                parts.Add($"Серия: {Session.LicenseSeries}");
+            if (Session.LicenseIssuedByServer is { } issuedByServer)
+                parts.Add(issuedByServer ? "Выдана сервером" : "Выдана клиентом");
+            if (Session.LicenseNet is { } net)
+                parts.Add(net ? "Сетевая" : "Локальная");
+            return parts.Count == 0 ? "Нет данных о лицензии" : string.Join("\n", parts);
+        }
+    }
+
+    public string ConfirmationText => $"{Profile.EndpointAddress} ({Profile.PlatformVersion}) · {InfobaseName} · {UserName} · {Application} · сеанс {SessionId}";
     public OneCSessionTarget Target => new(Profile.Id, ClusterUuid, Session);
     public override string ToString() => ConfirmationText;
-    private static string FormatDate(string? value) => DateTime.TryParse(value, out var date) ? date.ToString("g") : value ?? "—";
+
+    private static string FormatDateWithSeconds(string? value)
+        => DateTime.TryParse(value, out var date) ? date.ToString("G") : value ?? "—";
+
+    private static DateTime ParseDateSort(string? value)
+        => DateTime.TryParse(value, out var date) ? date : DateTime.MinValue;
+
+    public static string FormatDurationMs(long? milliseconds)
+    {
+        if (milliseconds is null) return "—";
+        var ms = milliseconds.Value;
+        if (ms < 0) return "—";
+        if (ms < 1000) return $"{ms} мс";
+        if (ms < 60_000) return $"{ms / 1000.0:0.##} с";
+        var span = TimeSpan.FromMilliseconds(ms);
+        return span.TotalHours >= 1
+            ? $"{(int)span.TotalHours}:{span.Minutes:D2}:{span.Seconds:D2}"
+            : $"{span.Minutes}:{span.Seconds:D2}";
+    }
+
+    public static string FormatBytes(long? bytes)
+    {
+        if (bytes is null || bytes.Value < 0) return "—";
+        double value = bytes.Value;
+        string[] units = ["Б", "КБ", "МБ", "ГБ", "ТБ"];
+        var unitIndex = 0;
+        while (value >= 1024 && unitIndex < units.Length - 1)
+        {
+            value /= 1024;
+            unitIndex++;
+        }
+        return unitIndex == 0 ? $"{value:0} {units[unitIndex]}" : $"{value:0.#} {units[unitIndex]}";
+    }
+
+    private static string FormatLicenseType(OneCSessionInfo session)
+    {
+        string? core = session.LicenseType switch
+        {
+            null or "" => null,
+            var t when t.Equals("HASP", StringComparison.OrdinalIgnoreCase) => "HASP",
+            var t when t.Equals("soft", StringComparison.OrdinalIgnoreCase) => "Программная",
+            var other => other
+        };
+        if (core is null && !string.IsNullOrWhiteSpace(session.LicenseShortPresentation))
+            return session.LicenseShortPresentation;
+        if (core is null) return "—";
+        return session.LicenseIssuedByServer == true ? $"{core} (серв.)" : core;
+    }
 }
 
 public sealed record ServerConnectionFilter(Guid? Id, string Name, ServerConnectionItemViewModel? Connection = null,

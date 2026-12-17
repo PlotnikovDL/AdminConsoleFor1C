@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace AdminConsoleFor1C.Core.Administration;
 
 public sealed record OneCInfobaseSummaryInfo
@@ -30,6 +32,18 @@ public sealed record OneCInfobaseSummaryInfo
 
     public string? ScheduledJobsDeny { get; init; }
 
+    public string? DeniedFrom { get; init; }
+
+    public string? DeniedTo { get; init; }
+
+    public string? DeniedMessage { get; init; }
+
+    public string? DeniedParameter { get; init; }
+
+    public string? PermissionCode { get; init; }
+
+    public bool HasDetailedInfo { get; init; }
+
     public IReadOnlyDictionary<string, string> Properties { get; init; } =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
@@ -41,6 +55,46 @@ public sealed record OneCInfobaseSummaryInfo
     public string ClusterUuidText => string.IsNullOrWhiteSpace(ClusterUuid) ? "—" : ClusterUuid;
 
     public string DescriptionText => string.IsNullOrWhiteSpace(Description) ? "—" : Description;
+
+    public string DbmsText => string.IsNullOrWhiteSpace(Dbms) ? "—" : FormatDbms(Dbms);
+
+    public string DbServerText => string.IsNullOrWhiteSpace(DbServer) ? "—" : DbServer;
+
+    public string DbNameText => string.IsNullOrWhiteSpace(DbName) ? "—" : DbName;
+
+    public string DbUserText => string.IsNullOrWhiteSpace(DbUser) ? "—" : DbUser;
+
+    public string LocaleText => string.IsNullOrWhiteSpace(Locale) ? "—" : Locale;
+
+    public string DateOffsetText => string.IsNullOrWhiteSpace(DateOffset) ? "—" : DateOffset;
+
+    public string SecurityLevelText => string.IsNullOrWhiteSpace(SecurityLevel) ? "—" : FormatSecurityLevel(SecurityLevel);
+
+    public string LicenseDistributionText => string.IsNullOrWhiteSpace(LicenseDistribution) ? "—" : FormatLicenseDistribution(LicenseDistribution);
+
+    public string PermissionCodeText => string.IsNullOrWhiteSpace(PermissionCode) ? "—" : PermissionCode;
+
+    public string DeniedMessageText => string.IsNullOrWhiteSpace(DeniedMessage) ? "—" : DeniedMessage;
+
+    public string DeniedParameterText => string.IsNullOrWhiteSpace(DeniedParameter) ? "—" : DeniedParameter;
+
+    public string? DeniedFromInput => FormatRacDateTimeInput(DeniedFrom);
+
+    public string? DeniedToInput => FormatRacDateTimeInput(DeniedTo);
+
+    public string DeniedPeriodText
+    {
+        get
+        {
+            var from = FormatRacDateTime(DeniedFrom);
+            var to = FormatRacDateTime(DeniedTo);
+            if (from is null && to is null) return "—";
+            if (from is not null && to is not null) return $"{from} - {to}";
+            return from is not null ? $"с {from}" : $"по {to}";
+        }
+    }
+
+    public bool IsAnyLockActive => AreSessionsDenied || AreScheduledJobsDenied;
 
     public bool AreSessionsDenied => string.Equals(SessionsDeny, "on", StringComparison.OrdinalIgnoreCase);
 
@@ -151,6 +205,11 @@ public sealed record OneCInfobaseSummaryInfo
         properties.TryGetValue("license-distribution", out var licenseDistribution);
         properties.TryGetValue("sessions-deny", out var sessionsDeny);
         properties.TryGetValue("scheduled-jobs-deny", out var scheduledJobsDeny);
+        properties.TryGetValue("denied-from", out var deniedFrom);
+        properties.TryGetValue("denied-to", out var deniedTo);
+        properties.TryGetValue("denied-message", out var deniedMessage);
+        properties.TryGetValue("denied-parameter", out var deniedParameter);
+        properties.TryGetValue("permission-code", out var permissionCode);
 
         return new OneCInfobaseSummaryInfo
         {
@@ -168,6 +227,16 @@ public sealed record OneCInfobaseSummaryInfo
             LicenseDistribution = NormalizeValue(licenseDistribution),
             SessionsDeny = NormalizeValue(sessionsDeny),
             ScheduledJobsDeny = NormalizeValue(scheduledJobsDeny),
+            DeniedFrom = NormalizeValue(deniedFrom),
+            DeniedTo = NormalizeValue(deniedTo),
+            DeniedMessage = NormalizeValue(deniedMessage),
+            DeniedParameter = NormalizeValue(deniedParameter),
+            PermissionCode = NormalizeValue(permissionCode),
+            HasDetailedInfo = !string.IsNullOrWhiteSpace(dbms)
+                || !string.IsNullOrWhiteSpace(dbServer)
+                || !string.IsNullOrWhiteSpace(dbName)
+                || !string.IsNullOrWhiteSpace(sessionsDeny)
+                || !string.IsNullOrWhiteSpace(scheduledJobsDeny),
             Properties = properties
         };
     }
@@ -225,6 +294,24 @@ public sealed record OneCInfobaseSummaryInfo
         };
     }
 
+    private static string? FormatRacDateTime(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        return DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out var parsed)
+            || DateTime.TryParse(value, out parsed)
+            ? parsed.Year <= 1 ? null : parsed.ToString("G")
+            : value;
+    }
+
+    private static string? FormatRacDateTimeInput(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        return DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out var parsed)
+            || DateTime.TryParse(value, out parsed)
+            ? parsed.Year <= 1 ? null : parsed.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture)
+            : value;
+    }
+
     private static string? NormalizeValue(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -233,8 +320,9 @@ public sealed record OneCInfobaseSummaryInfo
         }
 
         var trimmed = value.Trim();
-        return trimmed.Length >= 2 && trimmed.StartsWith('"') && trimmed.EndsWith('"')
+        var unquoted = trimmed.Length >= 2 && trimmed.StartsWith('"') && trimmed.EndsWith('"')
             ? trimmed[1..^1]
             : trimmed;
+        return string.IsNullOrWhiteSpace(unquoted) ? null : unquoted;
     }
 }

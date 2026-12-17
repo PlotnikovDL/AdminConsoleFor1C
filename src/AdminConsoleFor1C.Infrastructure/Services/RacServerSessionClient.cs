@@ -42,14 +42,43 @@ public sealed class RacServerSessionClient(IOneCRasSessionFactory factory) : IOn
             try
             {
                 var text = await RunAsync(connection, WithAuthentication(profile, password, cluster.Uuid,
-                    ["session", "list"]), password, cancellationToken);
-                sessions = OneCRacOutputParser.ParseObjects(text).Select(OneCSessionInfo.FromProperties)
-                    .Where(s => Guid.TryParse(s.Uuid, out _)).ToArray();
+                    ["session", "list", "--licenses"]), password, cancellationToken);
+                sessions = OneCSessionInfo.ParseSessions(text);
+                if (sessions.Count > 0)
+                {
+                    var processMap = await TryReadProcessMapAsync(connection, profile, password, cluster.Uuid, cancellationToken);
+                    if (processMap.Count > 0)
+                        sessions = EnrichProcesses(sessions, processMap);
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { errors.Add("Сеансы: " + ex.Message); }
             result.Add(cluster with { Infobases = infobases, Sessions = sessions, DetailsMessage = string.Join("\n", errors) });
         }
         return new(result, DateTimeOffset.Now, versionCheck.Warning);
+    }
+
+    public async Task<IReadOnlyList<OneCSessionInfo>> ReadInfobaseSessionsAsync(OneCServerConnectionProfile profile,
+        string clusterUuid, string infobaseUuid, string? password, CancellationToken cancellationToken = default)
+    {
+        profile.Validate();
+        if (!Guid.TryParse(clusterUuid, out _)) throw new ArgumentException("Некорректный идентификатор кластера.");
+        if (!Guid.TryParse(infobaseUuid, out _)) throw new ArgumentException("Некорректный идентификатор информационной базы.");
+
+        await using var connection = await factory.OpenAsync(profile, cancellationToken);
+        await RacAgentVersionValidator.CheckAsync((args, token) => RunAsync(connection, args, password, token),
+            profile, cancellationToken, allowPatchMismatch: true);
+        var text = await RunAsync(connection, WithAuthentication(profile, password, clusterUuid,
+            ["session", "list", $"--infobase={infobaseUuid}", "--licenses"]), password, cancellationToken);
+        var sessions = OneCSessionInfo.ParseSessions(text)
+            .Select(s => string.IsNullOrWhiteSpace(s.InfobaseUuid) ? s with { InfobaseUuid = infobaseUuid } : s)
+            .ToArray();
+        if (sessions.Length > 0)
+        {
+            var processMap = await TryReadProcessMapAsync(connection, profile, password, clusterUuid, cancellationToken);
+            if (processMap.Count > 0)
+                return EnrichProcesses(sessions, processMap);
+        }
+        return sessions;
     }
 
     public async Task<IReadOnlyList<OneCSessionTerminationResult>> TerminateAsync(OneCServerConnectionProfile profile,
@@ -117,6 +146,47 @@ public sealed class RacServerSessionClient(IOneCRasSessionFactory factory) : IOn
         }
         return results;
     }
+
+    private static async Task<Dictionary<string, string>> TryReadProcessMapAsync(
+        IOneCRasSession connection, OneCServerConnectionProfile profile, string? password,
+        string clusterUuid, CancellationToken cancellationToken)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var text = await RunAsync(connection, WithAuthentication(profile, password, clusterUuid,
+                ["process", "list"]), password, cancellationToken);
+            foreach (var obj in OneCRacOutputParser.ParseObjects(text))
+            {
+                if (!obj.TryGetValue("process", out var uuid) || !Guid.TryParse(uuid.Trim(), out _))
+                    continue;
+                obj.TryGetValue("host", out var host);
+                obj.TryGetValue("port", out var port);
+                obj.TryGetValue("pid", out var pid);
+                host = host?.Trim().Trim('"');
+                port = port?.Trim().Trim('"');
+                pid = pid?.Trim().Trim('"');
+                var label = !string.IsNullOrWhiteSpace(host) && !string.IsNullOrWhiteSpace(port)
+                    ? (!string.IsNullOrWhiteSpace(pid) ? $"{host}:{port} (PID {pid})" : $"{host}:{port}")
+                    : !string.IsNullOrWhiteSpace(port)
+                        ? (!string.IsNullOrWhiteSpace(pid) ? $":{port} (PID {pid})" : $":{port}")
+                        : !string.IsNullOrWhiteSpace(pid) ? $"PID {pid}" : uuid.Trim();
+                map[uuid.Trim()] = label;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Best-effort enrichment; fall back to raw process UUID if `process list` fails.
+        }
+        return map;
+    }
+
+    private static IReadOnlyList<OneCSessionInfo> EnrichProcesses(
+        IReadOnlyList<OneCSessionInfo> sessions,
+        IReadOnlyDictionary<string, string> processMap)
+        => sessions.Select(s => s.ProcessUuid is { } uuid && processMap.TryGetValue(uuid, out var label)
+            ? s with { ProcessPresentation = label }
+            : s).ToArray();
 
     private static string[] WithAuthentication(OneCServerConnectionProfile profile, string? password,
         string cluster, string[] command)

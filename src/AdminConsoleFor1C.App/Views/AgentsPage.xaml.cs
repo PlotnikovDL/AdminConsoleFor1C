@@ -1,4 +1,5 @@
 using AdminConsoleFor1C.App.ViewModels;
+using AdminConsoleFor1C.Application.Services;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
@@ -10,12 +11,14 @@ namespace AdminConsoleFor1C.App.Views;
 public sealed partial class AgentsPage : Page
 {
     private readonly AgentsPageViewModel viewModel;
+    private readonly IElevatedSessionController elevatedSession;
 
     public AgentsPage()
     {
         InitializeComponent();
 
         viewModel = App.Services.GetRequiredService<AgentsPageViewModel>();
+        elevatedSession = App.Services.GetRequiredService<IElevatedSessionController>();
         DataContext = viewModel;
 
         ContentFrame.Navigate(
@@ -24,16 +27,43 @@ public sealed partial class AgentsPage : Page
             new SuppressNavigationTransitionInfo());
 
         Loaded += AgentsPage_Loaded;
+        Unloaded += AgentsPage_Unloaded;
     }
 
     private async void AgentsPage_Loaded(object sender, RoutedEventArgs e)
     {
-        Loaded -= AgentsPage_Loaded;
+        elevatedSession.StateChanged -= ElevatedSession_StateChanged;
+        elevatedSession.StateChanged += ElevatedSession_StateChanged;
+        SyncElevationState();
 
-        if (viewModel.RefreshCommand is IAsyncRelayCommand refreshCommand)
+        if (!viewModel.HasLoaded && viewModel.RefreshCommand is IAsyncRelayCommand refreshCommand)
         {
             await refreshCommand.ExecuteAsync(null);
         }
+    }
+
+    private void AgentsPage_Unloaded(object sender, RoutedEventArgs e)
+    {
+        elevatedSession.StateChanged -= ElevatedSession_StateChanged;
+    }
+
+    private void ElevatedSession_StateChanged(object? sender, EventArgs e)
+    {
+        DispatcherQueue?.TryEnqueue(SyncElevationState);
+    }
+
+    private void SyncElevationState()
+    {
+        viewModel.RefreshElevationState();
+        ElevationSessionToggle.IsChecked = viewModel.IsElevatedSessionActive;
+    }
+
+    private async void ElevationSessionToggle_Click(object sender, RoutedEventArgs e)
+    {
+        // Keep ToggleButton visual state driven by IsElevatedSessionActive until the operation settles.
+        ElevationSessionToggle.IsChecked = viewModel.IsElevatedSessionActive;
+        await viewModel.ToggleElevatedSessionAsync();
+        ElevationSessionToggle.IsChecked = viewModel.IsElevatedSessionActive;
     }
 
     private void HeaderBreadcrumb_ItemClicked(

@@ -67,11 +67,19 @@ public static class ServiceRegistrationPipe
 
     public static async Task SendAsync(NamedPipeServerStream pipe, int expectedWorkerId,
         OneCServiceRegistrationRequest request, string? password, CancellationToken cancellationToken)
+        => await SendPayloadAsync(pipe, expectedWorkerId, new ServiceRegistrationPayload { Request = request, Password = password }, cancellationToken);
+
+    public static async Task SendUpdateAsync(NamedPipeServerStream pipe, int expectedWorkerId,
+        OneCServiceUpdateRequest request, string? password, CancellationToken cancellationToken)
+        => await SendPayloadAsync(pipe, expectedWorkerId, new ServiceUpdatePayload { Request = request, Password = password }, cancellationToken);
+
+    private static async Task SendPayloadAsync<T>(NamedPipeServerStream pipe, int expectedWorkerId,
+        T envelope, CancellationToken cancellationToken)
     {
         await pipe.WaitForConnectionAsync(cancellationToken);
         VerifyClientProcessId(pipe.SafePipeHandle, expectedWorkerId, "К каналу регистрации подключился неожиданный процесс.");
 
-        var payload = JsonSerializer.SerializeToUtf8Bytes(new ServiceRegistrationPayload { Request = request, Password = password });
+        var payload = JsonSerializer.SerializeToUtf8Bytes(envelope);
         try
         {
             if (payload.Length > MaximumPayloadLength)
@@ -88,8 +96,16 @@ public static class ServiceRegistrationPipe
         }
     }
 
-    public static async Task<ServiceRegistrationPayload> ReceiveAsync(string pipeName, int expectedParentId,
+    public static Task<ServiceRegistrationPayload> ReceiveAsync(string pipeName, int expectedParentId,
         CancellationToken cancellationToken = default)
+        => ReceivePayloadAsync<ServiceRegistrationPayload>(pipeName, expectedParentId, cancellationToken);
+
+    public static Task<ServiceUpdatePayload> ReceiveUpdateAsync(string pipeName, int expectedParentId,
+        CancellationToken cancellationToken = default)
+        => ReceivePayloadAsync<ServiceUpdatePayload>(pipeName, expectedParentId, cancellationToken);
+
+    private static async Task<T> ReceivePayloadAsync<T>(string pipeName, int expectedParentId,
+        CancellationToken cancellationToken)
     {
         ValidatePipeName(pipeName);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -108,7 +124,7 @@ public static class ServiceRegistrationPipe
         try
         {
             await pipe.ReadExactlyAsync(payload, timeout.Token);
-            return JsonSerializer.Deserialize<ServiceRegistrationPayload>(payload)
+            return JsonSerializer.Deserialize<T>(payload)
                 ?? throw new InvalidOperationException("Не получены параметры регистрации.");
         }
         catch (JsonException)
@@ -135,5 +151,11 @@ public static class ServiceRegistrationPipe
 public sealed class ServiceRegistrationPayload
 {
     public required OneCServiceRegistrationRequest Request { get; init; }
+    public string? Password { get; set; }
+}
+
+public sealed class ServiceUpdatePayload
+{
+    public required OneCServiceUpdateRequest Request { get; init; }
     public string? Password { get; set; }
 }

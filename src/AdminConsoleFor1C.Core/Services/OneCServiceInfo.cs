@@ -34,6 +34,8 @@ public sealed record OneCServiceInfo
 
     public int? AdministrationServerPort { get; init; }
 
+    public string? TargetAgentAddress { get; init; }
+
     public int? DebugServerPort { get; init; }
 
     public string? PortRange { get; init; }
@@ -102,6 +104,14 @@ public sealed record OneCServiceInfo
     public string DebugServerPortText => DebugServerPort?.ToString() ?? "—";
 
     public string PortRangeText => string.IsNullOrWhiteSpace(PortRange) ? "—" : PortRange;
+
+    public int? PrimaryPort => Kind switch
+    {
+        OneCServiceKind.ServerAgent => EffectiveAgentPort,
+        OneCServiceKind.AdministrationServer => AdministrationServerPort ?? 1545,
+        OneCServiceKind.DebugServer => DebugServerPort ?? 1550,
+        _ => AgentPort ?? AdministrationServerPort ?? DebugServerPort
+    };
 
     public string DataDirectoryText => string.IsNullOrWhiteSpace(DataDirectory) ? "—" : DataDirectory;
 

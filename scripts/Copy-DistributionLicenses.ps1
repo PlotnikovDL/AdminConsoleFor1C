@@ -58,5 +58,6 @@ $notices.Add('')
 $notices.Add("Microsoft.NETCore.App $runtimeVersion; license and third-party notices: dotnet-$runtimeVersion-*.TXT")
 $notices.Add('FluentIcons: https://github.com/davidxuang/FluentIcons/tree/906efc959e3b76a2b933214ac7ba38c0979fdc7e (MIT)')
 $notices.Add('Fluent UI System Icons: https://github.com/microsoft/fluentui-system-icons/tree/1.1.328 (MIT)')
+$notices.Add('WinUI.TableView: https://github.com/w-ahmad/WinUI.TableView/tree/v1.4.1 (MIT)')
 $notices | Set-Content -LiteralPath (Join-Path $licenseDirectory 'THIRD-PARTY-NOTICES.txt') -Encoding UTF8
 Write-Output "Distribution licenses copied: $licenseDirectory"

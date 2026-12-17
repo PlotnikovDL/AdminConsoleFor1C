@@ -99,30 +99,100 @@
                                         IconVariant="Regular" />
                                 </controls:SettingsCard.HeaderIcon>
 
-                                <StackPanel
-                                    MinWidth="300"
-                                    MaxWidth="480"
-                                    HorizontalAlignment="Right"
-                                    Spacing="2">
-                                    <TextBlock
-                                        Foreground="{Binding StatusKind, Converter={StaticResource AgentStatusKindToBrushConverter}}"
-                                        Style="{StaticResource AdminConsoleSummaryStatusTextBlockStyle}"
-                                        Text="{Binding StatusSummaryText}"
-                                        TextTrimming="CharacterEllipsis" />
-
+                                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                                     <StackPanel
+                                        MinWidth="220"
+                                        MaxWidth="320"
                                         HorizontalAlignment="Right"
-                                        Orientation="Horizontal"
-                                        Spacing="12">
+                                        VerticalAlignment="Center"
+                                        Spacing="2">
                                         <TextBlock
-                                            Style="{StaticResource AdminConsoleSummaryMetricTextBlockStyle}"
-                                            Text="{Binding PrimaryPortSummaryText}"
+                                            Foreground="{Binding StatusKind, Converter={StaticResource AgentStatusKindToBrushConverter}}"
+                                            Style="{StaticResource AdminConsoleSummaryStatusTextBlockStyle}"
+                                            Text="{Binding StatusSummaryText}"
                                             TextTrimming="CharacterEllipsis" />
 
-                                        <TextBlock
-                                            Style="{StaticResource AdminConsoleSummaryMetricTextBlockStyle}"
-                                            Text="{Binding VersionSummaryText}"
-                                            TextTrimming="CharacterEllipsis" />
+                                        <StackPanel
+                                            HorizontalAlignment="Right"
+                                            Orientation="Horizontal"
+                                            Spacing="10">
+                                            <TextBlock
+                                                Style="{StaticResource AdminConsoleSummaryMetricTextBlockStyle}"
+                                                Text="{Binding PrimaryPortSummaryText}"
+                                                Typography.NumeralAlignment="Tabular"
+                                                TextTrimming="CharacterEllipsis" />
+
+                                            <TextBlock
+                                                Style="{StaticResource AdminConsoleSummaryMetricTextBlockStyle}"
+                                                Text="{Binding VersionSummaryText}"
+                                                Typography.NumeralAlignment="Tabular"
+                                                TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                        <Button
+                                            Padding="7"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            IsEnabled="{Binding CanStartService}"
+                                            Click="QuickStart_Click"
+                                            ToolTipService.ToolTip="Запустить службу"
+                                            AutomationProperties.Name="Запустить службу">
+                                            <ic:FluentIcon Icon="Play" IconSize="Size16" />
+                                        </Button>
+                                        <Button
+                                            Padding="7"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            IsEnabled="{Binding CanStopService}"
+                                            Click="QuickStop_Click"
+                                            ToolTipService.ToolTip="Остановить службу"
+                                            AutomationProperties.Name="Остановить службу">
+                                            <ic:FluentIcon Icon="Stop" IconSize="Size16" />
+                                        </Button>
+                                        <Button
+                                            Padding="7"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            IsEnabled="{Binding CanRestartService}"
+                                            Click="QuickRestart_Click"
+                                            ToolTipService.ToolTip="Перезапустить службу"
+                                            AutomationProperties.Name="Перезапустить службу">
+                                            <ic:FluentIcon Icon="ArrowClockwise" IconSize="Size16" />
+                                        </Button>
+                                        <Button
+                                            Padding="7"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            ToolTipService.ToolTip="Переходы и действия"
+                                            AutomationProperties.Name="Дополнительные действия">
+                                            <ic:FluentIcon Icon="MoreHorizontal" IconSize="Size16" />
+                                            <Button.Flyout>
+                                                <MenuFlyout>
+                                                    <MenuFlyoutItem Text="Информационные базы" IsEnabled="{Binding IsServerAgent}" Click="OpenInfobases_Click">
+                                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Database" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutItem Text="Сеансы" IsEnabled="{Binding IsServerAgent}" Click="OpenSessions_Click">
+                                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="People" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutSeparator />
+                                                    <MenuFlyoutItem Text="Открыть srvinfo" IsEnabled="{Binding HasDataDirectory}" Click="OpenSrvinfo_Click">
+                                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="FolderOpen" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutItem Text="Открыть bin" IsEnabled="{Binding HasBinDirectory}" Click="OpenBin_Click">
+                                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="AppFolder" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutSeparator />
+                                                    <MenuFlyoutItem Text="Изменить службу…" IsEnabled="{Binding CanEditService}" Click="EditService_Click">
+                                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Edit" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutItem Text="Сведения о службе" Click="OpenDetails_Click">
+                                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Info" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                </MenuFlyout>
+                                            </Button.Flyout>
+                                        </Button>
                                     </StackPanel>
                                 </StackPanel>
                             </controls:SettingsCard>

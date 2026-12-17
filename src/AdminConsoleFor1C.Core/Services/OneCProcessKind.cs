@@ -7,5 +7,7 @@ public enum OneCProcessKind
     ClusterManager,
     WorkerProcess,
     AdministrationServer,
-    DebugServer
+    DebugServer,
+    RepositoryServer,
+    StandaloneServer
 }

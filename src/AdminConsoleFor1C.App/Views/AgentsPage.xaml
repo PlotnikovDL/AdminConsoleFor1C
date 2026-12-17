@@ -102,18 +102,46 @@
                                     Style="{StaticResource PageTitleTextBlockStyle}"
                                     Text="{Binding HeaderCurrentTitle}" />
 
-                                <Button
-                                    Grid.Column="1"
-                                    VerticalAlignment="Center"
-                                    Command="{Binding RefreshCommand}">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <ic:FluentIcon
-                                            Icon="ArrowClockwise"
-                                            IconSize="Size16"
-                                            IconVariant="Regular" />
-                                        <TextBlock Text="Обновить" />
-                                    </StackPanel>
-                                </Button>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <Border
+                                        Padding="10,5"
+                                        CornerRadius="4"
+                                        Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        Visibility="{Binding ElevatedBadgeVisibility}"
+                                        ToolTipService.ToolTip="Приложение запущено с правами администратора. Повторные запросы UAC не требуются.">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <ic:FluentIcon Icon="ShieldCheckmark" IconSize="Size16" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                                            <TextBlock Text="Администратор" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <ToggleButton
+                                        x:Name="ElevationSessionToggle"
+                                        IsEnabled="{Binding CanRunQuickActions}"
+                                        Visibility="{Binding ElevationToggleVisibility}"
+                                        ToolTipService.ToolTip="{Binding ElevationToggleToolTip}"
+                                        Click="ElevationSessionToggle_Click"
+                                        AutomationProperties.AutomationId="ElevationSessionToggle">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <ic:FluentIcon Icon="ShieldKeyhole" IconSize="Size16" IconVariant="Regular" />
+                                            <TextBlock Text="{Binding ElevationToggleLabel}" />
+                                        </StackPanel>
+                                    </ToggleButton>
+
+                                    <Button
+                                        VerticalAlignment="Center"
+                                        Command="{Binding RefreshCommand}">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <ic:FluentIcon
+                                                Icon="ArrowClockwise"
+                                                IconSize="Size16"
+                                                IconVariant="Regular" />
+                                            <TextBlock Text="Обновить" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
                             </Grid>
 
                             <Grid

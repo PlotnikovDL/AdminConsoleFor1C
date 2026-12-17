@@ -27,7 +27,7 @@ internal sealed class WindowsServiceLogon : IDisposable
         Sid.GetBinaryForm(sidBytes, 0);
     }
 
-    public static WindowsServiceLogon Prepare(string accountName, string password)
+    public static WindowsServiceLogon Prepare(string accountName, string? password, bool isGmsa = false)
     {
         var logon = new WindowsServiceLogon(accountName);
         try
@@ -44,11 +44,17 @@ internal sealed class WindowsServiceLogon : IDisposable
                 logon.addedRight = true;
             }
 
+            if (isGmsa)
+            {
+                // Active Directory manages gMSA passwords automatically; LogonUser is not applicable.
+                return logon;
+            }
+
             var separator = logon.AccountName.IndexOf('\\');
             var domain = separator >= 0 ? logon.AccountName[..separator] : null;
             var user = separator >= 0 ? logon.AccountName[(separator + 1)..] : logon.AccountName;
             const int logon32LogonService = 5;
-            if (!LogonUser(user, domain, password, logon32LogonService, 0, out var token))
+            if (!LogonUser(user, domain, password ?? string.Empty, logon32LogonService, 0, out var token))
             {
                 var error = new Win32Exception(Marshal.GetLastWin32Error());
                 token?.Dispose();

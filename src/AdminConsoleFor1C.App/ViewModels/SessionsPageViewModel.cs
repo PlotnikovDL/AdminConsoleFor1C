@@ -48,8 +48,11 @@ public sealed partial class SessionsPageViewModel : ObservableObject
     }
 
     public event EventHandler? ScopeConnectionChanged;
+    public event EventHandler? SessionsRebuilding;
+    public event EventHandler? SessionsRebuilt;
 
     public ServerConnectionRegistry Registry => registry;
+    public IOneCServerSessionClient Client => client;
     public ServerScopeFilterViewModel Scope { get; }
 
     public ObservableCollection<ServerConnectionItemViewModel> Connections { get; } = [];
@@ -139,6 +142,9 @@ public sealed partial class SessionsPageViewModel : ObservableObject
     }
 
     public string? GetPassword(Guid id) => registry.GetPassword(id);
+
+    public void SelectScope(Guid? serverId, string? clusterUuid = null, string? infobaseUuid = null)
+        => Scope.SelectScope(serverId, clusterUuid, infobaseUuid);
 
     public bool HasPatchWarningFor(IEnumerable<ServerSessionRow> rows)
     {
@@ -524,12 +530,14 @@ public sealed partial class SessionsPageViewModel : ObservableObject
             .Where(r => (ConnectionFilter?.Id is not { } id || r.Profile.Id == id)
                 && Scope.MatchesCluster(r.Profile.Id, r.ClusterUuid)
                 && Scope.MatchesInfobase(r.Profile.Id, r.ClusterUuid, r.Session.InfobaseUuid)
-                && (string.IsNullOrWhiteSpace(search) || $"{r.ServerText} {r.ServerDetails} {r.ClusterName} {r.InfobaseName} {r.UserName} {r.Host} {r.Application} {r.SessionId}"
+                && (string.IsNullOrWhiteSpace(search) || $"{r.ServerText} {r.ServerDetails} {r.ClusterName} {r.InfobaseName} {r.UserName} {r.Host} {r.Application} {r.ApplicationRaw} {r.SessionId} {r.ClientIpText} {r.RphostText} {r.LicenseTypeText}"
                     .Contains(search, StringComparison.CurrentCultureIgnoreCase)))
             .OrderBy(r => r.ServerText).ThenBy(r => r.InfobaseName).ThenBy(r => r.UserName)
             .ToArray();
+        SessionsRebuilding?.Invoke(this, EventArgs.Empty);
         Sessions.Clear();
         foreach (var row in rows) Sessions.Add(row);
+        SessionsRebuilt?.Invoke(this, EventArgs.Empty);
         UpdateStatusText();
         OnPropertyChanged(nameof(SelectedConnectionError));
         OnPropertyChanged(nameof(HasConnectionError));

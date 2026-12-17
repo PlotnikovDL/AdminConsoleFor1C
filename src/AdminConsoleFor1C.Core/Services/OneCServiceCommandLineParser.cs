@@ -69,6 +69,102 @@ public static partial class OneCServiceCommandLineParser
             : match.Groups["value"].Value;
     }
 
+    public static string? GetRasTargetAgentAddress(string? arguments)
+    {
+        if (string.IsNullOrWhiteSpace(arguments))
+            return null;
+
+        var tokens = TokenizeArguments(arguments);
+        string? positional = null;
+        for (var i = 0; i < tokens.Count; i++)
+        {
+            var token = tokens[i];
+            if (token.StartsWith("--", StringComparison.Ordinal) || token.StartsWith('-') || token.StartsWith('/'))
+            {
+                var option = token.TrimStart('-', '/');
+                if (!option.Contains('=') && !option.Contains(':')
+                    && (option.Equals("port", StringComparison.OrdinalIgnoreCase)
+                        || option.Equals("p", StringComparison.OrdinalIgnoreCase)
+                        || option.Equals("monitor-address", StringComparison.OrdinalIgnoreCase)
+                        || option.Equals("monitor-port", StringComparison.OrdinalIgnoreCase)
+                        || option.Equals("monitor-base", StringComparison.OrdinalIgnoreCase)))
+                {
+                    i++;
+                }
+                continue;
+            }
+
+            if (token.Equals("cluster", StringComparison.OrdinalIgnoreCase)
+                || token.Equals("c", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            positional = token;
+        }
+
+        return string.IsNullOrWhiteSpace(positional) ? null : positional;
+    }
+
+    public static (string Host, int Port) ParseHostPort(string? address, string defaultHost = "localhost", int defaultPort = 1540)
+    {
+        if (string.IsNullOrWhiteSpace(address))
+            return (defaultHost, defaultPort);
+
+        var trimmed = address.Trim();
+        if (trimmed.StartsWith('['))
+        {
+            var close = trimmed.IndexOf(']');
+            if (close > 1)
+            {
+                var host = trimmed[1..close];
+                if (close + 2 <= trimmed.Length && trimmed[close + 1] == ':'
+                    && int.TryParse(trimmed[(close + 2)..], out var v6Port) && v6Port is >= 1 and <= 65535)
+                {
+                    return (host, v6Port);
+                }
+                return (host, defaultPort);
+            }
+        }
+
+        var colon = trimmed.LastIndexOf(':');
+        if (colon > 0 && trimmed.IndexOf(':') == colon
+            && int.TryParse(trimmed[(colon + 1)..], out var port) && port is >= 1 and <= 65535)
+        {
+            return (trimmed[..colon], port);
+        }
+
+        return (trimmed, defaultPort);
+    }
+
+    private static List<string> TokenizeArguments(string arguments)
+    {
+        var tokens = new List<string>();
+        var current = new System.Text.StringBuilder();
+        var inQuotes = false;
+        foreach (var ch in arguments)
+        {
+            if (ch == '"')
+            {
+                inQuotes = !inQuotes;
+                continue;
+            }
+            if (!inQuotes && char.IsWhiteSpace(ch))
+            {
+                if (current.Length > 0)
+                {
+                    tokens.Add(current.ToString());
+                    current.Clear();
+                }
+                continue;
+            }
+            current.Append(ch);
+        }
+        if (current.Length > 0)
+            tokens.Add(current.ToString());
+        return tokens;
+    }
+
     public static string? GetVersionFromExecutablePath(string? executablePath)
     {
         if (string.IsNullOrWhiteSpace(executablePath))

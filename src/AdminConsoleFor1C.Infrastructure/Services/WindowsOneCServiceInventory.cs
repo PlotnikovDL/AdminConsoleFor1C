@@ -58,6 +58,9 @@ public sealed class WindowsOneCServiceInventory : IOneCServiceInventory
                     AgentPort = kind == OneCServiceKind.ServerAgent ? servicePort ?? OneCServerAgentDefaults.AgentPort : null,
                     RegPort = kind == OneCServiceKind.ServerAgent ? GetInt32Option(commandLine.Arguments, "regport") : null,
                     AdministrationServerPort = kind == OneCServiceKind.AdministrationServer ? servicePort : null,
+                    TargetAgentAddress = kind == OneCServiceKind.AdministrationServer
+                        ? OneCServiceCommandLineParser.GetRasTargetAgentAddress(commandLine.Arguments)
+                        : null,
                     DebugServerPort = GetDebugServerPort(kind, commandLine.Arguments, servicePort),
                     PortRange = kind == OneCServiceKind.ServerAgent
                         ? OneCServiceCommandLineParser.GetOptionValue(commandLine.Arguments, "range")
@@ -68,12 +71,7 @@ public sealed class WindowsOneCServiceInventory : IOneCServiceInventory
             }
         }
 
-        return services
-            .OrderBy(static service => service.Kind)
-            .ThenBy(static service => service.Version, OneCPlatformVersionComparer.Instance)
-            .ThenBy(static service => service.AgentPort)
-            .ThenBy(static service => service.DisplayName, StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
+        return OneCServiceOrdering.OrderForDisplay(services).ToList();
     }
 
     [SupportedOSPlatform("windows")]

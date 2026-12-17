@@ -1,10 +1,9 @@
-using System.Text.RegularExpressions;
 using AdminConsoleFor1C.Core.Services;
 using FluentIcons.Common;
 
 namespace AdminConsoleFor1C.App.ViewModels;
 
-public sealed partial class AgentComponentPresentationBuilder
+public sealed class AgentComponentPresentationBuilder
 {
     public IReadOnlyList<AgentComponentItemViewModel> BuildComponents(
         IReadOnlyList<OneCServiceInfo> services,
@@ -26,8 +25,11 @@ public sealed partial class AgentComponentPresentationBuilder
 
         return components
             .OrderBy(static component => component.SortOrder)
-            .ThenBy(static component => component.Title, StringComparer.CurrentCultureIgnoreCase)
-            .ThenBy(static component => component.SummaryDescription, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(static component => OneCServiceOrdering.GetPortPriority(component.ServiceKind, component.PrimaryPort))
+            .ThenBy(static component => component.PrimaryPort ?? int.MaxValue)
+            .ThenBy(static component => component.Version, OneCPlatformVersionComparer.Instance)
+            .ThenBy(static component => component.ServiceDisplayName, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(static component => component.ServiceName, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
 
@@ -116,6 +118,11 @@ public sealed partial class AgentComponentPresentationBuilder
             Processes = processItems,
             ServiceName = service.Name,
             ServiceDisplayName = service.DisplayNameText,
+            ServiceKind = service.Kind,
+            PrimaryPort = service.PrimaryPort,
+            Version = service.Version,
+            DataDirectory = service.DataDirectory,
+            BinDirectory = string.IsNullOrWhiteSpace(service.ExecutablePath) ? null : Path.GetDirectoryName(service.ExecutablePath),
             IsKnownOneCService = service.Kind != OneCServiceKind.Unknown,
             CanStartService = CanStart(service),
             CanStopService = CanStop(service),
@@ -135,15 +142,50 @@ public sealed partial class AgentComponentPresentationBuilder
 
     private static OneCProcessItemViewModel BuildProcessItem(OneCProcessInfo process, bool serviceCorrelationAvailable = true)
     {
+        var nowUtc = process.SampledAtUtc ?? DateTimeOffset.UtcNow;
+        var uptime = process.StartedAtUtc is { } started && nowUtc >= started
+            ? nowUtc - started
+            : TimeSpan.Zero;
+        var uptimeText = process.StartedAtUtc is null ? "—" : FormatUptime(uptime);
+        var memoryText = ServerSessionRow.FormatBytes(process.WorkingSetBytes);
+        var cpuText = process.CpuUsagePercent is { } cpu ? $"{cpu:0.0}%" : "—";
+        var primaryPort = process.Kind switch
+        {
+            OneCProcessKind.ServerAgent => process.EffectiveAgentPort,
+            OneCProcessKind.ClusterManager => process.ClusterPort,
+            OneCProcessKind.WorkerProcess => process.WorkerPort,
+            OneCProcessKind.AdministrationServer => process.AdministrationServerPort,
+            OneCProcessKind.DebugServer => process.DebugServerPort,
+            OneCProcessKind.RepositoryServer => process.RepositoryPort,
+            OneCProcessKind.StandaloneServer => process.StandalonePort,
+            _ => process.ListeningPorts.Count > 0 ? process.ListeningPorts[0] : (int?)null
+        };
+        var subtitle = !string.IsNullOrWhiteSpace(process.RelatedServiceDisplayName)
+            ? $"{process.Name} · {process.RelatedServiceDisplayName}"
+            : process.Name;
+
         return new OneCProcessItemViewModel
         {
             ProcessId = process.ProcessId,
+            ProcessName = process.Name,
+            Kind = process.Kind,
             Title = process.KindDisplayName,
-            Description = process.Name,
+            Description = subtitle,
             ProcessIdText = $"PID {process.ProcessIdText}",
             RoleText = process.RoleText,
+            RelatedServiceName = process.RelatedServiceName,
+            RelatedServiceDisplayName = process.RelatedServiceDisplayName,
+            PrimaryPort = primaryPort,
+            WorkingSetBytes = process.WorkingSetBytes ?? -1,
+            MemoryText = memoryText,
+            CpuUsagePercent = process.CpuUsagePercent ?? -1,
+            CpuText = cpuText,
+            StartedAtUtc = process.StartedAtUtc,
+            Uptime = uptime,
+            UptimeText = uptimeText,
+            SearchIndex = $"{process.Name} {process.KindDisplayName} {process.ProcessId} {process.RoleText} {process.RelatedServiceDisplayName} {process.RelatedServiceName} {process.Version} {process.Arguments}",
             Icon = GetProcessIcon(process.Kind),
-            Details = BuildProcessDetails(process, serviceCorrelationAvailable)
+            Details = BuildProcessDetails(process, serviceCorrelationAvailable, memoryText, cpuText, uptimeText)
         };
     }
 
@@ -156,6 +198,8 @@ public sealed partial class AgentComponentPresentationBuilder
             OneCProcessKind.DebugServer => Icon.DeveloperBoardLightning,
             OneCProcessKind.ClusterManager => Icon.ServerMultiple,
             OneCProcessKind.WorkerProcess => Icon.Box,
+            OneCProcessKind.RepositoryServer => Icon.Database,
+            OneCProcessKind.StandaloneServer => Icon.ServerMultiple,
             _ => Icon.AppGeneric
         };
     }
@@ -164,7 +208,13 @@ public sealed partial class AgentComponentPresentationBuilder
     {
         return service.Kind switch
         {
-            OneCServiceKind.ServerAgent => "Агент сервера 1С",
+            OneCServiceKind.ServerAgent => $"Агент сервера 1С · {service.EffectiveAgentPort}",
+            OneCServiceKind.AdministrationServer => service.AdministrationServerPort is { } rasPort
+                ? $"Сервер администрирования · {rasPort}"
+                : "Сервер администрирования",
+            OneCServiceKind.DebugServer => service.DebugServerPort is { } debugPort
+                ? $"Сервер отладки · {debugPort}"
+                : "Сервер отладки",
             _ => service.KindDisplayName
         };
     }
@@ -189,24 +239,12 @@ public sealed partial class AgentComponentPresentationBuilder
     {
         var displayName = service.DisplayNameText;
         if (displayName == "—")
-        {
-            return displayName;
-        }
-
-        if (service.AgentPort is { } agentPort && !string.IsNullOrWhiteSpace(service.Version))
-        {
-            var suffix = $" {agentPort} {service.Version}";
-            if (displayName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
-            {
-                return displayName[..^suffix.Length].TrimEnd();
-            }
-        }
-
-        return ServiceDisplayNameVersionSuffixRegex().Replace(displayName, string.Empty).TrimEnd();
+            return string.IsNullOrWhiteSpace(service.Name) ? displayName : $"Служба: {service.Name}";
+        if (!string.IsNullOrWhiteSpace(service.Name)
+            && !string.Equals(displayName, service.Name, StringComparison.OrdinalIgnoreCase))
+            return $"{displayName} · Диспетчер задач: {service.Name}";
+        return displayName;
     }
-
-    [GeneratedRegex(@"\s+\d{2,5}\s+\d+(?:\.\d+){2,}$", RegexOptions.CultureInvariant)]
-    private static partial Regex ServiceDisplayNameVersionSuffixRegex();
 
     private static bool CanStart(OneCServiceInfo service)
     {
@@ -271,7 +309,10 @@ public sealed partial class AgentComponentPresentationBuilder
 
     private static IReadOnlyList<OneCProcessDetailItemViewModel> BuildProcessDetails(
         OneCProcessInfo process,
-        bool serviceCorrelationAvailable)
+        bool serviceCorrelationAvailable,
+        string memoryText,
+        string cpuText,
+        string uptimeText)
     {
         var details = new List<OneCProcessDetailItemViewModel>();
 
@@ -279,17 +320,32 @@ public sealed partial class AgentComponentPresentationBuilder
         AddProcessDetail(details, "PID", "Идентификатор процесса", process.ProcessIdText, Icon.NumberSymbol, includeEmpty: true);
         AddProcessDetail(details, "Родитель", "PID родительского процесса", process.ParentProcessIdText, Icon.ArrowFlowUpRightRectangleMultiple);
         AddProcessDetail(details, "Роль", "Назначение процесса 1С", process.RoleText, Icon.TaskListSquare);
+        AddProcessDetail(details, "Память (RAM)", "Рабочий набор процесса", memoryText, Icon.Ram);
+        AddProcessDetail(details, "CPU", "Загрузка процессора между замерами", cpuText, Icon.Gauge);
+        AddProcessDetail(details, "Время работы", "С момента запуска процесса", uptimeText, Icon.Clock);
+        if (process.StartedAtUtc is { } startedUtc)
+            AddProcessDetail(details, "Запущен", "Локальное время запуска", startedUtc.ToLocalTime().ToString("G"), Icon.CalendarClock);
         AddProcessDetail(details, "Службы Windows", "Отображаемое имя службы",
             serviceCorrelationAvailable ? process.RelatedServiceDisplayName ?? "Не сопоставлен со службой" : "Сведения о службах недоступны", Icon.ServiceBell);
         AddProcessDetail(details, "Диспетчер задач", "Системное имя службы", process.RelatedServiceName ?? "—", Icon.TaskListSquare);
         AddProcessDetail(details, "Владелец", "Пользователь процесса", process.OwnerText, Icon.Person);
         AddProcessDetail(details, "Версия", "Версия платформы 1С", process.VersionText, Icon.AppGeneric);
         AddProcessPortDetails(details, process);
+        if (process.ListeningPorts.Count > 1)
+            AddProcessDetail(details, "Все TCP-порты", "IPv4 и IPv6 в состоянии LISTEN", string.Join(", ", process.ListeningPorts), Icon.SerialPort);
         AddProcessDetail(details, "Каталог данных", "Рабочий каталог процесса", ToDisplayText(process.DataDirectory), Icon.Folder);
         AddProcessDetail(details, "Исполняемый файл", "Путь к файлу процесса", process.ExecutablePathText, Icon.AppFolder);
         AddProcessDetail(details, "Аргументы", "Параметры запуска", process.ArgumentsText, Icon.Code);
 
         return details;
+    }
+
+    private static string FormatUptime(TimeSpan uptime)
+    {
+        if (uptime.TotalSeconds < 60) return $"{(int)uptime.TotalSeconds} с";
+        if (uptime.TotalHours < 1) return $"{uptime.Minutes} м {uptime.Seconds:D2} с";
+        if (uptime.TotalDays < 1) return $"{(int)uptime.TotalHours} ч {uptime.Minutes:D2} м";
+        return $"{(int)uptime.TotalDays} д {uptime.Hours:D2} ч {uptime.Minutes:D2} м";
     }
 
     private static void AddServicePortDetails(
@@ -299,6 +355,7 @@ public sealed partial class AgentComponentPresentationBuilder
         AddComponentDetail(details, "Агент", "Порт агента кластера", service.AgentPortText, Icon.SerialPort);
         AddComponentDetail(details, "Кластер", "Порт главного менеджера кластера", service.RegPortText, Icon.ServerMultiple);
         AddComponentDetail(details, "RAS", "Порт сервера администрирования", service.AdministrationServerPortText, Icon.ServerPlay);
+        AddComponentDetail(details, "Целевой агент", "Адрес агента кластера для RAS", ToDisplayText(service.TargetAgentAddress), Icon.ServerLink);
         AddComponentDetail(details, "Отладка HTTP", "Порт сервера отладки", service.DebugServerPortText, Icon.DeveloperBoardLightning);
         AddComponentDetail(details, "Рабочие процессы", "Диапазон портов рабочих процессов", service.PortRangeText, Icon.Box);
     }
@@ -312,6 +369,8 @@ public sealed partial class AgentComponentPresentationBuilder
         AddProcessDetail(details, "Рабочий", "Порт рабочего процесса", process.WorkerPort?.ToString() ?? "—", Icon.Box);
         AddProcessDetail(details, "RAS", "Порт сервера администрирования", process.AdministrationServerPort?.ToString() ?? "—", Icon.ServerPlay);
         AddProcessDetail(details, "Отладка HTTP", "Порт сервера отладки", process.DebugServerPort?.ToString() ?? "—", Icon.DeveloperBoardLightning);
+        AddProcessDetail(details, "Хранилище", "Порт сервера хранилища", process.RepositoryPort?.ToString() ?? "—", Icon.Database);
+        AddProcessDetail(details, "Автономный", "Порт автономного сервера", process.StandalonePort?.ToString() ?? "—", Icon.ServerMultiple);
         AddProcessDetail(details, "Рабочие процессы", "Диапазон портов рабочих процессов", ToDisplayText(process.PortRange), Icon.Box);
     }
 

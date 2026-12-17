@@ -6,5 +6,7 @@ public enum OneCServiceControlAction
     Stop,
     Restart,
     Delete,
-    Register
+    Register,
+    Update,
+    TerminateProcess
 }

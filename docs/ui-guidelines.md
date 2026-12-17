@@ -26,6 +26,7 @@
 ## Готовые UI-блоки
 
 - По умолчанию любой новый UI-блок должен быть стандартным WinUI-контролом или контролом из Windows Community Toolkit.
+- Для интерактивных таблиц с сортировкой, изменением ширины колонок и копированием допускается `WinUI.TableView` (MIT); фиксированные `Grid`-таблицы поверх `ListView` не используются.
 - Самописный визуальный контрол допускается только если готовой библиотечной замены нет; причину фиксировать рядом с кодом или в описании изменения.
 - Не писать собственные аналоги `SettingsCard`, `SettingsExpander`, `NavigationView`, `InfoBar`, `ContentDialog`, `CommandBar`, `Button`, `ProgressRing` и других стандартных блоков.
 - Для строк в стиле Windows 11 Settings использовать `SettingsCard` из `CommunityToolkit.WinUI.Controls.SettingsControls`.

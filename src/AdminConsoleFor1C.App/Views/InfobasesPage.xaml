@@ -5,14 +5,27 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:AdminConsoleFor1C.App.Controls"
     xmlns:ic="using:FluentIcons.WinUI"
+    xmlns:tv="using:WinUI.TableView"
     Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
     <Page.Resources>
-        <Style x:Key="InfobaseRowStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Padding" Value="12,10" />
+        <Style x:Key="TableCellTextStyle" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+        </Style>
+        <Style x:Key="TableCellTabularStyle" TargetType="TextBlock" BasedOn="{StaticResource TableCellTextStyle}">
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+        </Style>
+        <Style x:Key="DetailLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="DetailValueStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+            <Setter Property="IsTextSelectionEnabled" Value="True" />
+            <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
     </Page.Resources>
-    <Grid Padding="24,24,24,16" RowSpacing="20">
+    <Grid Padding="24,20,24,16" RowSpacing="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -64,11 +77,20 @@
                         <AppBarToggleButton.Icon><ic:FluentIcon Icon="ArrowSync" IconSize="Size20" /></AppBarToggleButton.Icon>
                     </AppBarToggleButton>
                     <AppBarSeparator />
-                    <AppBarButton Label="Создать базу" Click="Create_Click" IsEnabled="{Binding CanCreate}" ToolTipService.ToolTip="{Binding CreationHint}" AutomationProperties.AutomationId="CreateInfobase">
+                    <AppBarButton Label="Создать" Click="Create_Click" IsEnabled="{Binding CanCreate}" ToolTipService.ToolTip="{Binding CreationHint}" AutomationProperties.AutomationId="CreateInfobase">
                         <AppBarButton.Icon><ic:FluentIcon Icon="Add" IconSize="Size20" /></AppBarButton.Icon>
                     </AppBarButton>
+                    <AppBarButton Label="Сеансы" Click="OpenInfobaseSessions_Click" IsEnabled="{Binding HasSelectedInfobase}" ToolTipService.ToolTip="Открыть сеансы выбранной базы" AutomationProperties.AutomationId="OpenInfobaseSessions">
+                        <AppBarButton.Icon><ic:FluentIcon Icon="People" IconSize="Size20" /></AppBarButton.Icon>
+                    </AppBarButton>
+                    <AppBarButton Label="К обновлению…" Click="PrepareUpdate_Click" IsEnabled="{Binding CanMutateSelectedInfobase}" ToolTipService.ToolTip="Подготовить выбранную базу к обновлению" AutomationProperties.AutomationId="PrepareInfobaseUpdate">
+                        <AppBarButton.Icon><ic:FluentIcon Icon="LockClosed" IconSize="Size20" /></AppBarButton.Icon>
+                    </AppBarButton>
+                    <AppBarButton Label="Удалить…" Click="DropInfobase_Click" IsEnabled="{Binding CanMutateSelectedInfobase}" ToolTipService.ToolTip="Удалить регистрацию выбранной базы" AutomationProperties.AutomationId="DropInfobase">
+                        <AppBarButton.Icon><ic:FluentIcon Icon="Delete" IconSize="Size20" /></AppBarButton.Icon>
+                    </AppBarButton>
                 </CommandBar>
-                <InfoBar Grid.Row="1" IsOpen="{Binding HasMessage}" Message="{Binding Message}" Severity="{Binding MessageSeverity}" IsClosable="False" />
+                <InfoBar Grid.Row="1" IsOpen="{Binding HasMessage}" Message="{Binding Message}" Severity="{Binding MessageSeverity}" IsClosable="True" Closed="MessageInfoBar_Closed" />
                 <InfoBar Grid.Row="2" IsOpen="{Binding HasConnectionError}" Message="{Binding ConnectionErrors}" Severity="{Binding ConnectionErrorSeverity}" IsClosable="False" Title="Подключение" />
                 <InfoBar Grid.Row="3" IsOpen="{Binding HasConnectionWarning}" Message="{Binding ConnectionWarnings}" Severity="Warning" IsClosable="False" Title="Версия платформы" />
                 <controls:ServerScopeFilterBar
@@ -77,54 +99,193 @@
                     DataContext="{Binding Scope}"
                     InfobaseAutomationId="InfobaseFilter"
                     SearchAutomationId="InfobaseSearch" />
-                <Grid Grid.Row="5">
-                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                        <Grid MinWidth="1120">
+
+                <Grid Grid.Row="5" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" MinWidth="460" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Grid>
+                        <tv:TableView
+                            x:Name="InfobasesTable"
+                            AutoGenerateColumns="False"
+                            IsReadOnly="True"
+                            SelectionMode="Single"
+                            SelectionUnit="Row"
+                            CanSortColumns="True"
+                            CanResizeColumns="True"
+                            CanReorderColumns="True"
+                            CanFilterColumns="False"
+                            ShowExportOptions="False"
+                            CornerButtonMode="None"
+                            HeadersVisibility="Columns"
+                            RowMinHeight="46"
+                            RowHeight="46"
+                            GridLinesVisibility="Horizontal"
+                            HeaderGridLinesVisibility="Vertical"
+                            BorderThickness="0"
+                            ItemsSource="{Binding Infobases}"
+                            SelectionChanged="InfobasesTable_SelectionChanged"
+                            RowContextFlyoutOpening="InfobasesTable_RowContextFlyoutOpening"
+                            CopyToClipboard="InfobasesTable_CopyToClipboard"
+                            AutomationProperties.AutomationId="InfobasesList">
+                            <tv:TableView.Columns>
+                                <tv:TableViewTemplateColumn Header="Имя базы" CanSort="True" SortMemberPath="NameText" ClipboardContentBinding="{Binding NameText}" Width="210" MinWidth="130">
+                                    <tv:TableViewTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding NameText}" Margin="6,0,0,0" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding NameText}" />
+                                        </DataTemplate>
+                                    </tv:TableViewTemplateColumn.CellTemplate>
+                                </tv:TableViewTemplateColumn>
+                                <tv:TableViewTextColumn Header="Описание" Binding="{Binding DescriptionText}" SortMemberPath="DescriptionText" Width="*" MinWidth="140" ElementStyle="{StaticResource TableCellTextStyle}" />
+                                <tv:TableViewTemplateColumn Header="Сервер" CanSort="True" SortMemberPath="ServerText" ClipboardContentBinding="{Binding ServerText}" Width="190" MinWidth="130">
+                                    <tv:TableViewTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel VerticalAlignment="Center" Spacing="1" ToolTipService.ToolTip="{Binding ServerDetails}">
+                                                <TextBlock Text="{Binding ServerText}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding EndpointAddress}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </tv:TableViewTemplateColumn.CellTemplate>
+                                </tv:TableViewTemplateColumn>
+                                <tv:TableViewTextColumn Header="Кластер" Binding="{Binding ClusterDisplayText}" SortMemberPath="ClusterDisplayText" Width="175" MinWidth="120" ElementStyle="{StaticResource TableCellTabularStyle}" />
+                                <tv:TableViewTextColumn Header="Платформа" Binding="{Binding PlatformText}" SortMemberPath="PlatformText" Width="115" MinWidth="95" ElementStyle="{StaticResource TableCellTabularStyle}" />
+                            </tv:TableView.Columns>
+                            <tv:TableView.RowContextFlyout>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem Text="Сеансы этой базы" Click="OpenInfobaseSessions_Click" />
+                                    <MenuFlyoutItem Text="Обновить сведения" Click="RefreshDetails_Click" />
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem x:Name="ContextPrepareUpdateItem" Text="Подготовить к обновлению…" Click="PrepareUpdate_Click" />
+                                    <MenuFlyoutItem x:Name="ContextDropInfobaseItem" Text="Удалить регистрацию…" Click="DropInfobase_Click" />
+                                </MenuFlyout>
+                            </tv:TableView.RowContextFlyout>
+                        </tv:TableView>
+                        <TextBlock x:Name="EmptyState" TextWrapping="Wrap" MaxWidth="520" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </Grid>
+
+                    <Border
+                        x:Name="DetailsPane"
+                        Grid.Column="1"
+                        Width="390"
+                        BorderThickness="1,0,0,0"
+                        BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                        Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                        Visibility="{Binding HasSelectedInfobase, Converter={StaticResource BoolToVisibilityConverter}}"
+                        AutomationProperties.AutomationId="InfobaseDetailsPane">
+                        <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
-                            <Grid Padding="12,10" ColumnSpacing="16" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}">
+
+                            <Grid Padding="16,12" ColumnSpacing="8" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="230" />
-                                    <ColumnDefinition Width="240" />
-                                    <ColumnDefinition Width="200" />
-                                    <ColumnDefinition Width="240" />
-                                    <ColumnDefinition Width="120" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Имя базы" />
-                                <TextBlock Grid.Column="1" Text="Описание" />
-                                <TextBlock Grid.Column="2" Text="Сервер" />
-                                <TextBlock Grid.Column="3" Text="Кластер" />
-                                <TextBlock Grid.Column="4" Text="Платформа" />
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="{Binding SelectedInfobase.NameText}" Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding SelectedInfobase.NameText}" />
+                                    <TextBlock Text="{Binding SelectedInfobase.ClusterText}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Click="RefreshDetails_Click" ToolTipService.ToolTip="Обновить сведения (rac infobase info)" Background="Transparent" BorderThickness="0" Padding="6">
+                                    <ic:FluentIcon Icon="ArrowClockwise" IconSize="Size16" />
+                                </Button>
+                                <Button Grid.Column="2" Click="CloseDetails_Click" ToolTipService.ToolTip="Скрыть панель деталей" Background="Transparent" BorderThickness="0" Padding="6">
+                                    <ic:FluentIcon Icon="Dismiss" IconSize="Size16" />
+                                </Button>
                             </Grid>
-                            <ListView x:Name="InfobasesList" Grid.Row="1" ItemsSource="{Binding Infobases}" SelectionMode="Single" ItemContainerStyle="{StaticResource InfobaseRowStyle}" AutomationProperties.AutomationId="InfobasesList">
-                                <ListView.ItemTemplate>
-                                    <DataTemplate>
-                                        <Grid ColumnSpacing="16">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="230" />
-                                                <ColumnDefinition Width="240" />
-                                                <ColumnDefinition Width="200" />
-                                                <ColumnDefinition Width="240" />
-                                                <ColumnDefinition Width="120" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="{Binding NameText}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding NameText}" />
-                                            <TextBlock Grid.Column="1" Text="{Binding DescriptionText}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding DescriptionText}" />
-                                            <StackPanel Grid.Column="2" Spacing="2" ToolTipService.ToolTip="{Binding ServerDetails}">
-                                                <TextBlock Text="{Binding ServerText}" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="{Binding Profile.EndpointAddress}" FontSize="12" Opacity="0.75" TextTrimming="CharacterEllipsis" />
+
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" AutomationProperties.AutomationId="InfobaseDetailsScrollViewer">
+                                <StackPanel Padding="16,12,16,16" Spacing="12">
+                                    <ProgressRing IsActive="{Binding IsLoadingDetails}" Visibility="{Binding IsLoadingDetails, Converter={StaticResource BoolToVisibilityConverter}}" HorizontalAlignment="Center" Margin="0,12" Width="28" Height="28" />
+
+                                    <InfoBar IsOpen="{Binding HasMutationBlockedHint}" Message="{Binding MutationBlockedHint}" Severity="Warning" IsClosable="False" />
+
+                                    <StackPanel Spacing="8" Visibility="{Binding HasDetailsError, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        <InfoBar IsOpen="{Binding HasDetailsError}" Message="{Binding DetailsError}" Severity="Warning" IsClosable="False" Title="Сведения ИБ" />
+                                        <Button Content="Указать администратора ИБ…" Click="PromptInfobaseAuth_Click" AutomationProperties.AutomationId="InfobaseAuthButton" />
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="8">
+                                        <Button x:Name="DetailsPrepareUpdateButton" HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" Click="PrepareUpdate_Click" IsEnabled="{Binding CanMutateSelectedInfobase}" AutomationProperties.AutomationId="DetailsPrepareInfobaseUpdate">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <ic:FluentIcon Icon="LockClosed" IconSize="Size16" />
+                                                <TextBlock Text="Подготовить к обновлению…" />
                                             </StackPanel>
-                                            <TextBlock Grid.Column="3" Text="{Binding ClusterDisplayText}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding ClusterText}" />
-                                            <TextBlock Grid.Column="4" Text="{Binding PlatformText}" />
+                                        </Button>
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Button HorizontalAlignment="Stretch" Click="OpenInfobaseSessions_Click">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <ic:FluentIcon Icon="People" IconSize="Size16" />
+                                                    <TextBlock Text="Сеансы базы" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="DropInfobase_Click" IsEnabled="{Binding CanMutateSelectedInfobase}">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <ic:FluentIcon Icon="Delete" IconSize="Size16" />
+                                                    <TextBlock Text="Удалить…" />
+                                                </StackPanel>
+                                            </Button>
                                         </Grid>
-                                    </DataTemplate>
-                                </ListView.ItemTemplate>
-                            </ListView>
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="10" Visibility="{Binding HasLoadedDetails, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        <Border Padding="12" CornerRadius="6" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                                            <StackPanel Spacing="8">
+                                                <TextBlock Text="Блокировки" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                                <ToggleSwitch x:Name="SessionsDenyToggle" Header="Блокировать начало сеансов" OffContent="Разрешены" OnContent="Заблокированы" IsEnabled="{Binding CanMutateSelectedInfobase}" Toggled="SessionsDenyToggle_Toggled" />
+                                                <ToggleSwitch x:Name="ScheduledJobsDenyToggle" Header="Блокировать регламентные задания" OffContent="Выполняются" OnContent="Заблокированы" IsEnabled="{Binding CanMutateSelectedInfobase}" Toggled="ScheduledJobsDenyToggle_Toggled" />
+                                                <Expander Header="Параметры блокировки" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8">
+                                                    <StackPanel Spacing="8">
+                                                        <TextBox x:Name="LockPermissionCodeBox" Header="Код разрешения" PlaceholderText="Не задан" />
+                                                        <TextBox x:Name="LockMessageBox" Header="Сообщение" TextWrapping="Wrap" />
+                                                        <TextBox x:Name="LockParameterBox" Header="Параметр блокировки" />
+                                                        <TextBox x:Name="LockFromBox" Header="Начало (ГГГГ-ММ-ДДTЧЧ:ММ:СС)" PlaceholderText="Пусто - без начала" />
+                                                        <TextBox x:Name="LockToBox" Header="Конец (ГГГГ-ММ-ДДTЧЧ:ММ:СС)" PlaceholderText="Пусто - без конца" />
+                                                        <Button Content="Применить параметры" Click="ApplyLockParameters_Click" IsEnabled="{Binding CanMutateSelectedInfobase}" />
+                                                    </StackPanel>
+                                                </Expander>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Padding="12" CornerRadius="6" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                                            <StackPanel Spacing="8">
+                                                <TextBlock Text="Параметры базы данных" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                                <StackPanel Spacing="1"><TextBlock Text="СУБД" Style="{StaticResource DetailLabelStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.DbmsText}" Style="{StaticResource DetailValueStyle}" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Сервер БД" Style="{StaticResource DetailLabelStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.DbServerText}" Style="{StaticResource DetailValueStyle}" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Имя БД" Style="{StaticResource DetailLabelStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.DbNameText}" Style="{StaticResource DetailValueStyle}" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Пользователь БД" Style="{StaticResource DetailLabelStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.DbUserText}" Style="{StaticResource DetailValueStyle}" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Описание" Style="{StaticResource DetailLabelStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.DescriptionText}" Style="{StaticResource DetailValueStyle}" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Смещение дат" Style="{StaticResource DetailLabelStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.DateOffsetText}" Style="{StaticResource DetailValueStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Язык (локализация)" Style="{StaticResource DetailLabelStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.LocaleText}" Style="{StaticResource DetailValueStyle}" /></StackPanel>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Padding="12" CornerRadius="6" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                                            <StackPanel Spacing="8">
+                                                <TextBlock Text="Безопасность и ограничения" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                                <StackPanel Spacing="1"><TextBlock Text="Уровень безопасности" Style="{StaticResource DetailLabelStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.SecurityLevelText}" Style="{StaticResource DetailValueStyle}" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Выдача лицензий" Style="{StaticResource DetailLabelStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.LicenseDistributionText}" Style="{StaticResource DetailValueStyle}" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Код разрешения" Style="{StaticResource DetailLabelStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.PermissionCodeText}" Style="{StaticResource DetailValueStyle}" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Период блокировки" Style="{StaticResource DetailLabelStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.DeniedPeriodText}" Style="{StaticResource DetailValueStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Сообщение блокировки" Style="{StaticResource DetailLabelStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.DeniedMessageText}" Style="{StaticResource DetailValueStyle}" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="UUID базы" Style="{StaticResource DetailLabelStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.UuidText}" Style="{StaticResource DetailValueStyle}" FontFamily="Consolas" FontSize="12" /></StackPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </StackPanel>
+                            </ScrollViewer>
                         </Grid>
-                    </ScrollViewer>
-                    <TextBlock x:Name="EmptyState" TextWrapping="Wrap" MaxWidth="520" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </Border>
                 </Grid>
+
                 <Grid Grid.Row="6" Padding="16,10" ColumnSpacing="12" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />

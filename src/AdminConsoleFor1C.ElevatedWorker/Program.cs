@@ -1,18 +1,49 @@
+using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.Versioning;
 using System.Text.Json;
 using AdminConsoleFor1C.Application.Services;
 using AdminConsoleFor1C.Core.Diagnostics;
 using AdminConsoleFor1C.Core.Services;
 using AdminConsoleFor1C.Infrastructure.Services;
 
+if (!OperatingSystem.IsWindows())
+{
+    Console.Error.WriteLine("Elevated worker поддерживается только в Windows.");
+    return 1;
+}
+
 return await RunAsync(args);
 
+[SupportedOSPlatform("windows")]
 static async Task<int> RunAsync(string[] args)
 {
+    if (args.Length >= 1 && string.Equals(args[0], "session", StringComparison.OrdinalIgnoreCase))
+    {
+        return await RunSessionModeAsync(args);
+    }
+
     ExtractResultEndpoint(args, out var resultPipe, out var parentProcessId);
 
     try
     {
+        if (args.Length >= 2 && string.Equals(args[0], "process", StringComparison.OrdinalIgnoreCase))
+        {
+            var processCommand = ParseProcessCommand(args);
+            resultPipe = processCommand.ResultPipe;
+            parentProcessId = processCommand.ParentProcessId;
+
+            using var processTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+            var controller = new WindowsOneCServiceController();
+            await controller.TerminateProcessAsync(
+                processCommand.ProcessId,
+                processCommand.ProcessName,
+                processCommand.StartTimeUtcTicks,
+                processTimeout.Token);
+            var ok = await TryWriteResultAsync(resultPipe, parentProcessId, new ElevatedWorkerCommandResult(true, null));
+            return ok ? 0 : 1;
+        }
+
         var command = ParseCommand(args);
         resultPipe = command.ResultPipe;
         parentProcessId = command.ParentProcessId;
@@ -39,6 +70,169 @@ static async Task<int> RunAsync(string[] args)
     }
 }
 
+[SupportedOSPlatform("windows")]
+static async Task<int> RunSessionModeAsync(string[] args)
+{
+    string? pipeName = null;
+    var parentPid = 0;
+    for (var index = 1; index < args.Length; index++)
+    {
+        var name = args[index];
+        if (index + 1 >= args.Length)
+        {
+            Console.Error.WriteLine($"Не указано значение параметра {name}.");
+            return 1;
+        }
+        var value = args[++index];
+        if (name == "--pipe") pipeName = value;
+        else if (name == "--parent-pid" && int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) && parsed > 0)
+            parentPid = parsed;
+        else
+        {
+            Console.Error.WriteLine($"Неизвестный параметр {name}.");
+            return 1;
+        }
+    }
+
+    if (string.IsNullOrWhiteSpace(pipeName) || parentPid <= 0)
+    {
+        Console.Error.WriteLine("Не указаны параметры сессии повышенного действия.");
+        return 1;
+    }
+
+    using var shutdownCts = new CancellationTokenSource();
+    _ = WatchParentProcessAsync(parentPid, shutdownCts);
+
+    try
+    {
+        using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(shutdownCts.Token);
+        connectCts.CancelAfter(TimeSpan.FromSeconds(30));
+        await using var pipe = await ElevatedWorkerSessionPipe.ConnectClientAsync(pipeName, parentPid, connectCts.Token);
+
+        var controller = new WindowsOneCServiceController();
+        while (!shutdownCts.IsCancellationRequested)
+        {
+            ElevatedWorkerSessionRequest? request;
+            using (var idleCts = CancellationTokenSource.CreateLinkedTokenSource(shutdownCts.Token))
+            {
+                idleCts.CancelAfter(ElevatedWorkerSessionPipe.DefaultIdleTimeout);
+                try
+                {
+                    request = await ElevatedWorkerSessionPipe.ReadMessageAsync<ElevatedWorkerSessionRequest>(pipe, idleCts.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (IOException)
+                {
+                    break;
+                }
+            }
+
+            if (request is null || string.Equals(request.Action, "shutdown", StringComparison.OrdinalIgnoreCase))
+                break;
+
+            ElevatedWorkerCommandResult response;
+            try
+            {
+                using var opCts = CancellationTokenSource.CreateLinkedTokenSource(shutdownCts.Token);
+                opCts.CancelAfter(TimeSpan.FromMinutes(3));
+                await ExecuteSessionRequestAsync(controller, request, opCts.Token);
+                response = new ElevatedWorkerCommandResult(true, null);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !shutdownCts.IsCancellationRequested)
+            {
+                var raw = BuildExceptionMessage(ex);
+                var redacted = SecretRedactor.Redact(SecretRedactor.RedactCommandLineSecrets(raw), request.Password);
+                response = new ElevatedWorkerCommandResult(false, TruncateForResultPipe(redacted));
+            }
+            finally
+            {
+                request.Password = null;
+            }
+
+            try
+            {
+                await ElevatedWorkerSessionPipe.WriteMessageAsync(pipe, response, shutdownCts.Token);
+            }
+            catch (Exception ex) when (ex is IOException or OperationCanceledException)
+            {
+                break;
+            }
+        }
+
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine(SecretRedactor.RedactCommandLineSecrets(BuildExceptionMessage(ex)));
+        return 1;
+    }
+}
+
+static async Task WatchParentProcessAsync(int parentPid, CancellationTokenSource shutdownCts)
+{
+    try
+    {
+        using var parent = Process.GetProcessById(parentPid);
+        await parent.WaitForExitAsync(shutdownCts.Token);
+    }
+    catch (Exception)
+    {
+    }
+    finally
+    {
+        try { shutdownCts.Cancel(); } catch (ObjectDisposedException) { }
+    }
+}
+
+[SupportedOSPlatform("windows")]
+static async Task ExecuteSessionRequestAsync(
+    WindowsOneCServiceController controller,
+    ElevatedWorkerSessionRequest request,
+    CancellationToken cancellationToken)
+{
+    switch (request.Action.ToLowerInvariant())
+    {
+        case "ping":
+            return;
+        case "start":
+            await controller.StartAsync(request.ServiceName ?? string.Empty, cancellationToken);
+            return;
+        case "stop":
+            await controller.StopAsync(request.ServiceName ?? string.Empty, cancellationToken);
+            return;
+        case "restart":
+            await controller.RestartAsync(request.ServiceName ?? string.Empty, cancellationToken);
+            return;
+        case "register":
+            if (request.Registration is null)
+                throw new InvalidOperationException("Не получены параметры регистрации службы.");
+            await controller.RegisterAsync(request.Registration, request.Password, cancellationToken);
+            return;
+        case "update":
+            if (request.Update is null)
+                throw new InvalidOperationException("Не получены параметры изменения службы.");
+            await controller.UpdateAsync(request.Update, request.Password, cancellationToken);
+            return;
+        case "delete":
+            if (request.Deletion is null)
+                throw new InvalidOperationException("Не получены параметры удаления службы.");
+            await controller.DeleteAsync(request.Deletion, cancellationToken);
+            return;
+        case "terminate-process":
+            await controller.TerminateProcessAsync(
+                request.ProcessId,
+                request.ExpectedProcessName ?? string.Empty,
+                request.ExpectedStartTimeUtcTicks,
+                cancellationToken);
+            return;
+        default:
+            throw new InvalidOperationException($"Неизвестное действие сессии: {request.Action}.");
+    }
+}
+
 static void ExtractResultEndpoint(string[] args, out string? resultPipe, out int parentProcessId)
 {
     resultPipe = null;
@@ -56,16 +250,65 @@ static void ExtractResultEndpoint(string[] args, out string? resultPipe, out int
         else if (string.Equals(name, "--parent-pid", StringComparison.Ordinal))
         {
             if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) && parsed > 0)
-            {
                 parentProcessId = parsed;
-            }
             index++;
         }
-        else if (name is "--name" or "--registration-pipe" or "--deletion")
+        else if (name is "--name" or "--registration-pipe" or "--deletion" or "--pid" or "--process-name" or "--start-ticks")
         {
             index++;
         }
     }
+}
+
+static ElevatedWorkerProcessCommand ParseProcessCommand(string[] args)
+{
+    if (!string.Equals(args[1], "terminate", StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException("Неизвестное действие с процессом.");
+
+    uint pid = 0;
+    string? processName = null;
+    long? startTicks = null;
+    string? resultPipe = null;
+    var parentPid = 0;
+
+    for (var index = 2; index < args.Length; index++)
+    {
+        var name = args[index];
+        if (index + 1 >= args.Length)
+            throw new InvalidOperationException($"Не указано значение параметра {name}.");
+        var value = args[++index];
+        switch (name)
+        {
+            case "--pid":
+                if (!uint.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out pid) || pid == 0 || pid > int.MaxValue)
+                    throw new InvalidOperationException("Некорректный PID процесса.");
+                break;
+            case "--process-name":
+                processName = value;
+                break;
+            case "--start-ticks":
+                if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedTicks))
+                    throw new InvalidOperationException("Некорректная метка времени запуска процесса.");
+                startTicks = parsedTicks;
+                break;
+            case "--result-pipe":
+                resultPipe = value;
+                break;
+            case "--parent-pid":
+                if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out parentPid) || parentPid <= 0)
+                    throw new InvalidOperationException("Некорректный идентификатор родительского процесса.");
+                break;
+            default:
+                throw new InvalidOperationException($"Неизвестный параметр {name}.");
+        }
+    }
+
+    if (pid == 0 || string.IsNullOrWhiteSpace(processName))
+        throw new InvalidOperationException("Не указаны PID или имя процесса.");
+    if (string.IsNullOrWhiteSpace(resultPipe) || parentPid <= 0)
+        throw new InvalidOperationException("Не указан канал результата повышенного действия.");
+
+    return new ElevatedWorkerProcessCommand(pid, processName, startTicks, resultPipe, parentPid);
 }
 
 static ElevatedWorkerCommand ParseCommand(string[] args)
@@ -83,6 +326,7 @@ static ElevatedWorkerCommand ParseCommand(string[] args)
         "restart" => OneCServiceControlAction.Restart,
         "delete" => OneCServiceControlAction.Delete,
         "register" => OneCServiceControlAction.Register,
+        "update" => OneCServiceControlAction.Update,
         _ => throw new InvalidOperationException("Неизвестное действие со службой.")
     };
 
@@ -96,9 +340,7 @@ static ElevatedWorkerCommand ParseCommand(string[] args)
     {
         var name = args[index];
         if (index + 1 >= args.Length)
-        {
             throw new InvalidOperationException($"Не указано значение параметра {name}.");
-        }
 
         var value = args[++index];
         switch (name)
@@ -115,9 +357,7 @@ static ElevatedWorkerCommand ParseCommand(string[] args)
             case "--parent-pid":
                 if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out parentProcessId)
                     || parentProcessId <= 0)
-                {
                     throw new InvalidOperationException("Некорректный идентификатор родительского процесса.");
-                }
                 break;
             case "--deletion":
                 deletion = value;
@@ -128,19 +368,11 @@ static ElevatedWorkerCommand ParseCommand(string[] args)
     }
 
     if (string.IsNullOrWhiteSpace(serviceName))
-    {
         throw new InvalidOperationException("Не указано имя службы Windows.");
-    }
-
     if (string.IsNullOrWhiteSpace(resultPipe))
-    {
         throw new InvalidOperationException("Не указан канал результата повышенного действия.");
-    }
-
     if (parentProcessId <= 0)
-    {
         throw new InvalidOperationException("Не указан идентификатор родительского процесса.");
-    }
 
     return new ElevatedWorkerCommand(action, serviceName, resultPipe, registration, parentProcessId, deletion);
 }
@@ -156,6 +388,8 @@ static async Task ExecuteCommandAsync(ElevatedWorkerCommand command, Cancellatio
             var payload = await ServiceRegistrationPipe.ReceiveAsync(command.Registration, command.ParentProcessId, cancellationToken);
             try
             {
+                if (payload.Request is null)
+                    throw new InvalidOperationException("Не получены параметры регистрации.");
                 if (!string.Equals(payload.Request.ServiceName, command.ServiceName, StringComparison.Ordinal))
                     throw new InvalidOperationException("Имя службы не совпадает с параметрами регистрации.");
                 await controller.RegisterAsync(payload.Request, payload.Password, cancellationToken);
@@ -168,6 +402,26 @@ static async Task ExecuteCommandAsync(ElevatedWorkerCommand command, Cancellatio
             finally
             {
                 payload.Password = null;
+            }
+            break;
+        case OneCServiceControlAction.Update:
+            if (string.IsNullOrWhiteSpace(command.Registration))
+                throw new InvalidOperationException("Не указан канал передачи параметров изменения.");
+            var updatePayload = await ServiceRegistrationPipe.ReceiveUpdateAsync(command.Registration, command.ParentProcessId, cancellationToken);
+            try
+            {
+                if (!string.Equals(updatePayload.Request.OriginalServiceName, command.ServiceName, StringComparison.Ordinal))
+                    throw new InvalidOperationException("Имя службы не совпадает с параметрами изменения.");
+                await controller.UpdateAsync(updatePayload.Request, updatePayload.Password, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException && !string.IsNullOrEmpty(updatePayload.Password))
+            {
+                var redacted = SecretRedactor.Redact(BuildExceptionMessage(exception), updatePayload.Password);
+                throw new InvalidOperationException(redacted);
+            }
+            finally
+            {
+                updatePayload.Password = null;
             }
             break;
         case OneCServiceControlAction.Start:
@@ -195,9 +449,7 @@ static async Task ExecuteCommandAsync(ElevatedWorkerCommand command, Cancellatio
 static async Task<bool> TryWriteResultAsync(string? resultPipe, int parentProcessId, ElevatedWorkerCommandResult result)
 {
     if (string.IsNullOrWhiteSpace(resultPipe) || parentProcessId <= 0)
-    {
         return false;
-    }
 
     try
     {
@@ -214,15 +466,11 @@ static async Task<bool> TryWriteResultAsync(string? resultPipe, int parentProces
 static string TruncateForResultPipe(string message)
 {
     if (string.IsNullOrEmpty(message))
-    {
         return message;
-    }
 
     var candidate = new ElevatedWorkerCommandResult(false, message);
     if (JsonSerializer.SerializeToUtf8Bytes(candidate).Length <= ElevatedWorkerResultPipe.MaximumPayloadLength)
-    {
         return message;
-    }
 
     const string suffix = "...";
     var low = 0;
@@ -232,26 +480,18 @@ static string TruncateForResultPipe(string message)
         var mid = low + (high - low + 1) / 2;
         var length = mid;
         if (length > 0 && length < message.Length && char.IsHighSurrogate(message[length - 1]))
-        {
             length--;
-        }
 
         var probe = message[..length] + suffix;
         if (JsonSerializer.SerializeToUtf8Bytes(new ElevatedWorkerCommandResult(false, probe)).Length
             <= ElevatedWorkerResultPipe.MaximumPayloadLength)
-        {
             low = mid;
-        }
         else
-        {
             high = mid - 1;
-        }
     }
 
     if (low > 0 && low < message.Length && char.IsHighSurrogate(message[low - 1]))
-    {
         low--;
-    }
 
     return message[..low] + suffix;
 }
@@ -278,3 +518,10 @@ internal sealed record ElevatedWorkerCommand(
     string? Registration,
     int ParentProcessId,
     string? Deletion);
+
+internal sealed record ElevatedWorkerProcessCommand(
+    uint ProcessId,
+    string ProcessName,
+    long? StartTimeUtcTicks,
+    string ResultPipe,
+    int ParentProcessId);

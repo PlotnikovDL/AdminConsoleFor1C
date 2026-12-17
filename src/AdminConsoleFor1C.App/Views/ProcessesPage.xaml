@@ -17,7 +17,7 @@
             x:Key="SettingsSectionHeaderTextBlockStyle"
             BasedOn="{StaticResource BodyStrongTextBlockStyle}"
             TargetType="TextBlock">
-            <Setter Property="Margin" Value="1,4,0,6" />
+            <Setter Property="Margin" Value="1,8,0,4" />
         </Style>
 
         <Style
@@ -37,7 +37,7 @@
         VerticalScrollMode="Enabled">
         <Grid
             x:Name="PageLayoutRoot"
-            Padding="48,44,48,48"
+            Padding="40,32,40,40"
             HorizontalAlignment="Stretch">
             <VisualStateManager.VisualStateGroups>
                 <VisualStateGroup>
@@ -46,7 +46,7 @@
                             <AdaptiveTrigger MinWindowWidth="1180" />
                         </VisualState.StateTriggers>
                         <VisualState.Setters>
-                            <Setter Target="PageLayoutRoot.Padding" Value="48,44,48,48" />
+                            <Setter Target="PageLayoutRoot.Padding" Value="40,32,40,40" />
                         </VisualState.Setters>
                     </VisualState>
 
@@ -55,24 +55,24 @@
                             <AdaptiveTrigger MinWindowWidth="720" />
                         </VisualState.StateTriggers>
                         <VisualState.Setters>
-                            <Setter Target="PageLayoutRoot.Padding" Value="32,36,32,40" />
+                            <Setter Target="PageLayoutRoot.Padding" Value="28,28,28,36" />
                         </VisualState.Setters>
                     </VisualState>
 
                     <VisualState x:Name="NarrowLayout">
                         <VisualState.Setters>
-                            <Setter Target="PageLayoutRoot.Padding" Value="20,28,20,32" />
+                            <Setter Target="PageLayoutRoot.Padding" Value="16,20,16,28" />
                         </VisualState.Setters>
                     </VisualState>
                 </VisualStateGroup>
             </VisualStateManager.VisualStateGroups>
 
             <Grid
-                MaxWidth="1000"
+                MaxWidth="1180"
                 HorizontalAlignment="Stretch">
                 <StackPanel
                     HorizontalAlignment="Stretch"
-                    Spacing="{StaticResource SettingsCardSpacing}">
+                    Spacing="8">
                     <Grid RowSpacing="4">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -87,18 +87,27 @@
                             Style="{StaticResource PageTitleTextBlockStyle}"
                             Text="Процессы" />
 
-                        <Button
-                            Grid.Column="1"
-                            VerticalAlignment="Center"
-                            Command="{Binding RefreshCommand}">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <ic:FluentIcon
-                                    Icon="ArrowClockwise"
-                                    IconSize="Size16"
-                                    IconVariant="Regular" />
-                                <TextBlock Text="Обновить" />
-                            </StackPanel>
-                        </Button>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <ToggleButton
+                                IsChecked="{Binding IsAutoRefreshEnabled, Mode=TwoWay}"
+                                ToolTipService.ToolTip="Обновлять список процессов и загрузку CPU каждые 5 секунд">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <ic:FluentIcon Icon="ArrowSync" IconSize="Size16" />
+                                    <TextBlock Text="Авто (5 с)" />
+                                </StackPanel>
+                            </ToggleButton>
+                            <Button
+                                VerticalAlignment="Center"
+                                Command="{Binding RefreshCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <ic:FluentIcon
+                                        Icon="ArrowClockwise"
+                                        IconSize="Size16"
+                                        IconVariant="Regular" />
+                                    <TextBlock Text="Обновить" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
 
                         <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnSpacing="16">
                             <Grid.ColumnDefinitions>
@@ -110,6 +119,7 @@
                                 VerticalAlignment="Center"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Text="{Binding HeaderSubtitle}"
+                                Typography.NumeralAlignment="Tabular"
                                 TextWrapping="WrapWholeWords" />
 
                             <ProgressRing
@@ -136,13 +146,47 @@
                         Title="Не удалось сопоставить процессы со службами"
                         Visibility="{Binding ServiceCorrelationWarningVisibility}" />
 
+                    <InfoBar
+                        IsOpen="{Binding HasActionMessage}"
+                        Message="{Binding ActionMessage}"
+                        Severity="{Binding ActionSeverity}"
+                        Title="Управление процессом"
+                        Visibility="{Binding ActionInfoBarVisibility}" />
+
+                    <Grid ColumnSpacing="12" Margin="0,4,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="240" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="220" />
+                        </Grid.ColumnDefinitions>
+                        <ComboBox
+                            Header="Тип процесса"
+                            HorizontalAlignment="Stretch"
+                            ItemsSource="{Binding KindFilters}"
+                            SelectedItem="{Binding SelectedKindFilter, Mode=TwoWay}"
+                            AutomationProperties.AutomationId="ProcessKindFilter" />
+                        <TextBox
+                            Grid.Column="1"
+                            Header="Поиск"
+                            PlaceholderText="PID, имя, служба, порт или версия"
+                            Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            AutomationProperties.AutomationId="ProcessSearchBox" />
+                        <ComboBox
+                            Grid.Column="2"
+                            Header="Сортировка"
+                            HorizontalAlignment="Stretch"
+                            ItemsSource="{Binding SortOptions}"
+                            SelectedItem="{Binding SelectedSort, Mode=TwoWay}"
+                            AutomationProperties.AutomationId="ProcessSortCombo" />
+                    </Grid>
+
                     <TextBlock
                         Style="{StaticResource SettingsSectionHeaderTextBlockStyle}"
                         Text="Процессы 1С" />
 
                     <controls:SettingsCard
-                        Description="На этом компьютере не обнаружены процессы 1С"
-                        Header="Процессы не найдены"
+                        Description="{Binding EmptyStateDescription}"
+                        Header="{Binding EmptyStateHeader}"
                         HorizontalAlignment="Stretch"
                         Visibility="{Binding EmptyStateVisibility}">
                         <controls:SettingsCard.HeaderIcon>
@@ -180,20 +224,32 @@
                                     </controls:SettingsExpander.HeaderIcon>
 
                                     <controls:SettingsExpander.Content>
-                                        <StackPanel
-                                            MinWidth="128"
-                                            HorizontalAlignment="Right"
-                                            Spacing="2">
-                                            <TextBlock
-                                                HorizontalAlignment="Right"
-                                                FontWeight="SemiBold"
-                                                Text="{Binding ProcessIdText}"
-                                                TextWrapping="NoWrap" />
-                                            <TextBlock
-                                                HorizontalAlignment="Right"
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                Text="{Binding RoleText}"
-                                                TextWrapping="NoWrap" />
+                                        <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+                                            <StackPanel Width="78" VerticalAlignment="Center" Spacing="1">
+                                                <TextBlock HorizontalAlignment="Right" Text="{Binding MemoryText}" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" TextWrapping="NoWrap" />
+                                                <TextBlock HorizontalAlignment="Right" Text="RAM" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            </StackPanel>
+                                            <StackPanel Width="56" VerticalAlignment="Center" Spacing="1">
+                                                <TextBlock HorizontalAlignment="Right" Text="{Binding CpuText}" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" TextWrapping="NoWrap" />
+                                                <TextBlock HorizontalAlignment="Right" Text="CPU" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            </StackPanel>
+                                            <StackPanel Width="92" VerticalAlignment="Center" Spacing="1">
+                                                <TextBlock HorizontalAlignment="Right" Text="{Binding UptimeText}" Typography.NumeralAlignment="Tabular" TextWrapping="NoWrap" />
+                                                <TextBlock HorizontalAlignment="Right" Text="Время работы" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            </StackPanel>
+                                            <StackPanel Width="136" VerticalAlignment="Center" Spacing="1">
+                                                <TextBlock HorizontalAlignment="Right" FontWeight="SemiBold" Text="{Binding ProcessIdText}" Typography.NumeralAlignment="Tabular" TextWrapping="NoWrap" />
+                                                <TextBlock HorizontalAlignment="Right" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding RoleText}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                            </StackPanel>
+                                            <Button
+                                                Padding="7"
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                Click="TerminateProcess_Click"
+                                                ToolTipService.ToolTip="Завершить процесс…"
+                                                AutomationProperties.Name="Завершить процесс">
+                                                <ic:FluentIcon Icon="DismissCircle" IconSize="Size16" />
+                                            </Button>
                                         </StackPanel>
                                     </controls:SettingsExpander.Content>
 
@@ -218,6 +274,7 @@
                                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                     IsTextSelectionEnabled="True"
                                                     Text="{Binding Value}"
+                                                    Typography.NumeralAlignment="Tabular"
                                                     TextAlignment="Right"
                                                     TextWrapping="WrapWholeWords" />
                                             </controls:SettingsCard>

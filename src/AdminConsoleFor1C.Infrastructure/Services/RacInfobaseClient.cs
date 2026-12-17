@@ -98,11 +98,115 @@ public sealed partial class RacInfobaseClient(IOneCRasSessionFactory factory) : 
         { throw new InvalidOperationException(SecretRedactor.Redact(ex.Message, clusterPassword, databasePassword)); }
     }
 
+    public async Task<OneCInfobaseSummaryInfo> ReadInfoAsync(OneCServerConnectionProfile profile, OneCInfobaseTarget target,
+        string? clusterPassword, OneCInfobaseCredentials? infobaseCredentials = null,
+        CancellationToken cancellationToken = default)
+    {
+        profile.Validate();
+        target.Validate(profile);
+        var infobasePassword = infobaseCredentials?.Password;
+        try
+        {
+            await using var session = await factory.OpenAsync(profile, cancellationToken);
+            await RacAgentVersionValidator.CheckAsync(session.RunAsync, profile, cancellationToken, allowPatchMismatch: true);
+            var args = WithInfobaseAuth(["infobase", "info", $"--infobase={target.InfobaseUuid}"], infobaseCredentials);
+            var output = await session.RunAsync(Authenticate(profile, clusterPassword, target.ClusterUuid, args), cancellationToken);
+            var parsed = ParseInfobases(output).FirstOrDefault(b => Guid.TryParse(b.Uuid, out _))
+                ?? throw new InvalidOperationException("Сервер не вернул сведения об информационной базе.");
+            return parsed with { ClusterUuid = target.ClusterUuid, HasDetailedInfo = true };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        { throw new InvalidOperationException(SecretRedactor.Redact(ex.Message, clusterPassword, infobasePassword)); }
+    }
+
+    public async Task UpdateAsync(OneCServerConnectionProfile profile, OneCInfobaseTarget target,
+        OneCInfobaseUpdateOptions options, string? clusterPassword, OneCInfobaseCredentials? infobaseCredentials = null,
+        CancellationToken cancellationToken = default)
+    {
+        profile.Validate();
+        target.Validate(profile);
+        ArgumentNullException.ThrowIfNull(options);
+        options.Validate();
+        var infobasePassword = infobaseCredentials?.Password;
+        try
+        {
+            await using var session = await factory.OpenAsync(profile, cancellationToken);
+            await RacAgentVersionValidator.CheckAsync(session.RunAsync, profile, cancellationToken, allowPatchMismatch: false);
+            var args = new List<string> { "infobase", "update", $"--infobase={target.InfobaseUuid}" };
+            if (options.SessionsDeny is { } sessionsDeny)
+                args.Add($"--sessions-deny={(sessionsDeny ? "on" : "off")}");
+            if (options.ScheduledJobsDeny is { } jobsDeny)
+                args.Add($"--scheduled-jobs-deny={(jobsDeny ? "on" : "off")}");
+            if (options.DeniedFrom is not null)
+                args.Add($"--denied-from={OneCInfobaseUpdateOptions.FormatOptionalDateTimeForRac(options.DeniedFrom, "Начало периода блокировки")}");
+            if (options.DeniedTo is not null)
+                args.Add($"--denied-to={OneCInfobaseUpdateOptions.FormatOptionalDateTimeForRac(options.DeniedTo, "Конец периода блокировки")}");
+            if (options.DeniedMessage is not null)
+                args.Add($"--denied-message={options.DeniedMessage}");
+            if (options.DeniedParameter is not null)
+                args.Add($"--denied-parameter={options.DeniedParameter}");
+            if (options.PermissionCode is not null)
+                args.Add($"--permission-code={options.PermissionCode}");
+            if (options.LicenseDistribution is not null)
+                args.Add($"--license-distribution={options.LicenseDistribution.ToLowerInvariant()}");
+            if (options.Description is not null)
+                args.Add($"--descr={options.Description}");
+
+            var fullArgs = Authenticate(profile, clusterPassword, target.ClusterUuid, WithInfobaseAuth(args, infobaseCredentials));
+            try
+            {
+                await session.RunAsync(fullArgs, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException && IsTransientResetError(ex.Message))
+            {
+                await Task.Delay(800, cancellationToken);
+                await session.RunAsync(fullArgs, cancellationToken);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        { throw new InvalidOperationException(SecretRedactor.Redact(ex.Message, clusterPassword, infobasePassword)); }
+    }
+
+    public async Task DropAsync(OneCServerConnectionProfile profile, OneCInfobaseTarget target,
+        OneCInfobaseDropOptions options, string? clusterPassword, OneCInfobaseCredentials? infobaseCredentials = null,
+        CancellationToken cancellationToken = default)
+    {
+        profile.Validate();
+        target.Validate(profile);
+        ArgumentNullException.ThrowIfNull(options);
+        options.Validate();
+        var infobasePassword = infobaseCredentials?.Password;
+        try
+        {
+            await using var session = await factory.OpenAsync(profile, cancellationToken);
+            await RacAgentVersionValidator.CheckAsync(session.RunAsync, profile, cancellationToken, allowPatchMismatch: false);
+            var args = new List<string> { "infobase", "drop", $"--infobase={target.InfobaseUuid}" };
+            if (options.DropDatabase) args.Add("--drop-database");
+            if (options.ClearDatabase) args.Add("--clear-database");
+            await session.RunAsync(
+                Authenticate(profile, clusterPassword, target.ClusterUuid, WithInfobaseAuth(args, infobaseCredentials)),
+                cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        { throw new InvalidOperationException(SecretRedactor.Redact(ex.Message, clusterPassword, infobasePassword)); }
+    }
+
     private static async Task<IReadOnlyList<OneCClusterInfo>> ReadClustersAsync(IOneCRasSession session, CancellationToken token)
         => OneCRacOutputParser.ParseObjects(await session.RunAsync(["cluster", "list"], token))
             .Select(OneCClusterInfo.FromProperties).Where(c => Guid.TryParse(c.Uuid, out _)).ToArray();
     private static OneCInfobaseSummaryInfo[] ParseInfobases(string output) => OneCRacOutputParser.ParseObjects(output)
         .Select(OneCInfobaseSummaryInfo.FromProperties).ToArray();
+    private static IEnumerable<string> WithInfobaseAuth(IEnumerable<string> args, OneCInfobaseCredentials? credentials)
+    {
+        if (credentials is not { HasUserName: true }) return args;
+        return args.Concat([$"--infobase-user={credentials.UserName}", $"--infobase-pwd={credentials.Password ?? ""}"]);
+    }
+
+    private static bool IsTransientResetError(string message)
+        => message.Contains("10054", StringComparison.Ordinal)
+            || message.Contains("принудительно разорвал", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("forcibly closed", StringComparison.OrdinalIgnoreCase);
+
     private static string[] Authenticate(OneCServerConnectionProfile profile, string? password, string cluster, IEnumerable<string> args)
     {
         var result = args.Append($"--cluster={cluster}");

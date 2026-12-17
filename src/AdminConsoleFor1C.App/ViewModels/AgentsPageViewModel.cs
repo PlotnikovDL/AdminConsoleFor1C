@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using AdminConsoleFor1C.Application.Services;
+using AdminConsoleFor1C.Core.Administration;
 using AdminConsoleFor1C.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -19,7 +21,12 @@ public sealed partial class AgentsPageViewModel : ObservableObject
     private readonly IOneCServiceController serviceController;
     private readonly AgentComponentPresentationBuilder componentBuilder;
     private readonly IWindowsUserAccountInventory userAccountInventory;
+    private readonly IOneCAdministrationToolInventory toolInventory;
+    private readonly ServerConnectionRegistry connectionRegistry;
+    private readonly AppNavigationService navigationService;
+    private readonly IElevatedSessionController elevatedSession;
     private IReadOnlyList<OneCServiceInfo> knownServices = [];
+    private IReadOnlyList<string> knownRasPaths = [];
 
     public AgentsPageViewModel(
         IOneCServiceInventory serviceInventory,
@@ -27,7 +34,11 @@ public sealed partial class AgentsPageViewModel : ObservableObject
         IOneCServiceCandidateInventory serviceCandidateInventory,
         IOneCServiceController serviceController,
         AgentComponentPresentationBuilder componentBuilder,
-        IWindowsUserAccountInventory userAccountInventory)
+        IWindowsUserAccountInventory userAccountInventory,
+        IOneCAdministrationToolInventory toolInventory,
+        ServerConnectionRegistry connectionRegistry,
+        AppNavigationService navigationService,
+        IElevatedSessionController elevatedSession)
     {
         this.serviceInventory = serviceInventory;
         this.processInventory = processInventory;
@@ -35,6 +46,10 @@ public sealed partial class AgentsPageViewModel : ObservableObject
         this.serviceController = serviceController;
         this.componentBuilder = componentBuilder;
         this.userAccountInventory = userAccountInventory;
+        this.toolInventory = toolInventory;
+        this.connectionRegistry = connectionRegistry;
+        this.navigationService = navigationService;
+        this.elevatedSession = elevatedSession;
     }
 
     [NotifyPropertyChangedFor(nameof(StatusText))]
@@ -210,6 +225,141 @@ public sealed partial class AgentsPageViewModel : ObservableObject
 
     public bool CanRegisterService => HasLoaded && !HasError && !IsRefreshing && !IsServiceActionRunning;
 
+    public bool CanRunQuickActions => !IsRefreshing && !IsServiceActionRunning;
+
+    public bool IsProcessElevated => elevatedSession.IsProcessElevated;
+
+    public bool IsElevatedSessionActive => elevatedSession.IsSessionActive;
+
+    public bool WillPromptForElevation => elevatedSession.WillPromptForElevation;
+
+    public Visibility ElevationToggleVisibility => IsProcessElevated ? Visibility.Collapsed : Visibility.Visible;
+
+    public Visibility ElevatedBadgeVisibility => IsProcessElevated ? Visibility.Visible : Visibility.Collapsed;
+
+    public string ElevationToggleLabel => IsElevatedSessionActive ? "Завершить сессию UAC" : "Режим администратора";
+
+    public string ElevationToggleToolTip => IsElevatedSessionActive
+        ? "Сессионный worker с правами администратора активен (повторные запросы UAC отключены). Нажмите, чтобы завершить сессию."
+        : "Запустить один сессионный elevated worker (один запрос UAC на время работы, автозавершение через 15 минут простоя или при закрытии).";
+
+    public void RefreshElevationState()
+    {
+        OnPropertyChanged(nameof(IsProcessElevated));
+        OnPropertyChanged(nameof(IsElevatedSessionActive));
+        OnPropertyChanged(nameof(WillPromptForElevation));
+        OnPropertyChanged(nameof(ElevationToggleVisibility));
+        OnPropertyChanged(nameof(ElevatedBadgeVisibility));
+        OnPropertyChanged(nameof(ElevationToggleLabel));
+        OnPropertyChanged(nameof(ElevationToggleToolTip));
+    }
+
+    public async Task ToggleElevatedSessionAsync()
+    {
+        if (IsProcessElevated || IsServiceActionRunning) return;
+        ActiveServiceComponentId = "elevation-session";
+        try
+        {
+            if (elevatedSession.IsSessionActive)
+            {
+                await elevatedSession.StopSessionAsync();
+                ServiceOperationTitle = "Режим администратора";
+                ServiceOperationSeverity = InfoBarSeverity.Informational;
+                ServiceOperationMessage = "Сессионный elevated worker завершён. Следующие операции снова запросят UAC.";
+            }
+            else
+            {
+                await elevatedSession.StartSessionAsync();
+                ServiceOperationTitle = "Режим администратора";
+                ServiceOperationSeverity = InfoBarSeverity.Success;
+                ServiceOperationMessage = "Сессия повышенных прав активна. Повторные запросы UAC не потребуются до закрытия приложения или 15 минут простоя.";
+            }
+        }
+        catch (OperationCanceledException ex)
+        {
+            ServiceOperationTitle = "Режим администратора";
+            ServiceOperationSeverity = InfoBarSeverity.Warning;
+            ServiceOperationMessage = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            ServiceOperationTitle = "Режим администратора";
+            ServiceOperationSeverity = InfoBarSeverity.Error;
+            ServiceOperationMessage = ex.Message;
+        }
+        finally
+        {
+            ActiveServiceComponentId = null;
+            RefreshElevationState();
+        }
+    }
+
+    public bool CanEditSelectedService => CanRegisterService && SelectedComponent?.CanEditService == true && SelectedService is not null;
+
+    public OneCServiceInfo? FindService(string? serviceName) => knownServices.FirstOrDefault(service =>
+        string.Equals(service.Name, serviceName, StringComparison.OrdinalIgnoreCase));
+
+    public Task ExecuteQuickServiceActionAsync(AgentComponentItemViewModel component, OneCServiceControlAction action)
+        => ExecuteServiceActionAsync(component, action);
+
+    public async Task OpenInfobasesAsync(AgentComponentItemViewModel component)
+    {
+        var serverId = await ResolveServerIdAsync(component);
+        navigationService.NavigateToInfobases(serverId);
+    }
+
+    public async Task OpenSessionsAsync(AgentComponentItemViewModel component)
+    {
+        var serverId = await ResolveServerIdAsync(component);
+        navigationService.NavigateToSessions(serverId);
+    }
+
+    private async Task<Guid?> ResolveServerIdAsync(AgentComponentItemViewModel component)
+    {
+        try
+        {
+            if (!connectionRegistry.IsLoaded)
+                await connectionRegistry.LoadAsync();
+            var match = connectionRegistry.Entries.FirstOrDefault(e =>
+                !string.IsNullOrWhiteSpace(component.ServiceName)
+                && string.Equals(e.LocalService?.Name, component.ServiceName, StringComparison.OrdinalIgnoreCase));
+            match ??= connectionRegistry.Entries.FirstOrDefault(e =>
+                component.PrimaryPort is { } port
+                && e.Profile.RasMode == OneCRasConnectionMode.LocalManaged
+                && ServerConnectionPresentation.IsLocalHost(e.Profile.Host, Environment.MachineName)
+                && e.Profile.AgentPort == port);
+            return match?.Profile.Id;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    public void OpenDirectory(string? path, string label)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
+        {
+            ServiceOperationTitle = label;
+            ServiceOperationSeverity = InfoBarSeverity.Warning;
+            ServiceOperationMessage = string.IsNullOrWhiteSpace(path)
+                ? $"Путь ({label}) не указан для этой службы."
+                : $"Каталог не найден: {path}";
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            ServiceOperationTitle = label;
+            ServiceOperationSeverity = InfoBarSeverity.Error;
+            ServiceOperationMessage = $"Не удалось открыть каталог «{path}»: {ex.Message}";
+        }
+    }
+
     public bool CanDeleteSelectedService => CanRegisterService
         && SelectedComponent?.CanManageService == true
         && SelectedService is { Kind: not OneCServiceKind.Unknown };
@@ -246,12 +396,48 @@ public sealed partial class AgentsPageViewModel : ObservableObject
         }
     }
 
-    public ServiceRegistrationViewModel CreateRegistrationViewModel(string? executablePath = null)
+    public ServiceRegistrationViewModel CreateRegistrationViewModel(string? executablePath = null, OneCServiceInfo? editingService = null)
     {
-        var paths = ServiceCandidates.Select(candidate => candidate.ExecutablePathText)
+        var ragentPaths = ServiceCandidates.Select(candidate => candidate.ExecutablePathText)
             .Concat(knownServices.Where(service => service.Kind == OneCServiceKind.ServerAgent)
                 .Select(service => service.ExecutablePath).OfType<string>());
-        return new ServiceRegistrationViewModel(knownServices, paths, executablePath, userAccountInventory);
+        var rasPaths = knownRasPaths
+            .Concat(knownServices.Where(service => service.Kind == OneCServiceKind.AdministrationServer)
+                .Select(service => service.ExecutablePath).OfType<string>())
+            .Concat(ragentPaths.Select(static p =>
+            {
+                var dir = Path.GetDirectoryName(p);
+                return string.IsNullOrWhiteSpace(dir) ? null : Path.Combine(dir, "ras.exe");
+            }).Where(static p => !string.IsNullOrWhiteSpace(p) && File.Exists(p)).OfType<string>());
+        return new ServiceRegistrationViewModel(
+            knownServices,
+            ragentPaths,
+            rasPaths,
+            executablePath,
+            userAccountInventory,
+            editingService,
+            WillPromptForElevation);
+    }
+
+    public async Task UpdateServiceAsync(OneCServiceUpdateRequest request, string? password = null, bool isCurrentlyRunning = false)
+    {
+        if (!CanRegisterService)
+            throw new InvalidOperationException("Дождитесь обновления списка и завершения текущего действия со службой.");
+
+        ActiveServiceComponentId = request.OriginalServiceName;
+        try
+        {
+            await serviceController.UpdateAsync(request, password);
+            ServiceOperationTitle = "Служба обновлена";
+            ServiceOperationSeverity = InfoBarSeverity.Success;
+            ServiceOperationMessage = $"{request.DisplayName} ({request.OriginalServiceName})."
+                + (isCurrentlyRunning ? " Перезапустите службу, чтобы новые параметры вступили в силу." : string.Empty);
+            await RefreshAsync();
+        }
+        finally
+        {
+            ActiveServiceComponentId = null;
+        }
     }
 
     public async Task RegisterServiceAsync(OneCServiceRegistrationRequest request, string? password = null)
@@ -336,6 +522,17 @@ public sealed partial class AgentsPageViewModel : ObservableObject
             var services = await servicesTask;
             var processes = await processesTask;
             var candidates = await serviceCandidateInventory.GetServerAgentCandidatesAsync(services);
+            try
+            {
+                var knownExePaths = services.Select(static s => s.ExecutablePath).OfType<string>().ToArray();
+                var tools = await toolInventory.GetToolsAsync(knownExePaths);
+                knownRasPaths = tools.Where(static t => t.Kind == OneCAdministrationToolKind.Ras)
+                    .Select(static t => t.FilePath).ToArray();
+            }
+            catch (Exception)
+            {
+                knownRasPaths = [];
+            }
             var components = componentBuilder.BuildComponents(services, processes);
             var candidateItems = componentBuilder.BuildServiceCandidateItems(candidates);
             knownServices = services;
@@ -679,6 +876,8 @@ public sealed partial class AgentsPageViewModel : ObservableObject
     private void NotifyServiceControlCommandsCanExecuteChanged()
     {
         OnPropertyChanged(nameof(CanRegisterService));
+        OnPropertyChanged(nameof(CanRunQuickActions));
+        OnPropertyChanged(nameof(CanEditSelectedService));
         OnPropertyChanged(nameof(CanDeleteSelectedService));
         StartSelectedServiceCommand.NotifyCanExecuteChanged();
         StopSelectedServiceCommand.NotifyCanExecuteChanged();

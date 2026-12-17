@@ -3,15 +3,15 @@
     x:Class="AdminConsoleFor1C.App.Dialogs.ServiceRegistrationDialog"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Регистрация службы"
-    PrimaryButtonText="Зарегистрировать"
+    Title="{Binding DialogTitle}"
+    PrimaryButtonText="{Binding PrimaryButtonText}"
     CloseButtonText="Отмена"
     DefaultButton="Primary"
     IsPrimaryButtonEnabled="{Binding CanEdit}"
     PrimaryButtonClick="Register_Click"
     Closing="Dialog_Closing">
     <ContentDialog.Resources>
-        <x:Double x:Key="ContentDialogMaxWidth">720</x:Double>
+        <x:Double x:Key="ContentDialogMaxWidth">740</x:Double>
     </ContentDialog.Resources>
     <Grid x:Name="DialogContent" RowSpacing="16">
         <Grid.RowDefinitions>
@@ -19,91 +19,146 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <TextBlock Text="Новая служба агента сервера 1С на этом компьютере" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding SubtitleText}" TextWrapping="Wrap" />
         <ScrollViewer x:Name="RegistrationFields" IsEnabled="{Binding CanEdit}" Grid.Row="1"
             VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Spacing="16" Padding="0,0,12,4">
+            <StackPanel Spacing="14" Padding="0,0,12,4">
                 <ComboBox
-                    Header="Сервер 1С · ragent.exe"
+                    Header="Тип службы"
+                    AutomationProperties.AutomationId="RegistrationServiceKind"
+                    HorizontalAlignment="Stretch"
+                    ItemsSource="{Binding ServiceKinds}"
+                    SelectedIndex="{Binding ServiceKindIndex, Mode=TwoWay}"
+                    IsEnabled="{Binding IsCreateMode}" />
+
+                <ComboBox
+                    x:Name="ExecutablePathCombo"
+                    Header="{Binding ExecutableHeader}"
                     AutomationProperties.AutomationId="RegistrationExecutablePath"
                     HorizontalAlignment="Stretch"
                     IsEditable="True"
                     ItemsSource="{Binding ExecutablePaths}"
                     Text="{Binding ExecutablePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     PlaceholderText="Выберите установку или введите полный путь" />
+
                 <StackPanel Spacing="4">
-                    <TextBox Header="Имя службы" IsReadOnly="True"
+                    <TextBox Header="Системное имя службы" IsReadOnly="True"
                         AutomationProperties.AutomationId="RegistrationServiceName"
-                        PlaceholderText="Выберите сервер и укажите порт агента"
+                        PlaceholderText="Выберите платформу и укажите порт"
                         Text="{Binding ServiceName}" />
-                    <TextBlock Text="Одинаковое в Службах Windows и Диспетчере задач. Формируется из версии платформы и порта агента."
+                    <TextBlock Visibility="{Binding CreateOnlyVisibility}"
+                        Text="Одинаковое в Службах Windows и Диспетчере задач. Формируется из версии платформы и порта."
                         Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                 </StackPanel>
-                <StackPanel Spacing="4">
-                    <TextBox Header="Каталог данных кластера"
-                        AutomationProperties.AutomationId="RegistrationDataDirectory"
-                        Text="{Binding DataDirectory, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <TextBlock Text="Новый каталог будет создан при регистрации. Доступ получит выбранная учетная запись службы."
-                        Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+
+                <TextBox Header="Отображаемое имя (Службы Windows)"
+                    Visibility="{Binding EditOnlyVisibility}"
+                    Text="{Binding DisplayName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+                <StackPanel Spacing="14" Visibility="{Binding AgentFieldsVisibility}">
+                    <StackPanel Spacing="4">
+                        <TextBox Header="Каталог данных кластера (srvinfo)"
+                            AutomationProperties.AutomationId="RegistrationDataDirectory"
+                            Text="{Binding DataDirectory, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Text="Для новой службы будет создан каталог. Для обновления платформы можно указать существующий каталог остановленной службы с подтверждением."
+                            Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Grid ColumnSpacing="16" RowSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <NumberBox Header="Порт агента" Value="{Binding AgentPort, Mode=TwoWay}"
+                            AutomationProperties.AutomationId="RegistrationAgentPort"
+                            Minimum="1" Maximum="65535" SpinButtonPlacementMode="Compact" />
+                        <NumberBox Grid.Column="1" Header="Порт кластера" Value="{Binding ClusterPort, Mode=TwoWay}"
+                            Minimum="1" Maximum="65535" SpinButtonPlacementMode="Compact" />
+                        <NumberBox Grid.Row="1" Header="Рабочие процессы · от" Value="{Binding ProcessPortStart, Mode=TwoWay}"
+                            Minimum="1" Maximum="65535" SpinButtonPlacementMode="Compact" />
+                        <NumberBox Grid.Row="1" Grid.Column="1" Header="Рабочие процессы · до" Value="{Binding ProcessPortEnd, Mode=TwoWay}"
+                            Minimum="1" Maximum="65535" SpinButtonPlacementMode="Compact" />
+                    </Grid>
                 </StackPanel>
-                <Grid ColumnSpacing="16" RowSpacing="12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <NumberBox Header="Порт агента" Value="{Binding AgentPort, Mode=TwoWay}"
-                        AutomationProperties.AutomationId="RegistrationAgentPort"
+
+                <StackPanel Spacing="12" Visibility="{Binding RasFieldsVisibility}">
+                    <NumberBox Header="Порт RAS (--port)" Value="{Binding RasPort, Mode=TwoWay}"
                         Minimum="1" Maximum="65535" SpinButtonPlacementMode="Compact" />
-                    <NumberBox Grid.Column="1" Header="Порт кластера" Value="{Binding ClusterPort, Mode=TwoWay}"
-                        Minimum="1" Maximum="65535" SpinButtonPlacementMode="Compact" />
-                    <NumberBox Grid.Row="1" Header="Рабочие процессы · от" Value="{Binding ProcessPortStart, Mode=TwoWay}"
-                        Minimum="1" Maximum="65535" SpinButtonPlacementMode="Compact" />
-                    <NumberBox Grid.Row="1" Grid.Column="1" Header="Рабочие процессы · до" Value="{Binding ProcessPortEnd, Mode=TwoWay}"
-                        Minimum="1" Maximum="65535" SpinButtonPlacementMode="Compact" />
-                </Grid>
-                <Expander Header="Вход в систему" IsExpanded="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="2*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Header="Хост агента кластера" Text="{Binding RasAgentHost, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="localhost" />
+                        <NumberBox Grid.Column="1" Header="Порт агента" Value="{Binding RasAgentPort, Mode=TwoWay}"
+                            Minimum="1" Maximum="65535" SpinButtonPlacementMode="Compact" />
+                    </Grid>
+                </StackPanel>
+
+                <StackPanel Spacing="8" Visibility="{Binding ReuseWarningVisibility}">
+                    <InfoBar IsOpen="{Binding HasReuseWarning}" IsClosable="False" Severity="Warning"
+                        Title="Совпадение с существующими данными или остановленной службой"
+                        Message="{Binding ReuseWarningMessage}" />
+                    <CheckBox Content="Подтверждаю использование существующего каталога данных и портов остановленной службы (обновление платформы)"
+                        IsChecked="{Binding ConfirmReuseExisting, Mode=TwoWay}"
+                        AutomationProperties.AutomationId="ConfirmReuseExistingCheck" />
+                </StackPanel>
+
+                <Expander Header="Вход в систему" IsExpanded="{Binding IsCreateMode}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                     <StackPanel Spacing="12">
-                        <ComboBox Header="Запускать службу от имени" HorizontalAlignment="Stretch"
-                            AutomationProperties.AutomationId="RegistrationAccountType"
-                            ItemsSource="{Binding Accounts}" SelectedIndex="{Binding AccountIndex, Mode=TwoWay}" />
-                        <StackPanel Spacing="12" Visibility="{Binding UserAccountVisibility}">
-                            <ComboBox Header="Пользователь Windows" IsEditable="True" HorizontalAlignment="Stretch"
-                                AutomationProperties.AutomationId="RegistrationUserName"
-                                ItemsSource="{Binding UserNames}" Text="{Binding UserName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                PlaceholderText="Выберите пользователя или введите ДОМЕН\пользователь" />
-                            <Button Content="Текущий пользователь" Command="{Binding UseCurrentUserCommand}" />
-                            <TextBlock Text="{Binding AccountDiscoveryMessage}" TextWrapping="Wrap"
-                                Style="{StaticResource CaptionTextBlockStyle}" />
-                            <Grid ColumnSpacing="12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <PasswordBox x:Name="UserPassword" Header="Пароль Windows"
-                                    AutomationProperties.AutomationId="RegistrationPassword" />
-                                <PasswordBox x:Name="ConfirmPassword" Grid.Column="1" Header="Подтверждение пароля"
-                                    AutomationProperties.AutomationId="RegistrationPasswordConfirmation" />
-                            </Grid>
-                            <TextBlock Text="Введите пароль, а не PIN-код. При регистрации будут настроены вход в качестве службы и доступ к новому каталогу данных."
-                                Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
+                        <CheckBox Content="Изменить учётную запись входа службы"
+                            Visibility="{Binding EditOnlyVisibility}"
+                            IsChecked="{Binding ChangeAccount, Mode=TwoWay}" />
+                        <StackPanel Spacing="12" Visibility="{Binding AccountEditorVisibility}">
+                            <ComboBox Header="Запускать службу от имени" HorizontalAlignment="Stretch"
+                                AutomationProperties.AutomationId="RegistrationAccountType"
+                                ItemsSource="{Binding Accounts}" SelectedIndex="{Binding AccountIndex, Mode=TwoWay}" />
+                            <StackPanel Spacing="12" Visibility="{Binding UserAccountVisibility}">
+                                <ComboBox Header="Учётная запись Windows / gMSA" IsEditable="True" HorizontalAlignment="Stretch"
+                                    AutomationProperties.AutomationId="RegistrationUserName"
+                                    ItemsSource="{Binding UserNames}" Text="{Binding UserName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    PlaceholderText="{Binding UserNamePlaceholder}" />
+                                <Button Content="Текущий пользователь" Command="{Binding UseCurrentUserCommand}" Visibility="{Binding PasswordFieldsVisibility}" />
+                                <TextBlock Text="{Binding AccountDiscoveryMessage}" TextWrapping="Wrap"
+                                    Style="{StaticResource CaptionTextBlockStyle}" Visibility="{Binding PasswordFieldsVisibility}" />
+                                <Grid ColumnSpacing="12" Visibility="{Binding PasswordFieldsVisibility}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <PasswordBox x:Name="UserPassword" Header="Пароль Windows"
+                                        AutomationProperties.AutomationId="RegistrationPassword" />
+                                    <PasswordBox x:Name="ConfirmPassword" Grid.Column="1" Header="Подтверждение пароля"
+                                        AutomationProperties.AutomationId="RegistrationPasswordConfirmation" />
+                                </Grid>
+                                <TextBlock Visibility="{Binding PasswordFieldsVisibility}"
+                                    Text="Введите пароль, а не PIN-код. При сохранении будут настроены вход в качестве службы и доступ к каталогу данных."
+                                    Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
+                                <TextBlock Visibility="{Binding GmsaHintVisibility}"
+                                    Text="Для групповой управляемой учётной записи (gMSA) пароль не требуется - им управляет Active Directory. Укажите имя в формате ДОМЕН\имя$."
+                                    Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
                         </StackPanel>
                     </StackPanel>
                 </Expander>
+
                 <Expander Header="Параметры запуска и отладки" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                     <StackPanel Spacing="12">
-                        <CheckBox Content="Автоматически при запуске Windows" IsChecked="{Binding AutomaticStart, Mode=TwoWay}" />
-                        <CheckBox Content="Разрешить отладку по HTTP" IsChecked="{Binding EnableDebug, Mode=TwoWay}"
-                            AutomationProperties.AutomationId="RegistrationEnableDebug" />
-                        <TextBlock Text="Отладку включают для серверов разработки: этот режим снижает производительность сервера."
-                            Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
-                        <NumberBox Header="Порт отладки HTTP" Value="{Binding DebugPort, Mode=TwoWay}"
-                            IsEnabled="{Binding EnableDebug}" Minimum="1" Maximum="65535" SpinButtonPlacementMode="Compact" />
+                        <ComboBox Header="Тип запуска" ItemsSource="{Binding StartModes}" SelectedIndex="{Binding StartModeIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                        <StackPanel Spacing="12" Visibility="{Binding AgentFieldsVisibility}">
+                            <CheckBox Content="Разрешить отладку по HTTP" IsChecked="{Binding EnableDebug, Mode=TwoWay}"
+                                AutomationProperties.AutomationId="RegistrationEnableDebug" />
+                            <TextBlock Text="Отладку включают для серверов разработки: этот режим снижает производительность сервера."
+                                Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
+                            <NumberBox Header="Порт отладки HTTP" Value="{Binding DebugPort, Mode=TwoWay}"
+                                IsEnabled="{Binding EnableDebug}" Minimum="1" Maximum="65535" SpinButtonPlacementMode="Compact" />
+                        </StackPanel>
                     </StackPanel>
                 </Expander>
+
                 <Expander Header="Командная строка службы" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                     <TextBox Text="{Binding CommandLinePreview}" IsReadOnly="True" AcceptsReturn="True"
                         TextWrapping="Wrap" AutomationProperties.AutomationId="RegistrationCommandPreview"
@@ -113,9 +168,9 @@
         </ScrollViewer>
         <StackPanel Grid.Row="2" Spacing="8">
             <InfoBar IsOpen="{Binding HasError}" IsClosable="False" Severity="Error"
-                Title="Не удалось зарегистрировать службу" Message="{Binding ErrorMessage}" />
+                Title="Ошибка сохранения службы" Message="{Binding ErrorMessage}" />
             <ProgressBar IsIndeterminate="{Binding IsBusy}" Visibility="{Binding BusyVisibility}" />
-            <TextBlock Text="Windows запросит права администратора. Служба будет создана без запуска."
+            <TextBlock Text="{Binding ElevationFooterText}"
                 Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
         </StackPanel>
     </Grid>

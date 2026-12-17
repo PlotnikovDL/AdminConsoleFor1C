@@ -86,8 +86,11 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<IOneCServiceCandidateInventory, WindowsOneCServiceCandidateInventory>();
         services.AddSingleton<IOneCAdministrationToolInventory, WindowsOneCAdministrationToolInventory>();
         services.AddSingleton<IWindowsUserAccountInventory, WindowsUserAccountInventory>();
-        services.AddSingleton<IOneCServiceController>(_ =>
+        services.AddSingleton<ElevatedWorkerOneCServiceController>(_ =>
             new ElevatedWorkerOneCServiceController(ElevatedWorkerPaths.ResolveWorkerPath()));
+        services.AddSingleton<IOneCServiceController>(sp => sp.GetRequiredService<ElevatedWorkerOneCServiceController>());
+        services.AddSingleton<IElevatedSessionController>(sp => sp.GetRequiredService<ElevatedWorkerOneCServiceController>());
+        services.AddSingleton<AppNavigationService>();
         services.AddSingleton<AgentComponentPresentationBuilder>();
 
         services.AddSingleton<IOneCServerConnectionStore>(_ => new JsonOneCServerConnectionStore(

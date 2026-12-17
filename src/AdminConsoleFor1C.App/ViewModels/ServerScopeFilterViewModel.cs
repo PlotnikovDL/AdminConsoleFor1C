@@ -16,6 +16,10 @@ public sealed partial class ServerScopeFilterViewModel : ObservableObject
     private Func<Guid?, string?, bool, bool> latestIsUnavailable = static (_, _, _) => false;
     private bool synchronizingSelection;
     private Guid? singleClusterSelectionServerId;
+    private Guid? pendingServerId;
+    private string? pendingClusterUuid;
+    private string? pendingInfobaseUuid;
+    private bool hasPendingScope;
 
     public ServerScopeFilterViewModel(
         string allServersDescription,
@@ -42,17 +46,79 @@ public sealed partial class ServerScopeFilterViewModel : ObservableObject
     [ObservableProperty] public partial string SearchText { get; set; } = string.Empty;
     [ObservableProperty] public partial bool CanEditScope { get; set; }
 
-    public Guid? RefreshServerId => ConnectionFilter?.Id ?? SelectedCluster?.ServerId ?? InfobaseFilter?.ServerId;
+    public Guid? RefreshServerId => (hasPendingScope ? pendingServerId : null)
+        ?? ConnectionFilter?.Id ?? SelectedCluster?.ServerId ?? InfobaseFilter?.ServerId;
 
     public event EventHandler? ScopeChanged;
     public event EventHandler? ConnectionChanged;
 
     public void SelectServer(Guid? id)
-        => ConnectionFilter = ConnectionFilters.FirstOrDefault(f => f.Id == id) ?? ConnectionFilters[0];
+    {
+        ClearPendingScope();
+        ConnectionFilter = ConnectionFilters.FirstOrDefault(f => f.Id == id) ?? ConnectionFilters[0];
+    }
+
+    public void SelectScope(Guid? serverId, string? clusterUuid = null, string? infobaseUuid = null)
+    {
+        pendingServerId = serverId;
+        pendingClusterUuid = string.IsNullOrWhiteSpace(clusterUuid) ? null : clusterUuid.Trim();
+        pendingInfobaseUuid = string.IsNullOrWhiteSpace(infobaseUuid) ? null : infobaseUuid.Trim();
+        hasPendingScope = true;
+
+        var previousServerId = ConnectionFilter?.Id;
+        synchronizingSelection = true;
+        try
+        {
+            SearchText = string.Empty;
+            if (pendingClusterUuid is null) SelectedCluster = ServerClusterFilter.All;
+            if (pendingInfobaseUuid is null) InfobaseFilter = ServerInfobaseFilter.All;
+            singleClusterSelectionServerId = pendingClusterUuid is null ? serverId : null;
+            if (ApplyPendingServer())
+            {
+                RebuildClusterFiltersCore();
+                RebuildInfobaseFiltersCore();
+            }
+        }
+        finally { synchronizingSelection = false; }
+
+        if (ConnectionFilter?.Id != previousServerId)
+            ConnectionChanged?.Invoke(this, EventArgs.Empty);
+        ScopeChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ClearPendingScope()
+    {
+        hasPendingScope = false;
+        pendingServerId = null;
+        pendingClusterUuid = null;
+        pendingInfobaseUuid = null;
+    }
+
+    private bool ApplyPendingServer()
+    {
+        if (!hasPendingScope) return false;
+        if (pendingServerId is null)
+        {
+            ConnectionFilter = ConnectionFilters[0];
+            SelectedConnection = null;
+            if (pendingClusterUuid is null && pendingInfobaseUuid is null)
+                ClearPendingScope();
+            return true;
+        }
+
+        var match = ConnectionFilters.FirstOrDefault(f => f.Id == pendingServerId);
+        if (match is null) return false;
+        ConnectionFilter = match;
+        SelectedConnection = latestConnections.FirstOrDefault(c => c.Profile.Id == match.Id);
+        if (pendingClusterUuid is null && pendingInfobaseUuid is null)
+            ClearPendingScope();
+        return true;
+    }
 
     public void SyncSelectedConnection(ServerConnectionItemViewModel? connection)
     {
         if (synchronizingSelection) return;
+        ClearPendingScope();
         synchronizingSelection = true;
         try
         {
@@ -91,6 +157,7 @@ public sealed partial class ServerScopeFilterViewModel : ObservableObject
             }
             ConnectionFilter = ConnectionFilters.FirstOrDefault(f => f.Id == selectedId) ?? ConnectionFilters[0];
             SelectedConnection = connections.FirstOrDefault(c => c.Profile.Id == ConnectionFilter.Id);
+            ApplyPendingServer();
             RebuildClusterFiltersCore();
             RebuildInfobaseFiltersCore();
         }
@@ -152,6 +219,21 @@ public sealed partial class ServerScopeFilterViewModel : ObservableObject
         }
         SelectedCluster = matching ?? ServerClusterFilter.All;
 
+        if (hasPendingScope && pendingClusterUuid is not null)
+        {
+            var pendingCluster = Clusters.FirstOrDefault(c =>
+                (pendingServerId is null || c.ServerId == pendingServerId)
+                && UuidEquals(c.ClusterUuid, pendingClusterUuid));
+            if (pendingCluster is not null)
+            {
+                SelectedCluster = pendingCluster;
+                singleClusterSelectionServerId = null;
+                pendingClusterUuid = null;
+                if (pendingInfobaseUuid is null)
+                    ClearPendingScope();
+            }
+        }
+
         if (singleClusterSelectionServerId is { } serverId
             && SelectedConnection is { IsConnected: true } server
             && server.Profile.Id == serverId
@@ -208,11 +290,25 @@ public sealed partial class ServerScopeFilterViewModel : ObservableObject
             matching = selected;
         }
         InfobaseFilter = matching ?? ServerInfobaseFilter.All;
+
+        if (hasPendingScope && pendingInfobaseUuid is not null)
+        {
+            var pendingInfobase = InfobaseFilters.FirstOrDefault(f =>
+                (pendingServerId is null || f.ServerId == pendingServerId)
+                && (pendingClusterUuid is null || UuidEquals(f.ClusterUuid, pendingClusterUuid))
+                && UuidEquals(f.InfobaseUuid, pendingInfobaseUuid));
+            if (pendingInfobase is not null)
+            {
+                InfobaseFilter = pendingInfobase;
+                ClearPendingScope();
+            }
+        }
     }
 
     partial void OnConnectionFilterChanged(ServerConnectionFilter? value)
     {
         if (synchronizingSelection) return;
+        ClearPendingScope();
         synchronizingSelection = true;
         try
         {
@@ -229,6 +325,7 @@ public sealed partial class ServerScopeFilterViewModel : ObservableObject
     partial void OnSelectedClusterChanged(ServerClusterFilter? value)
     {
         if (synchronizingSelection) return;
+        ClearPendingScope();
         var previousServerId = ConnectionFilter?.Id;
         synchronizingSelection = true;
         try
@@ -250,7 +347,11 @@ public sealed partial class ServerScopeFilterViewModel : ObservableObject
 
     partial void OnInfobaseFilterChanged(ServerInfobaseFilter? value)
     {
-        if (!synchronizingSelection) ScopeChanged?.Invoke(this, EventArgs.Empty);
+        if (!synchronizingSelection)
+        {
+            ClearPendingScope();
+            ScopeChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     partial void OnSearchTextChanged(string value)

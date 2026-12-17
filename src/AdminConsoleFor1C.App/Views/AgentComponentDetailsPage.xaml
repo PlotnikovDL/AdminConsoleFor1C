@@ -102,6 +102,61 @@
                     </CommandBar>
                 </controls:SettingsCard>
 
+                <controls:SettingsCard
+                    Header="Переходы"
+                    Description="Быстрый переход к базам, сеансам и каталогам службы"
+                    Visibility="{Binding SelectedComponentServiceActionsVisibility}">
+                    <controls:SettingsCard.HeaderIcon>
+                        <ic:FluentIcon Icon="Open" IconSize="Size20" IconVariant="Regular" />
+                    </controls:SettingsCard.HeaderIcon>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Click="OpenInfobases_Click"
+                            Visibility="{Binding SelectedComponent.IsServerAgent, Converter={StaticResource BoolToVisibilityConverter}}"
+                            AutomationProperties.AutomationId="ServiceOpenInfobasesButton">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ic:FluentIcon Icon="Database" IconSize="Size16" />
+                                <TextBlock Text="Базы" />
+                            </StackPanel>
+                        </Button>
+                        <Button Click="OpenSessions_Click"
+                            Visibility="{Binding SelectedComponent.IsServerAgent, Converter={StaticResource BoolToVisibilityConverter}}"
+                            AutomationProperties.AutomationId="ServiceOpenSessionsButton">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ic:FluentIcon Icon="People" IconSize="Size16" />
+                                <TextBlock Text="Сеансы" />
+                            </StackPanel>
+                        </Button>
+                        <Button Click="OpenSrvinfo_Click"
+                            Visibility="{Binding SelectedComponent.HasDataDirectory, Converter={StaticResource BoolToVisibilityConverter}}"
+                            ToolTipService.ToolTip="{Binding SelectedComponent.DataDirectory}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ic:FluentIcon Icon="FolderOpen" IconSize="Size16" />
+                                <TextBlock Text="srvinfo" />
+                            </StackPanel>
+                        </Button>
+                        <Button Click="OpenBin_Click"
+                            Visibility="{Binding SelectedComponent.HasBinDirectory, Converter={StaticResource BoolToVisibilityConverter}}"
+                            ToolTipService.ToolTip="{Binding SelectedComponent.BinDirectory}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ic:FluentIcon Icon="AppFolder" IconSize="Size16" />
+                                <TextBlock Text="bin" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </controls:SettingsCard>
+
+                <controls:SettingsCard
+                    Header="Изменение параметров"
+                    Description="Порты, путь к платформе, каталог данных, тип запуска и учётная запись"
+                    Visibility="{Binding SelectedComponent.CanEditService, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <controls:SettingsCard.HeaderIcon>
+                        <ic:FluentIcon Icon="Edit" IconSize="Size20" IconVariant="Regular" />
+                    </controls:SettingsCard.HeaderIcon>
+                    <Button Content="Изменить службу…" Click="EditService_Click"
+                        AutomationProperties.AutomationId="EditServiceButton"
+                        IsEnabled="{Binding CanEditSelectedService}" />
+                </controls:SettingsCard>
+
                 <controls:SettingsCard Header="Удаление службы"
                     Description="Остановить и удалить службу Windows. Можно также удалить её каталог данных."
                     Visibility="{Binding SelectedComponentServiceActionsVisibility}">
