@@ -27,6 +27,7 @@ public sealed partial class CreateInfobaseDialog : ContentDialog
         viewModel.Initialize();
         InitializeComponent();
         XamlRoot = root;
+        AdminDialogHelpers.ApplyTheme(this, root);
         DataContext = viewModel;
         DialogBody.Width = Math.Max(280, Math.Min(700, root.Size.Width - 100));
         Closed += (_, _) => DatabasePassword.Password = "";

@@ -8,17 +8,6 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-    <Page.Resources>
-        <Style
-            x:Key="PageTitleTextBlockStyle"
-            BasedOn="{StaticResource TitleTextBlockStyle}"
-            TargetType="TextBlock">
-            <Setter Property="TextWrapping" Value="NoWrap" />
-            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
-    </Page.Resources>
-
     <ScrollViewer
         x:Name="PageScrollViewer"
         HorizontalScrollBarVisibility="Disabled"
@@ -27,7 +16,7 @@
         VerticalScrollMode="Enabled">
         <Grid
             x:Name="PageLayoutRoot"
-            Padding="48,36,48,48"
+            Padding="{StaticResource AdminConsoleContentPageWidePadding}"
             HorizontalAlignment="Stretch">
             <VisualStateManager.VisualStateGroups>
                 <VisualStateGroup>
@@ -36,9 +25,7 @@
                             <AdaptiveTrigger MinWindowWidth="1180" />
                         </VisualState.StateTriggers>
                         <VisualState.Setters>
-                            <Setter Target="PageLayoutRoot.Padding" Value="48,36,48,48" />
-                            <Setter Target="PageContentHost.HorizontalAlignment" Value="Center" />
-                            <Setter Target="PageContentHost.MinWidth" Value="1000" />
+                            <Setter Target="PageLayoutRoot.Padding" Value="{StaticResource AdminConsoleContentPageWidePadding}" />
                         </VisualState.Setters>
                     </VisualState>
 
@@ -47,17 +34,13 @@
                             <AdaptiveTrigger MinWindowWidth="720" />
                         </VisualState.StateTriggers>
                         <VisualState.Setters>
-                            <Setter Target="PageLayoutRoot.Padding" Value="32,32,32,40" />
-                            <Setter Target="PageContentHost.HorizontalAlignment" Value="Stretch" />
-                            <Setter Target="PageContentHost.MinWidth" Value="0" />
+                            <Setter Target="PageLayoutRoot.Padding" Value="{StaticResource AdminConsoleContentPageMediumPadding}" />
                         </VisualState.Setters>
                     </VisualState>
 
                     <VisualState x:Name="NarrowLayout">
                         <VisualState.Setters>
-                            <Setter Target="PageLayoutRoot.Padding" Value="20,24,20,32" />
-                            <Setter Target="PageContentHost.HorizontalAlignment" Value="Stretch" />
-                            <Setter Target="PageContentHost.MinWidth" Value="0" />
+                            <Setter Target="PageLayoutRoot.Padding" Value="{StaticResource AdminConsoleContentPageNarrowPadding}" />
                         </VisualState.Setters>
                     </VisualState>
                 </VisualStateGroup>
@@ -65,7 +48,7 @@
 
             <Grid
                 x:Name="PageContentHost"
-                MaxWidth="1120"
+                MaxWidth="{StaticResource AdminConsoleContentPageMaxWidth}"
                 HorizontalAlignment="Stretch">
                     <Grid
                         x:Name="PageContent"
@@ -99,7 +82,7 @@
                                 </Grid.ColumnDefinitions>
 
                                 <TextBlock
-                                    Style="{StaticResource PageTitleTextBlockStyle}"
+                                    Style="{StaticResource AdminConsolePageTitleTextBlockStyle}"
                                     Text="{Binding HeaderCurrentTitle}" />
 
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -132,7 +115,8 @@
 
                                     <Button
                                         VerticalAlignment="Center"
-                                        Command="{Binding RefreshCommand}">
+                                        Command="{Binding RefreshCommand}"
+                                        ToolTipService.ToolTip="Обновить список служб (F5)">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <ic:FluentIcon
                                                 Icon="ArrowClockwise"

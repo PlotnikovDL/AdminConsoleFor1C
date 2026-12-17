@@ -42,6 +42,7 @@ public sealed class RollingFileLogger
         this.maxFiles = maxFiles;
     }
 
+    public string LogDirectory => logDirectory;
     public string CurrentLogPath => Path.Combine(logDirectory, $"{filePrefix}.log");
 
     public void Info(string source, string message, params string?[] secrets)

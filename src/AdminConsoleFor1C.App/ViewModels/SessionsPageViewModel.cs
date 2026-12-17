@@ -65,6 +65,7 @@ public sealed partial class SessionsPageViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanManageSelected))]
     [NotifyPropertyChangedFor(nameof(CanRemoveSelected))]
     [NotifyPropertyChangedFor(nameof(SelectedConnectionError))]
+    [NotifyPropertyChangedFor(nameof(ConnectionErrorCount))]
     public partial ServerConnectionItemViewModel? SelectedConnection { get; set; }
 
     [ObservableProperty] public partial bool IsAutoRefreshEnabled { get; set; }
@@ -114,6 +115,8 @@ public sealed partial class SessionsPageViewModel : ObservableObject
         .Where(c => !string.IsNullOrWhiteSpace(c.Error))
         .Select(c => $"{c.Name}: {c.Error}"));
 
+    public int ConnectionErrorCount => CurrentScope.Count(c => !string.IsNullOrWhiteSpace(c.Error));
+
     public InfoBarSeverity ConnectionErrorSeverity => CurrentScope.Any(c => c.IsConnected)
         ? InfoBarSeverity.Warning : InfoBarSeverity.Error;
 
@@ -122,6 +125,8 @@ public sealed partial class SessionsPageViewModel : ObservableObject
     public string ConnectionWarnings => string.Join("\n", CurrentScope
         .Where(c => !string.IsNullOrWhiteSpace(c.Warning))
         .Select(c => $"{c.Name}: {c.Warning}"));
+
+    public int ConnectionWarningCount => CurrentScope.Count(c => !string.IsNullOrWhiteSpace(c.Warning));
 
     public bool HasConnectionWarning => !string.IsNullOrWhiteSpace(ConnectionWarnings);
 
@@ -540,9 +545,11 @@ public sealed partial class SessionsPageViewModel : ObservableObject
         SessionsRebuilt?.Invoke(this, EventArgs.Empty);
         UpdateStatusText();
         OnPropertyChanged(nameof(SelectedConnectionError));
+        OnPropertyChanged(nameof(ConnectionErrorCount));
         OnPropertyChanged(nameof(HasConnectionError));
         OnPropertyChanged(nameof(ConnectionErrorSeverity));
         OnPropertyChanged(nameof(ConnectionWarnings));
+        OnPropertyChanged(nameof(ConnectionWarningCount));
         OnPropertyChanged(nameof(HasConnectionWarning));
         OnPropertyChanged(nameof(EmptyStateText));
     }

@@ -34,6 +34,42 @@ public static class ServerConnectionPresentation
         return automatic ? SuggestedName(profile.Host, port, machineName) : name;
     }
 
+    public static bool HasDistinctEndpointAddress(string displayName, OneCServerConnectionProfile profile, string machineName)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        if (string.IsNullOrWhiteSpace(displayName))
+            return !string.IsNullOrWhiteSpace(profile.EndpointAddress);
+
+        var trimmed = displayName.Trim();
+        var endpoint = profile.EndpointAddress;
+        var port = profile.EffectivePort;
+        if (trimmed.Equals(endpoint, StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals($"{profile.Host}:{port}", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (IsLocalHost(profile.Host, machineName))
+        {
+            foreach (var host in new[] { machineName, "localhost", "127.0.0.1", "::1" })
+            {
+                if (!string.IsNullOrWhiteSpace(host)
+                    && trimmed.Equals(Address(host, port), StringComparison.OrdinalIgnoreCase))
+                    return false;
+            }
+        }
+
+        return true;
+    }
+
+    public static string FormatServerCellText(OneCServerConnectionProfile profile, string machineName)
+    {
+        var displayName = DisplayName(profile, machineName);
+        if (string.IsNullOrWhiteSpace(displayName))
+            return profile.EndpointAddress;
+        return HasDistinctEndpointAddress(displayName, profile, machineName)
+            ? $"{displayName} ({profile.EndpointAddress})"
+            : displayName;
+    }
+
     public static IEnumerable<T> OrderForDisplay<T>(IEnumerable<T> connections,
         Func<T, OneCServerConnectionProfile> profileSelector, Func<T, bool> localSourceSelector, string machineName)
     {

@@ -49,6 +49,21 @@ public sealed partial class ServerScopeFilterBar : UserControl
         set => SetValue(SearchAutomationIdProperty, value);
     }
 
+    public bool FocusSearch()
+    {
+        if (SearchFilter is null || !SearchFilter.IsEnabled) return false;
+        var focused = SearchFilter.Focus(FocusState.Keyboard);
+        SearchFilter.SelectAll();
+        return focused;
+    }
+
+    public bool TryClearSearch()
+    {
+        if (SearchFilter is null || string.IsNullOrEmpty(SearchFilter.Text)) return false;
+        SearchFilter.Text = string.Empty;
+        return true;
+    }
+
     private static void OnAutomationIdChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is ServerScopeFilterBar bar) bar.ApplyAutomationIds();

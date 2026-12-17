@@ -8,7 +8,7 @@ using Microsoft.UI.Xaml.Media.Animation;
 
 namespace AdminConsoleFor1C.App.Views;
 
-public sealed partial class AgentsPage : Page
+public sealed partial class AgentsPage : Page, ISectionShortcutHandler
 {
     private readonly AgentsPageViewModel viewModel;
     private readonly IElevatedSessionController elevatedSession;
@@ -105,4 +105,29 @@ public sealed partial class AgentsPage : Page
                 Effect = SlideNavigationTransitionEffect.FromLeft
             });
     }
+
+    public bool TryRefresh()
+    {
+        if (!viewModel.RefreshCommand.CanExecute(null)) return false;
+        viewModel.RefreshCommand.Execute(null);
+        return true;
+    }
+
+    public bool TryFocusSearch() => false;
+
+    public bool TryHandleEscape()
+    {
+        if (ContentFrame.Content is AgentComponentDetailsPage
+            && viewModel.TryNavigateToBreadcrumb(new AgentsBreadcrumbItem("Службы", AgentsPageRoute.Overview), out var route))
+        {
+            NavigateToRoute(route);
+            return true;
+        }
+        return false;
+    }
+
+    public bool TryHandleDelete()
+        => ContentFrame.Content is AgentComponentDetailsPage details && details.TryTriggerDelete();
+
+    public bool TryHandleCopy(bool includeHeaders) => false;
 }

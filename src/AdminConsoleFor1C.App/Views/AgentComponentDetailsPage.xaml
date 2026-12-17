@@ -10,21 +10,10 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-    <Page.Resources>
-        <x:Double x:Key="SettingsCardSpacing">4</x:Double>
-
-        <Style
-            x:Key="SettingsSectionHeaderTextBlockStyle"
-            BasedOn="{StaticResource BodyStrongTextBlockStyle}"
-            TargetType="TextBlock">
-            <Setter Property="Margin" Value="1,4,0,6" />
-        </Style>
-    </Page.Resources>
-
     <Grid HorizontalAlignment="Stretch">
         <StackPanel
             HorizontalAlignment="Stretch"
-            Spacing="{StaticResource SettingsCardSpacing}">
+            Spacing="{StaticResource AdminConsoleSettingsCardSpacing}">
                 <InfoBar
                     IsOpen="{Binding HasError}"
                     Message="{Binding ErrorText}"
@@ -41,7 +30,8 @@
                     Visibility="{Binding ServiceOperationInfoBarVisibility}" />
 
                 <TextBlock
-                    Style="{StaticResource SettingsSectionHeaderTextBlockStyle}"
+                    Margin="1,4,0,6"
+                    Style="{StaticResource AdminConsoleSettingsSectionHeaderTextBlockStyle}"
                     Text="Действия" />
 
                 <controls:SettingsCard
@@ -51,7 +41,7 @@
                     Visibility="{Binding SelectedComponentServiceActionsVisibility}">
                     <controls:SettingsCard.HeaderIcon>
                         <ic:FluentIcon
-                            Icon="ServiceBell"
+                            Icon="Server"
                             IconSize="Size20"
                             IconVariant="Regular" />
                     </controls:SettingsCard.HeaderIcon>
@@ -169,12 +159,13 @@
                 </controls:SettingsCard>
 
                 <TextBlock
-                    Style="{StaticResource SettingsSectionHeaderTextBlockStyle}"
+                    Margin="1,12,0,6"
+                    Style="{StaticResource AdminConsoleSettingsSectionHeaderTextBlockStyle}"
                     Text="Параметры службы" />
 
                 <ItemsRepeater ItemsSource="{Binding SelectedComponent.Details}">
                     <ItemsRepeater.Layout>
-                        <StackLayout Spacing="{StaticResource SettingsCardSpacing}" />
+                        <StackLayout Spacing="{StaticResource AdminConsoleSettingsCardSpacing}" />
                     </ItemsRepeater.Layout>
 
                     <ItemsRepeater.ItemTemplate>

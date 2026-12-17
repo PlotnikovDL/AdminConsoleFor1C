@@ -169,6 +169,7 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
         .Where(c => !string.IsNullOrWhiteSpace(c.Error))
         .Select(c => $"{c.Name}: {c.Error}"));
 
+    public int ConnectionErrorCount => ScopedConnections.Count(c => !string.IsNullOrWhiteSpace(c.Error));
     public bool HasConnectionError => !string.IsNullOrWhiteSpace(ConnectionErrors);
     public InfoBarSeverity ConnectionErrorSeverity => ScopedConnections.Any(c => c.IsConnected) ? InfoBarSeverity.Warning : InfoBarSeverity.Error;
 
@@ -176,6 +177,7 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
         .Where(c => !string.IsNullOrWhiteSpace(c.Warning))
         .Select(c => $"{c.Name}: {c.Warning}"));
 
+    public int ConnectionWarningCount => ScopedConnections.Count(c => !string.IsNullOrWhiteSpace(c.Warning));
     public bool HasConnectionWarning => !string.IsNullOrWhiteSpace(ConnectionWarnings);
 
     public string CreationHint
@@ -748,8 +750,8 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
         foreach (var property in new[]
         {
             nameof(ListSummary), nameof(EmptyStateText),
-            nameof(ConnectionErrors), nameof(HasConnectionError), nameof(ConnectionErrorSeverity),
-            nameof(ConnectionWarnings), nameof(HasConnectionWarning),
+            nameof(ConnectionErrors), nameof(ConnectionErrorCount), nameof(HasConnectionError), nameof(ConnectionErrorSeverity),
+            nameof(ConnectionWarnings), nameof(ConnectionWarningCount), nameof(HasConnectionWarning),
             nameof(CanCreate), nameof(CreationHint),
             nameof(CanMutateSelectedInfobase), nameof(MutationBlockedHint), nameof(HasMutationBlockedHint)
         })
@@ -868,6 +870,8 @@ public sealed record ServerInfobaseRow(OneCServerConnectionProfile Profile, OneC
     public string DescriptionText => Infobase.DescriptionText;
     public string ServerText => ServerConnectionPresentation.DisplayName(Profile, Environment.MachineName);
     public string EndpointAddress => Profile.EndpointAddress;
+    public bool HasDistinctEndpoint => ServerConnectionPresentation.HasDistinctEndpointAddress(ServerText, Profile, Environment.MachineName);
+    public string ServerCellText => ServerConnectionPresentation.FormatServerCellText(Profile, Environment.MachineName);
     public string ServerDetails => $"{Profile.EndpointLabel} · Платформа: {Profile.PlatformVersion}";
     public string PlatformText => Profile.PlatformVersion;
     public string ClusterDisplayText => ServerDataScopePresentation.ClusterCaption(Cluster.NameText, Cluster.AddressText);

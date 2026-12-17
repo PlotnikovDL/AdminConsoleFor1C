@@ -4,6 +4,23 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <x:Double x:Key="AdminConsoleSettingsCardSpacing">4</x:Double>
+    <x:Double x:Key="AdminConsoleContentPageMaxWidth">1120</x:Double>
+
+    <!-- Unified top padding (24px in wide/medium, 20px in narrow) keeps page titles aligned across sections. -->
+    <Thickness x:Key="AdminConsoleContentPageWidePadding">36,24,36,36</Thickness>
+    <Thickness x:Key="AdminConsoleContentPageMediumPadding">24,24,24,28</Thickness>
+    <Thickness x:Key="AdminConsoleContentPageNarrowPadding">16,20,16,24</Thickness>
+    <Thickness x:Key="AdminConsoleWorkspacePagePadding">24,24,24,16</Thickness>
+    <Thickness x:Key="AdminConsoleWorkspacePageNarrowPadding">16,20,16,12</Thickness>
+
+    <Style
+        x:Key="AdminConsolePageTitleTextBlockStyle"
+        BasedOn="{StaticResource TitleTextBlockStyle}"
+        TargetType="TextBlock">
+        <Setter Property="TextWrapping" Value="NoWrap" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
 
     <Style
         x:Key="AdminConsoleSettingsSectionHeaderTextBlockStyle"
@@ -22,11 +39,104 @@
     </Style>
 
     <Style
+        x:Key="AdminConsoleSummaryStatusNeutralTextBlockStyle"
+        BasedOn="{StaticResource AdminConsoleSummaryStatusTextBlockStyle}"
+        TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleSummaryStatusSuccessTextBlockStyle"
+        BasedOn="{StaticResource AdminConsoleSummaryStatusTextBlockStyle}"
+        TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleSummaryStatusAttentionTextBlockStyle"
+        BasedOn="{StaticResource AdminConsoleSummaryStatusTextBlockStyle}"
+        TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCautionBrush}" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleSummaryStatusCriticalTextBlockStyle"
+        BasedOn="{StaticResource AdminConsoleSummaryStatusTextBlockStyle}"
+        TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+    </Style>
+
+    <Style
         x:Key="AdminConsoleSummaryMetricTextBlockStyle"
         BasedOn="{StaticResource CaptionTextBlockStyle}"
         TargetType="TextBlock">
         <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
         <Setter Property="HorizontalAlignment" Value="Right" />
         <Setter Property="TextWrapping" Value="NoWrap" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleTableCellTextStyle"
+        TargetType="TextBlock">
+        <Setter Property="Margin" Value="12,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="TextWrapping" Value="NoWrap" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleTableCellStrongTextStyle"
+        BasedOn="{StaticResource AdminConsoleTableCellTextStyle}"
+        TargetType="TextBlock">
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleTableCellTabularTextStyle"
+        BasedOn="{StaticResource AdminConsoleTableCellTextStyle}"
+        TargetType="TextBlock">
+        <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleTableCellRightTabularTextStyle"
+        BasedOn="{StaticResource AdminConsoleTableCellTabularTextStyle}"
+        TargetType="TextBlock">
+        <Setter Property="TextAlignment" Value="Right" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleDetailLabelTextBlockStyle"
+        BasedOn="{StaticResource CaptionTextBlockStyle}"
+        TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleDetailValueTextBlockStyle"
+        BasedOn="{StaticResource BodyTextBlockStyle}"
+        TargetType="TextBlock">
+        <Setter Property="IsTextSelectionEnabled" Value="True" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleDetailCardBorderStyle"
+        TargetType="Border">
+        <Setter Property="Padding" Value="12" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+        <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleIconButtonStyle"
+        TargetType="Button">
+        <Setter Property="Padding" Value="7" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
     </Style>
 </ResourceDictionary>

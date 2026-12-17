@@ -10,7 +10,7 @@ public sealed class PooledRasSessionFactory : IOneCRasSessionFactory, IAsyncDisp
     private static readonly TimeSpan DefaultCleanupInterval = TimeSpan.FromSeconds(30);
 
     private readonly IOneCRasSessionFactory inner;
-    private readonly TimeSpan idleTtl;
+    private TimeSpan idleTtl;
     private readonly TimeProvider timeProvider;
     private readonly object sync = new();
     private readonly Dictionary<string, PooledEntry> activeEntries = new(StringComparer.Ordinal);
@@ -39,6 +39,28 @@ public sealed class PooledRasSessionFactory : IOneCRasSessionFactory, IAsyncDisp
     public int ActivePoolCount
     {
         get { lock (sync) return activeEntries.Count; }
+    }
+
+    public TimeSpan IdleTtl
+    {
+        get { lock (sync) return idleTtl; }
+    }
+
+    public void UpdateIdleTtl(TimeSpan newIdleTtl)
+    {
+        if (newIdleTtl <= TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(newIdleTtl), "Время жизни пула RAS должно быть положительным.");
+
+        var changed = false;
+        lock (sync)
+        {
+            if (disposed || idleTtl == newIdleTtl) return;
+            idleTtl = newIdleTtl;
+            changed = true;
+        }
+
+        if (changed)
+            OnCleanupTick(this);
     }
 
     public async Task<IOneCRasSession> OpenAsync(OneCServerConnectionProfile profile, CancellationToken cancellationToken)

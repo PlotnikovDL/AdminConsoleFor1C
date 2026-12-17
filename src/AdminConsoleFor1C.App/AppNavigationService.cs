@@ -6,9 +6,17 @@ public sealed class AppNavigationService
 {
     public event Action<AdminConsoleSection, object?>? NavigationRequested;
 
+    public AdminConsoleSection CurrentSection { get; private set; } = AdminConsoleSection.Agents;
+
+    internal void SetCurrentSection(AdminConsoleSection section)
+        => CurrentSection = section;
+
     public void NavigateToInfobases(Guid? serverId = null)
         => NavigationRequested?.Invoke(AdminConsoleSection.Infobases, new ScopeNavigationRequest(serverId));
 
     public void NavigateToSessions(Guid? serverId = null, string? clusterUuid = null, string? infobaseUuid = null)
         => NavigationRequested?.Invoke(AdminConsoleSection.Sessions, new ScopeNavigationRequest(serverId, clusterUuid, infobaseUuid));
+
+    public void NavigateToSettings()
+        => NavigationRequested?.Invoke(AdminConsoleSection.Settings, null);
 }

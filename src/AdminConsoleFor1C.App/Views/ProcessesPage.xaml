@@ -10,26 +10,6 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-    <Page.Resources>
-        <x:Double x:Key="SettingsCardSpacing">4</x:Double>
-
-        <Style
-            x:Key="SettingsSectionHeaderTextBlockStyle"
-            BasedOn="{StaticResource BodyStrongTextBlockStyle}"
-            TargetType="TextBlock">
-            <Setter Property="Margin" Value="1,8,0,4" />
-        </Style>
-
-        <Style
-            x:Key="PageTitleTextBlockStyle"
-            BasedOn="{StaticResource TitleTextBlockStyle}"
-            TargetType="TextBlock">
-            <Setter Property="TextWrapping" Value="NoWrap" />
-            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
-    </Page.Resources>
-
     <ScrollViewer
         HorizontalScrollBarVisibility="Disabled"
         HorizontalScrollMode="Disabled"
@@ -37,7 +17,7 @@
         VerticalScrollMode="Enabled">
         <Grid
             x:Name="PageLayoutRoot"
-            Padding="40,32,40,40"
+            Padding="{StaticResource AdminConsoleContentPageWidePadding}"
             HorizontalAlignment="Stretch">
             <VisualStateManager.VisualStateGroups>
                 <VisualStateGroup>
@@ -46,7 +26,7 @@
                             <AdaptiveTrigger MinWindowWidth="1180" />
                         </VisualState.StateTriggers>
                         <VisualState.Setters>
-                            <Setter Target="PageLayoutRoot.Padding" Value="40,32,40,40" />
+                            <Setter Target="PageLayoutRoot.Padding" Value="{StaticResource AdminConsoleContentPageWidePadding}" />
                         </VisualState.Setters>
                     </VisualState>
 
@@ -55,20 +35,21 @@
                             <AdaptiveTrigger MinWindowWidth="720" />
                         </VisualState.StateTriggers>
                         <VisualState.Setters>
-                            <Setter Target="PageLayoutRoot.Padding" Value="28,28,28,36" />
+                            <Setter Target="PageLayoutRoot.Padding" Value="{StaticResource AdminConsoleContentPageMediumPadding}" />
                         </VisualState.Setters>
                     </VisualState>
 
                     <VisualState x:Name="NarrowLayout">
                         <VisualState.Setters>
-                            <Setter Target="PageLayoutRoot.Padding" Value="16,20,16,28" />
+                            <Setter Target="PageLayoutRoot.Padding" Value="{StaticResource AdminConsoleContentPageNarrowPadding}" />
                         </VisualState.Setters>
                     </VisualState>
                 </VisualStateGroup>
             </VisualStateManager.VisualStateGroups>
 
             <Grid
-                MaxWidth="1180"
+                x:Name="PageContentHost"
+                MaxWidth="{StaticResource AdminConsoleContentPageMaxWidth}"
                 HorizontalAlignment="Stretch">
                 <StackPanel
                     HorizontalAlignment="Stretch"
@@ -84,21 +65,23 @@
                         </Grid.ColumnDefinitions>
 
                         <TextBlock
-                            Style="{StaticResource PageTitleTextBlockStyle}"
+                            Style="{StaticResource AdminConsolePageTitleTextBlockStyle}"
                             Text="Процессы" />
 
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                             <ToggleButton
+                                x:Name="AutoRefreshToggle"
                                 IsChecked="{Binding IsAutoRefreshEnabled, Mode=TwoWay}"
-                                ToolTipService.ToolTip="Обновлять список процессов и загрузку CPU каждые 5 секунд">
+                                ToolTipService.ToolTip="Обновлять список процессов и загрузку CPU автоматически">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <ic:FluentIcon Icon="ArrowSync" IconSize="Size16" />
-                                    <TextBlock Text="Авто (5 с)" />
+                                    <TextBlock x:Name="AutoRefreshLabel" Text="Авто (5 с)" />
                                 </StackPanel>
                             </ToggleButton>
                             <Button
                                 VerticalAlignment="Center"
-                                Command="{Binding RefreshCommand}">
+                                Command="{Binding RefreshCommand}"
+                                ToolTipService.ToolTip="Обновить список процессов (F5)">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <ic:FluentIcon
                                         Icon="ArrowClockwise"
@@ -166,9 +149,10 @@
                             SelectedItem="{Binding SelectedKindFilter, Mode=TwoWay}"
                             AutomationProperties.AutomationId="ProcessKindFilter" />
                         <TextBox
+                            x:Name="ProcessSearchBox"
                             Grid.Column="1"
                             Header="Поиск"
-                            PlaceholderText="PID, имя, служба, порт или версия"
+                            PlaceholderText="PID, имя, служба, порт или версия (Ctrl+F)"
                             Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             AutomationProperties.AutomationId="ProcessSearchBox" />
                         <ComboBox
@@ -181,7 +165,8 @@
                     </Grid>
 
                     <TextBlock
-                        Style="{StaticResource SettingsSectionHeaderTextBlockStyle}"
+                        Margin="1,8,0,4"
+                        Style="{StaticResource AdminConsoleSettingsSectionHeaderTextBlockStyle}"
                         Text="Процессы 1С" />
 
                     <controls:SettingsCard
@@ -205,7 +190,7 @@
                         ItemsSource="{Binding Processes}"
                         Visibility="{Binding ProcessesListVisibility}">
                         <ItemsRepeater.Layout>
-                            <StackLayout Spacing="{StaticResource SettingsCardSpacing}" />
+                            <StackLayout Spacing="{StaticResource AdminConsoleSettingsCardSpacing}" />
                         </ItemsRepeater.Layout>
 
                         <ItemsRepeater.ItemTemplate>
@@ -242,9 +227,7 @@
                                                 <TextBlock HorizontalAlignment="Right" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding RoleText}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                                             </StackPanel>
                                             <Button
-                                                Padding="7"
-                                                Background="Transparent"
-                                                BorderThickness="0"
+                                                Style="{StaticResource AdminConsoleIconButtonStyle}"
                                                 Click="TerminateProcess_Click"
                                                 ToolTipService.ToolTip="Завершить процесс…"
                                                 AutomationProperties.Name="Завершить процесс">

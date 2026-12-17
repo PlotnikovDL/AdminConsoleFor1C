@@ -6,6 +6,13 @@ namespace AdminConsoleFor1C.Infrastructure.Services;
 
 public sealed class WindowsOneCAdministrationToolInventory : IOneCAdministrationToolInventory
 {
+    private readonly Func<IReadOnlyList<string>>? additionalDirectoriesProvider;
+
+    public WindowsOneCAdministrationToolInventory(Func<IReadOnlyList<string>>? additionalDirectoriesProvider = null)
+    {
+        this.additionalDirectoriesProvider = additionalDirectoriesProvider;
+    }
+
     public Task<IReadOnlyList<OneCAdministrationToolInfo>> GetToolsAsync(
         IReadOnlyCollection<string> knownExecutablePaths,
         CancellationToken cancellationToken = default)
@@ -13,13 +20,13 @@ public sealed class WindowsOneCAdministrationToolInventory : IOneCAdministration
         return Task.Run(() => GetTools(knownExecutablePaths, cancellationToken), cancellationToken);
     }
 
-    private static IReadOnlyList<OneCAdministrationToolInfo> GetTools(
+    private IReadOnlyList<OneCAdministrationToolInfo> GetTools(
         IReadOnlyCollection<string> knownExecutablePaths,
         CancellationToken cancellationToken)
     {
         var toolsByPath = new Dictionary<string, OneCAdministrationToolInfo>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var directory in GetCandidateDirectories(knownExecutablePaths))
+        foreach (var directory in GetCandidateDirectories(knownExecutablePaths, GetAdditionalDirectories()))
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -35,13 +42,32 @@ public sealed class WindowsOneCAdministrationToolInventory : IOneCAdministration
             .ToList();
     }
 
-    private static IEnumerable<string> GetCandidateDirectories(IReadOnlyCollection<string> knownExecutablePaths)
+    private IReadOnlyList<string> GetAdditionalDirectories()
+    {
+        try
+        {
+            return additionalDirectoriesProvider?.Invoke() ?? [];
+        }
+        catch (Exception)
+        {
+            return [];
+        }
+    }
+
+    private static IEnumerable<string> GetCandidateDirectories(
+        IReadOnlyCollection<string> knownExecutablePaths,
+        IReadOnlyList<string> additionalDirectories)
     {
         var directories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var executablePath in knownExecutablePaths)
         {
             AddDirectoryFromExecutablePath(directories, executablePath);
+        }
+
+        foreach (var extra in additionalDirectories)
+        {
+            AddAdditionalDirectory(directories, extra);
         }
 
         foreach (var root in GetProgramFiles1CRoots())
@@ -61,6 +87,23 @@ public sealed class WindowsOneCAdministrationToolInventory : IOneCAdministration
         }
 
         return directories;
+    }
+
+    private static void AddAdditionalDirectory(HashSet<string> directories, string? rawPath)
+    {
+        if (string.IsNullOrWhiteSpace(rawPath) || !Directory.Exists(rawPath))
+        {
+            return;
+        }
+
+        var full = GetFullPath(rawPath);
+        AddDirectory(directories, full);
+        AddDirectory(directories, Path.Combine(full, "bin"));
+
+        foreach (var child in SafeEnumerateDirectories(full))
+        {
+            AddDirectory(directories, Path.Combine(child, "bin"));
+        }
     }
 
     private static void AddToolIfExists(

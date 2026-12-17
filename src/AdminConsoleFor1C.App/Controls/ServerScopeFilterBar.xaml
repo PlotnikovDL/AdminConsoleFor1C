@@ -49,6 +49,7 @@
             Grid.Column="3"
             Header="Поиск"
             PlaceholderText="{Binding SearchPlaceholder}"
-            Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+            ToolTipService.ToolTip="Быстрый переход к поиску - Ctrl+F, очистка - Esc" />
     </Grid>
 </UserControl>

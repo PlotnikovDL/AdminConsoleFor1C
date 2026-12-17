@@ -16,6 +16,15 @@ internal static class AdminDialogHelpers
         "Завершение по запросу пользователя."
     ];
 
+    public static ElementTheme ResolveTheme(XamlRoot? xamlRoot)
+        => xamlRoot?.Content is FrameworkElement root ? root.RequestedTheme : ElementTheme.Default;
+
+    public static void ApplyTheme(ContentDialog dialog, XamlRoot? xamlRoot)
+    {
+        ArgumentNullException.ThrowIfNull(dialog);
+        dialog.RequestedTheme = ResolveTheme(xamlRoot);
+    }
+
     public static async Task<OneCInfobaseCredentials?> PromptInfobaseCredentialsAsync(
         XamlRoot xamlRoot,
         string infobaseName,
@@ -34,9 +43,7 @@ internal static class AdminDialogHelpers
         var note = new TextBlock
         {
             Text = "Учётные данные хранятся только в памяти до закрытия приложения и не записываются в server-connections.json.",
-            TextWrapping = TextWrapping.Wrap,
-            Style = (Style)Microsoft.UI.Xaml.Application.Current.Resources["CaptionTextBlockStyle"],
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Microsoft.UI.Xaml.Application.Current.Resources["TextFillColorSecondaryBrush"]
+            Style = (Style)Microsoft.UI.Xaml.Application.Current.Resources["AdminConsoleDetailLabelTextBlockStyle"]
         };
 
         var panel = new StackPanel { Spacing = 12, MinWidth = 360 };
@@ -48,6 +55,7 @@ internal static class AdminDialogHelpers
         var dialog = new ContentDialog
         {
             XamlRoot = xamlRoot,
+            RequestedTheme = ResolveTheme(xamlRoot),
             Title = "Вход в информационную базу",
             Content = panel,
             PrimaryButtonText = "Применить",
@@ -130,6 +138,7 @@ internal static class AdminDialogHelpers
         var dialog = new ContentDialog
         {
             XamlRoot = xamlRoot,
+            RequestedTheme = ResolveTheme(xamlRoot),
             Title = "Завершить выбранные сеансы?",
             Content = content,
             PrimaryButtonText = "Завершить",
@@ -151,6 +160,7 @@ internal static class AdminDialogHelpers
         var dialog = new ContentDialog
         {
             XamlRoot = xamlRoot,
+            RequestedTheme = ResolveTheme(xamlRoot),
             Title = title,
             Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 480 },
             PrimaryButtonText = primaryButtonText,

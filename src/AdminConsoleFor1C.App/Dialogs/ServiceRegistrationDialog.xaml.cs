@@ -23,6 +23,7 @@ public sealed partial class ServiceRegistrationDialog : ContentDialog
         viewModel = owner.CreateRegistrationViewModel(executablePath, editingService);
         InitializeComponent();
         XamlRoot = root;
+        AdminDialogHelpers.ApplyTheme(this, root);
         DataContext = viewModel;
         DialogContent.Width = Math.Max(280, Math.Min(640, root.Size.Width - 96));
         Loaded += async (_, _) =>

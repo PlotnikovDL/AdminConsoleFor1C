@@ -1,9 +1,13 @@
 using AdminConsoleFor1C.App.Dialogs;
 using AdminConsoleFor1C.App.ViewModels;
+using AdminConsoleFor1C.Application.Services;
 using AdminConsoleFor1C.Core.Administration;
+using AdminConsoleFor1C.Core.Settings;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -13,10 +17,11 @@ using Windows.UI.Core;
 
 namespace AdminConsoleFor1C.App.Views;
 
-public sealed partial class SessionsPage : Page
+public sealed partial class SessionsPage : Page, ISectionShortcutHandler
 {
     private readonly SessionsPageViewModel viewModel = App.Services.GetRequiredService<SessionsPageViewModel>();
-    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(15) };
+    private readonly IAppSettingsStore settingsStore = App.Services.GetRequiredService<IAppSettingsStore>();
+    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(AppSettings.DefaultDataAutoRefreshSeconds) };
     private readonly HashSet<string> preservedSelectionKeys = new(StringComparer.OrdinalIgnoreCase);
     private bool dialogOpen;
     private bool isPageActive;
@@ -29,15 +34,20 @@ public sealed partial class SessionsPage : Page
         EnsureEmptyCornerHeaderWidth();
         SessionsTable.Loaded += (_, _) => EnsureEmptyCornerHeaderWidth();
         DataContext = viewModel;
+        ApplySettings(settingsStore.Current);
         Loaded += async (_, _) =>
         {
             if (isPageActive) return;
             isPageActive = true;
             var generation = ++activationGeneration;
+            settingsStore.SettingsChanged -= SettingsStore_SettingsChanged;
+            settingsStore.SettingsChanged += SettingsStore_SettingsChanged;
+            ApplySettings(settingsStore.Current);
             viewModel.PropertyChanged += ViewModel_Changed;
             viewModel.ScopeConnectionChanged += ViewModel_ScopeConnectionChanged;
             viewModel.SessionsRebuilding += ViewModel_SessionsRebuilding;
             viewModel.SessionsRebuilt += ViewModel_SessionsRebuilt;
+            SyncMessageInfoBar();
             await viewModel.ActivateAsync();
             if (!isPageActive || generation != activationGeneration) return;
             timer.Start();
@@ -48,6 +58,7 @@ public sealed partial class SessionsPage : Page
             isPageActive = false;
             activationGeneration++;
             timer.Stop();
+            settingsStore.SettingsChanged -= SettingsStore_SettingsChanged;
             viewModel.PropertyChanged -= ViewModel_Changed;
             viewModel.ScopeConnectionChanged -= ViewModel_ScopeConnectionChanged;
             viewModel.SessionsRebuilding -= ViewModel_SessionsRebuilding;
@@ -59,6 +70,17 @@ public sealed partial class SessionsPage : Page
                 await viewModel.RefreshScopeCommand.ExecuteAsync(null);
         };
     }
+
+    private void ApplySettings(AppSettings settings)
+    {
+        var seconds = settings.DataAutoRefreshIntervalSeconds;
+        timer.Interval = TimeSpan.FromSeconds(seconds);
+        if (AutoRefresh is not null)
+            ToolTipService.SetToolTip(AutoRefresh, $"Обновлять текущую область каждые {seconds} с с сохранением выделения");
+    }
+
+    private void SettingsStore_SettingsChanged(object? sender, AppSettings settings)
+        => DispatcherQueue?.TryEnqueue(() => ApplySettings(settings));
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
@@ -115,7 +137,15 @@ public sealed partial class SessionsPage : Page
 
     private void ViewModel_Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is null or nameof(SessionsPageViewModel.HasMessage))
+            SyncMessageInfoBar();
         if (!restoringSelection) UpdateSelection();
+    }
+
+    private void SyncMessageInfoBar()
+    {
+        if (MessageInfoBar is not null && MessageInfoBar.IsOpen != viewModel.HasMessage)
+            MessageInfoBar.IsOpen = viewModel.HasMessage;
     }
 
     private void Sessions_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -134,27 +164,19 @@ public sealed partial class SessionsPage : Page
             SessionsTable.SetValue(WinUI.TableView.TableView.CellsHorizontalOffsetProperty, 44d);
 
         // WinUI.TableView 1.4.1 ignores CornerButtonMode when SelectionMode=Multiple and sets its built-in
-        // corner checkbox to indeterminate [-] when Items.Count == 0. Keep it hidden and unchecked while empty.
-        SyncBuiltInCornerCheckBox(isEmpty);
+        // corner checkbox to indeterminate [-] when Items.Count == 0. Keep it permanently suppressed because
+        // the labeled SelectAllCheckBox above the table is the single accessible control (AutomationId=SelectAllSessions).
+        SuppressBuiltInCornerCheckBox();
     }
 
-    private void SyncBuiltInCornerCheckBox(bool isEmpty)
+    private void SuppressBuiltInCornerCheckBox()
     {
         var corner = FindDescendantByName<CheckBox>(SessionsTable, "selectAllCheckBox");
         if (corner is null) return;
-        if (isEmpty)
-        {
-            corner.IsChecked = false;
-            corner.Opacity = 0;
-            corner.IsHitTestVisible = false;
-            corner.IsTabStop = false;
-        }
-        else
-        {
-            corner.Opacity = 1;
-            corner.IsHitTestVisible = true;
-            corner.IsTabStop = true;
-        }
+        corner.Opacity = 0;
+        corner.IsHitTestVisible = false;
+        corner.IsTabStop = false;
+        AutomationProperties.SetAccessibilityView(corner, AccessibilityView.Raw);
     }
 
     private static T? FindDescendantByName<T>(DependencyObject root, string name) where T : FrameworkElement
@@ -171,7 +193,10 @@ public sealed partial class SessionsPage : Page
     }
 
     private void MessageInfoBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
-        => viewModel.Message = null;
+    {
+        if (args.Reason == InfoBarCloseReason.CloseButton)
+            viewModel.Message = null;
+    }
 
     private void SelectAll_KeyDown(object sender, KeyRoutedEventArgs e)
     {
@@ -268,6 +293,7 @@ public sealed partial class SessionsPage : Page
             var dialog = new ContentDialog
             {
                 XamlRoot = XamlRoot,
+                RequestedTheme = AdminDialogHelpers.ResolveTheme(XamlRoot),
                 Title = "Удалить подключение?",
                 Content = $"{selected.Name}\n{selected.AddressText}\n\nБудет удалена только запись в этой консоли."
                     + (selected.LocalService is null ? "" : " Локальная служба продолжит отображаться автоматически."),
@@ -281,6 +307,9 @@ public sealed partial class SessionsPage : Page
     }
 
     private async void Terminate_Click(object sender, RoutedEventArgs e)
+        => await TerminateSelectedAsync();
+
+    private async Task TerminateSelectedAsync()
     {
         if (dialogOpen || !viewModel.CanEdit) return;
         var rows = SessionsTable.SelectedItems.OfType<ServerSessionRow>().ToArray();
@@ -294,4 +323,45 @@ public sealed partial class SessionsPage : Page
         }
         finally { dialogOpen = false; }
     }
+
+    public bool TryRefresh()
+    {
+        if (dialogOpen || !viewModel.RefreshScopeCommand.CanExecute(null)) return false;
+        viewModel.RefreshScopeCommand.Execute(null);
+        return true;
+    }
+
+    public bool TryFocusSearch() => ScopeFilterBar?.FocusSearch() == true;
+
+    public bool TryHandleEscape()
+    {
+        if (viewModel.CanCancel)
+        {
+            viewModel.CancelRefreshCommand.Execute(null);
+            return true;
+        }
+        if (SessionsTable?.SelectedItems.Count > 0)
+        {
+            restoringSelection = true;
+            try { SessionsTable.DeselectAll(); }
+            finally
+            {
+                restoringSelection = false;
+                UpdateSelection();
+            }
+            return true;
+        }
+        return ScopeFilterBar?.TryClearSearch() == true;
+    }
+
+    public bool TryHandleDelete()
+    {
+        if (dialogOpen || TerminateButton is null || !TerminateButton.IsEnabled)
+            return false;
+        _ = TerminateSelectedAsync();
+        return true;
+    }
+
+    public bool TryHandleCopy(bool includeHeaders)
+        => SessionsTable is not null && AdminDialogHelpers.CopyTableViewSelection(SessionsTable, includeHeaders);
 }

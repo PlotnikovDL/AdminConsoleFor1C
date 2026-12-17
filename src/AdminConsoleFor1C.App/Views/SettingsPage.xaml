@@ -1,0 +1,392 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="AdminConsoleFor1C.App.Views.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:CommunityToolkit.WinUI.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:ic="using:FluentIcons.WinUI"
+    xmlns:local="using:AdminConsoleFor1C.App.ViewModels"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <ScrollViewer
+        HorizontalScrollBarVisibility="Disabled"
+        HorizontalScrollMode="Disabled"
+        VerticalScrollBarVisibility="Auto"
+        VerticalScrollMode="Enabled">
+        <Grid
+            x:Name="PageLayoutRoot"
+            Padding="{StaticResource AdminConsoleContentPageWidePadding}"
+            HorizontalAlignment="Stretch">
+            <VisualStateManager.VisualStateGroups>
+                <VisualStateGroup>
+                    <VisualState x:Name="WideLayout">
+                        <VisualState.StateTriggers>
+                            <AdaptiveTrigger MinWindowWidth="1180" />
+                        </VisualState.StateTriggers>
+                        <VisualState.Setters>
+                            <Setter Target="PageLayoutRoot.Padding" Value="{StaticResource AdminConsoleContentPageWidePadding}" />
+                        </VisualState.Setters>
+                    </VisualState>
+
+                    <VisualState x:Name="MediumLayout">
+                        <VisualState.StateTriggers>
+                            <AdaptiveTrigger MinWindowWidth="720" />
+                        </VisualState.StateTriggers>
+                        <VisualState.Setters>
+                            <Setter Target="PageLayoutRoot.Padding" Value="{StaticResource AdminConsoleContentPageMediumPadding}" />
+                        </VisualState.Setters>
+                    </VisualState>
+
+                    <VisualState x:Name="NarrowLayout">
+                        <VisualState.Setters>
+                            <Setter Target="PageLayoutRoot.Padding" Value="{StaticResource AdminConsoleContentPageNarrowPadding}" />
+                        </VisualState.Setters>
+                    </VisualState>
+                </VisualStateGroup>
+            </VisualStateManager.VisualStateGroups>
+
+            <Grid
+                x:Name="PageContentHost"
+                MaxWidth="{StaticResource AdminConsoleContentPageMaxWidth}"
+                HorizontalAlignment="Stretch">
+                <StackPanel Spacing="{StaticResource AdminConsoleSettingsCardSpacing}">
+                    <StackPanel Spacing="4" Margin="0,0,0,12">
+                        <TextBlock
+                            Style="{StaticResource AdminConsolePageTitleTextBlockStyle}"
+                            Text="Настройки" />
+                        <TextBlock
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="Оформление, автообновление, таймауты RAS/rac, пути платформы 1С и диагностика"
+                            TextWrapping="WrapWholeWords" />
+                    </StackPanel>
+
+                    <InfoBar
+                        x:Name="LoadWarningInfoBar"
+                        Margin="0,0,0,8"
+                        Closed="LoadWarningInfoBar_Closed"
+                        IsClosable="True"
+                        IsOpen="False"
+                        Message="{Binding LoadWarningText}"
+                        Severity="Warning"
+                        Title="Файл настроек"
+                        Visibility="{Binding LoadWarningVisibility}" />
+
+                    <InfoBar
+                        x:Name="StatusInfoBar"
+                        Margin="0,0,0,8"
+                        Closed="StatusInfoBar_Closed"
+                        IsClosable="True"
+                        IsOpen="False"
+                        Message="{Binding StatusMessage}"
+                        Severity="{Binding StatusSeverity}"
+                        Visibility="{Binding StatusMessageVisibility}" />
+
+                    <TextBlock
+                        Style="{StaticResource AdminConsoleSettingsSectionHeaderTextBlockStyle}"
+                        Text="Внешний вид" />
+
+                    <controls:SettingsCard
+                        Description="Системная тема автоматически следует за параметрами Windows"
+                        Header="Тема приложения">
+                        <controls:SettingsCard.HeaderIcon>
+                            <ic:FluentIcon Icon="DarkTheme" IconSize="Size20" IconVariant="Regular" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <ComboBox
+                            x:Name="ThemeComboBox"
+                            MinWidth="168"
+                            AutomationProperties.AutomationId="SettingsThemeCombo"
+                            ItemsSource="{Binding ThemeOptions}"
+                            SelectedIndex="{Binding SelectedThemeIndex, Mode=TwoWay}" />
+                    </controls:SettingsCard>
+
+                    <TextBlock
+                        Margin="1,16,0,6"
+                        Style="{StaticResource AdminConsoleSettingsSectionHeaderTextBlockStyle}"
+                        Text="Автообновление и таймауты" />
+
+                    <controls:SettingsCard
+                        Description="Период обновления разделов «Информационные базы» и «Сеансы» при включённом автообновлении (от 5 до 3600 с)"
+                        Header="Интервал автообновления ИБ и сеансов (сек)">
+                        <controls:SettingsCard.HeaderIcon>
+                            <ic:FluentIcon Icon="ArrowSync" IconSize="Size20" IconVariant="Regular" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <NumberBox
+                            x:Name="DataAutoRefreshBox"
+                            MinWidth="140"
+                            AutomationProperties.AutomationId="SettingsDataAutoRefreshBox"
+                            LargeChange="15"
+                            Maximum="3600"
+                            Minimum="5"
+                            SmallChange="5"
+                            SpinButtonPlacementMode="Inline"
+                            ValueChanged="DataAutoRefreshBox_ValueChanged" />
+                    </controls:SettingsCard>
+
+                    <controls:SettingsCard
+                        Description="Период обновления списка процессов 1С и замера CPU при включённом автообновлении (от 1 до 3600 с)"
+                        Header="Интервал автообновления процессов (сек)">
+                        <controls:SettingsCard.HeaderIcon>
+                            <ic:FluentIcon Icon="Clock" IconSize="Size20" IconVariant="Regular" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <NumberBox
+                            x:Name="ProcessesAutoRefreshBox"
+                            MinWidth="140"
+                            AutomationProperties.AutomationId="SettingsProcessesAutoRefreshBox"
+                            LargeChange="5"
+                            Maximum="3600"
+                            Minimum="1"
+                            SmallChange="1"
+                            SpinButtonPlacementMode="Inline"
+                            ValueChanged="ProcessesAutoRefreshBox_ValueChanged" />
+                    </controls:SettingsCard>
+
+                    <controls:SettingsExpander
+                        Description="{Binding TimeoutsSummaryText}"
+                        Header="Таймауты и пул RAS"
+                        IsExpanded="False">
+                        <controls:SettingsExpander.HeaderIcon>
+                            <ic:FluentIcon Icon="Timer" IconSize="Size20" IconVariant="Regular" />
+                        </controls:SettingsExpander.HeaderIcon>
+                        <controls:SettingsExpander.Items>
+                            <controls:SettingsCard
+                                Description="Ожидание готовности локально запускаемого ras.exe (от 2 до 120 с)"
+                                Header="Запуск локального RAS (сек)">
+                                <NumberBox
+                                    x:Name="RasStartupTimeoutBox"
+                                    MinWidth="140"
+                                    AutomationProperties.AutomationId="SettingsRasStartupTimeoutBox"
+                                    LargeChange="5"
+                                    Maximum="120"
+                                    Minimum="2"
+                                    SmallChange="1"
+                                    SpinButtonPlacementMode="Inline"
+                                    ValueChanged="RasStartupTimeoutBox_ValueChanged" />
+                            </controls:SettingsCard>
+
+                            <controls:SettingsCard
+                                Description="Ожидание ответа rac.exe для операций чтения, обновлений и завершения сеансов (от 5 до 600 с)"
+                                Header="Выполнение команды rac (сек)">
+                                <NumberBox
+                                    x:Name="RacCommandTimeoutBox"
+                                    MinWidth="140"
+                                    AutomationProperties.AutomationId="SettingsRacCommandTimeoutBox"
+                                    LargeChange="10"
+                                    Maximum="600"
+                                    Minimum="5"
+                                    SmallChange="5"
+                                    SpinButtonPlacementMode="Inline"
+                                    ValueChanged="RacCommandTimeoutBox_ValueChanged" />
+                            </controls:SettingsCard>
+
+                            <controls:SettingsCard
+                                Description="Ожидание команды rac infobase create, включая создание базы данных в СУБД (от 15 до 1800 с)"
+                                Header="Создание информационной базы (сек)">
+                                <NumberBox
+                                    x:Name="RacCreateInfobaseTimeoutBox"
+                                    MinWidth="140"
+                                    AutomationProperties.AutomationId="SettingsRacCreateTimeoutBox"
+                                    LargeChange="30"
+                                    Maximum="1800"
+                                    Minimum="15"
+                                    SmallChange="15"
+                                    SpinButtonPlacementMode="Inline"
+                                    ValueChanged="RacCreateInfobaseTimeoutBox_ValueChanged" />
+                            </controls:SettingsCard>
+
+                            <controls:SettingsCard
+                                Description="Сколько минут неактивный локальный ras.exe удерживается в пуле для повторного использования (от 1 до 60 мин)"
+                                Header="Время хранения RAS в пуле (мин)">
+                                <NumberBox
+                                    x:Name="RasPoolIdleTtlBox"
+                                    MinWidth="140"
+                                    AutomationProperties.AutomationId="SettingsRasPoolTtlBox"
+                                    LargeChange="5"
+                                    Maximum="60"
+                                    Minimum="1"
+                                    SmallChange="1"
+                                    SpinButtonPlacementMode="Inline"
+                                    ValueChanged="RasPoolIdleTtlBox_ValueChanged" />
+                            </controls:SettingsCard>
+                        </controls:SettingsExpander.Items>
+                    </controls:SettingsExpander>
+
+                    <TextBlock
+                        Margin="1,16,0,6"
+                        Style="{StaticResource AdminConsoleSettingsSectionHeaderTextBlockStyle}"
+                        Text="Каталоги платформы 1С" />
+
+                    <controls:SettingsCard
+                        Description="{Binding DirectoriesSummaryText}"
+                        Header="Дополнительные каталоги 1cv8"
+                        Visibility="{Binding EmptyDirectoriesVisibility}">
+                        <controls:SettingsCard.HeaderIcon>
+                            <ic:FluentIcon Icon="FolderOpen" IconSize="Size20" IconVariant="Regular" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <Button
+                            AutomationProperties.AutomationId="SettingsAddPlatformDirButton"
+                            Click="AddPlatformDirectory_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ic:FluentIcon Icon="Add" IconSize="Size16" />
+                                <TextBlock Text="Добавить каталог…" />
+                            </StackPanel>
+                        </Button>
+                    </controls:SettingsCard>
+
+                    <controls:SettingsExpander
+                        Description="{Binding DirectoriesSummaryText}"
+                        Header="Дополнительные каталоги 1cv8"
+                        IsExpanded="True"
+                        ItemsSource="{Binding AdditionalDirectories}"
+                        Visibility="{Binding AdditionalDirectoriesVisibility}">
+                        <controls:SettingsExpander.HeaderIcon>
+                            <ic:FluentIcon Icon="FolderOpen" IconSize="Size20" IconVariant="Regular" />
+                        </controls:SettingsExpander.HeaderIcon>
+                        <Button
+                            AutomationProperties.AutomationId="SettingsAddPlatformDirExpanderButton"
+                            Click="AddPlatformDirectory_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ic:FluentIcon Icon="Add" IconSize="Size16" />
+                                <TextBlock Text="Добавить каталог…" />
+                            </StackPanel>
+                        </Button>
+                        <controls:SettingsExpander.ItemTemplate>
+                            <DataTemplate x:DataType="local:PlatformDirectoryItemViewModel">
+                                <controls:SettingsCard
+                                    Description="{Binding StatusText}"
+                                    Header="{Binding Path}">
+                                    <controls:SettingsCard.HeaderIcon>
+                                        <ic:FluentIcon Icon="Folder" IconSize="Size20" IconVariant="Regular" />
+                                    </controls:SettingsCard.HeaderIcon>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <Button
+                                            AutomationProperties.Name="Открыть каталог"
+                                            Click="OpenPlatformDirectory_Click"
+                                            Style="{StaticResource AdminConsoleIconButtonStyle}"
+                                            ToolTipService.ToolTip="Открыть в Проводнике"
+                                            Visibility="{Binding OpenButtonVisibility}">
+                                            <ic:FluentIcon Icon="Open" IconSize="Size16" />
+                                        </Button>
+                                        <Button
+                                            AutomationProperties.Name="Удалить каталог"
+                                            Click="RemovePlatformDirectory_Click"
+                                            Style="{StaticResource AdminConsoleIconButtonStyle}"
+                                            ToolTipService.ToolTip="Удалить из списка">
+                                            <ic:FluentIcon Icon="Delete" IconSize="Size16" />
+                                        </Button>
+                                    </StackPanel>
+                                </controls:SettingsCard>
+                            </DataTemplate>
+                        </controls:SettingsExpander.ItemTemplate>
+                    </controls:SettingsExpander>
+
+                    <TextBlock
+                        Margin="1,16,0,6"
+                        Style="{StaticResource AdminConsoleSettingsSectionHeaderTextBlockStyle}"
+                        Text="Диагностика и сброс" />
+
+                    <controls:SettingsCard
+                        Description="{Binding LogsDirectoryPath}"
+                        Header="Журнал работы приложения">
+                        <controls:SettingsCard.HeaderIcon>
+                            <ic:FluentIcon Icon="DocumentText" IconSize="Size20" IconVariant="Regular" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <Button
+                            AutomationProperties.AutomationId="SettingsOpenLogsButton"
+                            Click="OpenLogs_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ic:FluentIcon Icon="FolderOpen" IconSize="Size16" />
+                                <TextBlock Text="Открыть логи" />
+                            </StackPanel>
+                        </Button>
+                    </controls:SettingsCard>
+
+                    <controls:SettingsCard
+                        Description="{Binding SettingsFilePath}"
+                        Header="Файл настроек">
+                        <controls:SettingsCard.HeaderIcon>
+                            <ic:FluentIcon Icon="Settings" IconSize="Size20" IconVariant="Regular" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <Button
+                            AutomationProperties.AutomationId="SettingsOpenFolderButton"
+                            Click="OpenSettingsFolder_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ic:FluentIcon Icon="FolderOpen" IconSize="Size16" />
+                                <TextBlock Text="Открыть папку" />
+                            </StackPanel>
+                        </Button>
+                    </controls:SettingsCard>
+
+                    <controls:SettingsCard
+                        Description="Восстанавливает тему, интервалы, таймауты и список дополнительных каталогов. Подключения и пароли не затрагиваются."
+                        Header="Сбросить настройки">
+                        <controls:SettingsCard.HeaderIcon>
+                            <ic:FluentIcon Icon="ArrowReset" IconSize="Size20" IconVariant="Regular" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <Button
+                            AutomationProperties.AutomationId="SettingsResetButton"
+                            Click="ResetSettings_Click"
+                            Content="Сбросить…" />
+                    </controls:SettingsCard>
+
+                    <TextBlock
+                        Margin="1,16,0,6"
+                        Style="{StaticResource AdminConsoleSettingsSectionHeaderTextBlockStyle}"
+                        Text="О программе" />
+
+                    <controls:SettingsExpander
+                        Description="{Binding AboutDescription}"
+                        Header="Центр администрирования 1С"
+                        IsExpanded="True">
+                        <controls:SettingsExpander.HeaderIcon>
+                            <ic:FluentIcon Icon="Info" IconSize="Size20" IconVariant="Regular" />
+                        </controls:SettingsExpander.HeaderIcon>
+                        <TextBlock
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            IsTextSelectionEnabled="True"
+                            Text="{Binding VersionText}"
+                            Typography.NumeralAlignment="Tabular" />
+                        <controls:SettingsExpander.Items>
+                            <controls:SettingsCard
+                                Description="{Binding UpdateStatusText}"
+                                Header="Проверка релизов GitHub">
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <ProgressRing
+                                        Width="18"
+                                        Height="18"
+                                        IsActive="{Binding IsCheckingUpdates}"
+                                        Visibility="{Binding UpdateProgressVisibility}" />
+                                    <HyperlinkButton
+                                        Click="OpenReleaseLink_Click"
+                                        Content="{Binding UpdateReleaseLinkText}"
+                                        Padding="4,2"
+                                        Visibility="{Binding UpdateReleaseLinkVisibility}" />
+                                    <Button
+                                        AutomationProperties.AutomationId="SettingsCheckUpdatesButton"
+                                        Command="{Binding CheckUpdatesCommand}"
+                                        Content="Проверить обновления" />
+                                </StackPanel>
+                            </controls:SettingsCard>
+
+                            <controls:SettingsCard
+                                Description="F5 - обновить · Ctrl+F - поиск · Esc - отмена / закрыть детали / сбросить выделение · Delete - удалить или завершить (с подтверждением) · Ctrl+C / Ctrl+Shift+C - копировать строки"
+                                Header="Горячие клавиши" />
+
+                            <controls:SettingsCard
+                                Description="Исходный код, релизы и отслеживание ошибок"
+                                Header="Ссылки">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <HyperlinkButton Click="OpenRepository_Click" Content="GitHub" Padding="4,2" />
+                                    <HyperlinkButton Click="OpenReleases_Click" Content="Релизы" Padding="4,2" />
+                                    <HyperlinkButton Click="OpenIssues_Click" Content="Сообщить об ошибке" Padding="4,2" />
+                                    <HyperlinkButton Click="OpenLicense_Click" Content="Лицензия MIT" Padding="4,2" />
+                                </StackPanel>
+                            </controls:SettingsCard>
+                        </controls:SettingsExpander.Items>
+                    </controls:SettingsExpander>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </ScrollViewer>
+</Page>

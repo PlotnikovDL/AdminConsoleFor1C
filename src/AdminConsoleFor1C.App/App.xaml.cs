@@ -1,6 +1,7 @@
 using AdminConsoleFor1C.App.ViewModels;
 using AdminConsoleFor1C.Application.Services;
 using AdminConsoleFor1C.Core.Administration;
+using AdminConsoleFor1C.Core.Settings;
 using AdminConsoleFor1C.Infrastructure.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI;
@@ -52,6 +53,7 @@ public partial class App : Microsoft.UI.Xaml.Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         Logger.Info("App", $"Starting {ApplicationVersion.WindowTitle}.");
+        _ = Services.GetRequiredService<IAppSettingsStore>();
         _window = new MainWindow();
         MainWindowId = _window.AppWindow.Id;
         _window.Closed += OnMainWindowClosed;
@@ -81,10 +83,25 @@ public partial class App : Microsoft.UI.Xaml.Application
             "AdminConsoleFor1C");
 
         services.AddSingleton(Logger);
+        services.AddSingleton<IAppSettingsStore>(_ =>
+        {
+            var store = new JsonAppSettingsStore(
+                Path.Combine(roamingDirectory, "settings.json"),
+                static warning => Logger.Warning("AppSettingsStore", warning));
+            store.Load();
+            return store;
+        });
+        services.AddSingleton<IGitHubReleaseChecker>(_ => new GitHubReleaseChecker(
+            userAgentVersion: ApplicationVersion.DisplayVersion));
         services.AddSingleton<IOneCServiceInventory, WindowsOneCServiceInventory>();
         services.AddSingleton<IOneCProcessInventory, WindowsOneCProcessInventory>();
-        services.AddSingleton<IOneCServiceCandidateInventory, WindowsOneCServiceCandidateInventory>();
-        services.AddSingleton<IOneCAdministrationToolInventory, WindowsOneCAdministrationToolInventory>();
+        services.AddSingleton<IOneCAdministrationToolInventory>(sp =>
+        {
+            var settingsStore = sp.GetRequiredService<IAppSettingsStore>();
+            return new WindowsOneCAdministrationToolInventory(() => settingsStore.Current.AdditionalPlatformDirectories);
+        });
+        services.AddSingleton<IOneCServiceCandidateInventory>(sp =>
+            new WindowsOneCServiceCandidateInventory(sp.GetRequiredService<IOneCAdministrationToolInventory>()));
         services.AddSingleton<IWindowsUserAccountInventory, WindowsUserAccountInventory>();
         services.AddSingleton<ElevatedWorkerOneCServiceController>(_ =>
             new ElevatedWorkerOneCServiceController(ElevatedWorkerPaths.ResolveWorkerPath()));
@@ -104,8 +121,22 @@ public partial class App : Microsoft.UI.Xaml.Application
             Environment.MachineName));
         services.AddSingleton<OneCClusterSnapshotCache>();
 
-        services.AddSingleton<PooledRasSessionFactory>(_ =>
-            new PooledRasSessionFactory(new TemporaryRasSessionFactory(), PooledRasSessionFactory.DefaultIdleTtl));
+        services.AddSingleton<PooledRasSessionFactory>(sp =>
+        {
+            var settingsStore = sp.GetRequiredService<IAppSettingsStore>();
+            var inner = new TemporaryRasSessionFactory(() =>
+            {
+                var current = settingsStore.Current;
+                return new OneCRasTimeoutOptions(
+                    TimeSpan.FromSeconds(current.RasStartupTimeoutSeconds),
+                    TimeSpan.FromSeconds(current.RacCommandTimeoutSeconds),
+                    TimeSpan.FromSeconds(current.RacCreateInfobaseTimeoutSeconds));
+            });
+            var pool = new PooledRasSessionFactory(inner, TimeSpan.FromMinutes(settingsStore.Current.RasPoolIdleTtlMinutes));
+            settingsStore.SettingsChanged += (_, updated) =>
+                pool.UpdateIdleTtl(TimeSpan.FromMinutes(updated.RasPoolIdleTtlMinutes));
+            return pool;
+        });
         services.AddSingleton<IOneCRasSessionFactory>(sp => sp.GetRequiredService<PooledRasSessionFactory>());
         services.AddSingleton<IOneCInfobaseClient, RacInfobaseClient>();
         services.AddSingleton<IOneCServerSessionClient, RacServerSessionClient>();
@@ -129,6 +160,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<SessionsPageViewModel>();
         services.AddTransient<AgentsPageViewModel>();
         services.AddTransient<ProcessesPageViewModel>();
+        services.AddTransient<SettingsPageViewModel>();
 
         return services.BuildServiceProvider(validateScopes: true);
     }

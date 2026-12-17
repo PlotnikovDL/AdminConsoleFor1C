@@ -2,6 +2,7 @@ using AdminConsoleFor1C.App.Dialogs;
 using AdminConsoleFor1C.App.ViewModels;
 using AdminConsoleFor1C.Application.Services;
 using AdminConsoleFor1C.Core.Administration;
+using AdminConsoleFor1C.Core.Settings;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -9,12 +10,13 @@ using Microsoft.UI.Xaml.Navigation;
 
 namespace AdminConsoleFor1C.App.Views;
 
-public sealed partial class InfobasesPage : Page
+public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
 {
     private readonly InfobasesPageViewModel viewModel = App.Services.GetRequiredService<InfobasesPageViewModel>();
     private readonly IOneCServerSessionClient sessionClient = App.Services.GetRequiredService<IOneCServerSessionClient>();
     private readonly AppNavigationService navigationService = App.Services.GetRequiredService<AppNavigationService>();
-    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(15) };
+    private readonly IAppSettingsStore settingsStore = App.Services.GetRequiredService<IAppSettingsStore>();
+    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(AppSettings.DefaultDataAutoRefreshSeconds) };
     private bool dialogOpen;
     private bool isPageActive;
     private bool syncingSelection;
@@ -25,14 +27,19 @@ public sealed partial class InfobasesPage : Page
     {
         InitializeComponent();
         DataContext = viewModel;
+        ApplySettings(settingsStore.Current);
         Loaded += async (_, _) =>
         {
             if (isPageActive) return;
             isPageActive = true;
             var generation = ++activationGeneration;
+            settingsStore.SettingsChanged -= SettingsStore_SettingsChanged;
+            settingsStore.SettingsChanged += SettingsStore_SettingsChanged;
+            ApplySettings(settingsStore.Current);
             viewModel.PropertyChanged += ViewModel_Changed;
             viewModel.InfobasesRebuilding += ViewModel_InfobasesRebuilding;
             viewModel.InfobasesRebuilt += ViewModel_InfobasesRebuilt;
+            SyncMessageInfoBar();
             await viewModel.ActivateAsync();
             if (!isPageActive || generation != activationGeneration) return;
             SyncTableSelectionFromViewModel();
@@ -45,6 +52,7 @@ public sealed partial class InfobasesPage : Page
             isPageActive = false;
             activationGeneration++;
             timer.Stop();
+            settingsStore.SettingsChanged -= SettingsStore_SettingsChanged;
             viewModel.PropertyChanged -= ViewModel_Changed;
             viewModel.InfobasesRebuilding -= ViewModel_InfobasesRebuilding;
             viewModel.InfobasesRebuilt -= ViewModel_InfobasesRebuilt;
@@ -55,6 +63,17 @@ public sealed partial class InfobasesPage : Page
                 await viewModel.RefreshAsync();
         };
     }
+
+    private void ApplySettings(AppSettings settings)
+    {
+        var seconds = settings.DataAutoRefreshIntervalSeconds;
+        timer.Interval = TimeSpan.FromSeconds(seconds);
+        if (AutoRefresh is not null)
+            ToolTipService.SetToolTip(AutoRefresh, $"Обновлять выбранную область каждые {seconds} с, пока раздел открыт. При входе данные обновляются всегда.");
+    }
+
+    private void SettingsStore_SettingsChanged(object? sender, AppSettings settings)
+        => DispatcherQueue?.TryEnqueue(() => ApplySettings(settings));
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
@@ -126,6 +145,14 @@ public sealed partial class InfobasesPage : Page
             SyncLockControlsFromDetails();
         if (e.PropertyName is nameof(InfobasesPageViewModel.SelectedInfobase) && !syncingSelection)
             SyncTableSelectionFromViewModel();
+        if (e.PropertyName is null or nameof(InfobasesPageViewModel.HasMessage))
+            SyncMessageInfoBar();
+    }
+
+    private void SyncMessageInfoBar()
+    {
+        if (MessageInfoBar is not null && MessageInfoBar.IsOpen != viewModel.HasMessage)
+            MessageInfoBar.IsOpen = viewModel.HasMessage;
     }
 
     private void SyncLockControlsFromDetails()
@@ -168,7 +195,10 @@ public sealed partial class InfobasesPage : Page
         => viewModel.SelectedInfobase = null;
 
     private void MessageInfoBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
-        => viewModel.Message = null;
+    {
+        if (args.Reason == InfoBarCloseReason.CloseButton)
+            viewModel.Message = null;
+    }
 
     private async void PromptInfobaseAuth_Click(object sender, RoutedEventArgs e)
     {
@@ -259,6 +289,9 @@ public sealed partial class InfobasesPage : Page
     }
 
     private async void DropInfobase_Click(object sender, RoutedEventArgs e)
+        => await DropInfobaseAsync();
+
+    private async Task DropInfobaseAsync()
     {
         if (dialogOpen || !viewModel.CanMutateSelectedInfobase || viewModel.SelectedInfobase is not { } row) return;
         dialogOpen = true;
@@ -294,6 +327,7 @@ public sealed partial class InfobasesPage : Page
             var dialog = new ContentDialog
             {
                 XamlRoot = XamlRoot,
+                RequestedTheme = AdminDialogHelpers.ResolveTheme(XamlRoot),
                 Title = "Удалить регистрацию ИБ?",
                 Content = content,
                 PrimaryButtonText = "Удалить регистрацию",
@@ -360,6 +394,7 @@ public sealed partial class InfobasesPage : Page
             var dialog = new ContentDialog
             {
                 XamlRoot = XamlRoot,
+                RequestedTheme = AdminDialogHelpers.ResolveTheme(XamlRoot),
                 Title = "Удалить подключение?",
                 Content = $"{selected.Name}\n{selected.AddressText}\n\nБудет удалена только запись в этой консоли."
                     + (selected.LocalService is null ? "" : " Локальная служба продолжит отображаться автоматически."),
@@ -393,4 +428,39 @@ public sealed partial class InfobasesPage : Page
         }
         finally { dialogOpen = false; }
     }
+
+    public bool TryRefresh()
+    {
+        if (dialogOpen || !viewModel.RefreshCommand.CanExecute(null)) return false;
+        viewModel.RefreshCommand.Execute(null);
+        return true;
+    }
+
+    public bool TryFocusSearch() => ScopeFilterBar?.FocusSearch() == true;
+
+    public bool TryHandleEscape()
+    {
+        if (viewModel.CanCancel)
+        {
+            viewModel.CancelRefreshCommand.Execute(null);
+            return true;
+        }
+        if (viewModel.HasSelectedInfobase)
+        {
+            viewModel.SelectedInfobase = null;
+            return true;
+        }
+        return ScopeFilterBar?.TryClearSearch() == true;
+    }
+
+    public bool TryHandleDelete()
+    {
+        if (dialogOpen || !viewModel.CanMutateSelectedInfobase || viewModel.SelectedInfobase is null)
+            return false;
+        _ = DropInfobaseAsync();
+        return true;
+    }
+
+    public bool TryHandleCopy(bool includeHeaders)
+        => InfobasesTable is not null && AdminDialogHelpers.CopyTableViewSelection(InfobasesTable, includeHeaders);
 }

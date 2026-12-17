@@ -30,6 +30,7 @@ public sealed partial class PrepareInfobaseUpdateDialog : ContentDialog
         this.row = row;
         InitializeComponent();
         XamlRoot = root;
+        AdminDialogHelpers.ApplyTheme(this, root);
         DialogRoot.Width = Math.Max(320, Math.Min(700, root.Size.Width - 96));
         TargetSubtitle.Text = $"{row.NameText} · {row.ServerText} · {row.ClusterDisplayText}";
         ActiveSessionsList.ItemsSource = activeSessions;

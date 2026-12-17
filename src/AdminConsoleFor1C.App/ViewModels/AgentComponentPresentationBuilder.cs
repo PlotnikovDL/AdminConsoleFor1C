@@ -107,12 +107,12 @@ public sealed class AgentComponentPresentationBuilder
             },
             Icon = service.Kind switch
             {
-                OneCServiceKind.ServerAgent => Icon.ServiceBell,
+                OneCServiceKind.ServerAgent => Icon.Server,
                 OneCServiceKind.AdministrationServer => Icon.ServerPlay,
                 OneCServiceKind.DebugServer => Icon.DeveloperBoardLightning,
                 OneCServiceKind.RepositoryServer => Icon.Database,
                 OneCServiceKind.StandaloneServer => Icon.ServerMultiple,
-                _ => Icon.ServiceBell
+                _ => Icon.Server
             },
             Details = BuildServiceDetails(service, processes),
             Processes = processItems,
@@ -282,7 +282,7 @@ public sealed class AgentComponentPresentationBuilder
     {
         var details = new List<AgentComponentDetailItemViewModel>();
 
-        AddComponentDetail(details, "Службы Windows", "Отображаемое имя службы", service.DisplayNameText, Icon.ServiceBell, includeEmpty: true);
+        AddComponentDetail(details, "Службы Windows", "Отображаемое имя службы", service.DisplayNameText, Icon.Server, includeEmpty: true);
         AddComponentDetail(details, "Диспетчер задач", "Системное имя службы", service.Name, Icon.TaskListSquare, includeEmpty: true);
         AddComponentDetail(details, "Тип запуска", "Тип запуска службы Windows", service.StartModeDisplayName, Icon.ArrowClockwise);
         AddComponentDetail(details, "Запуск от имени", "Пользователь службы", service.AccountText, Icon.Person);
@@ -326,7 +326,7 @@ public sealed class AgentComponentPresentationBuilder
         if (process.StartedAtUtc is { } startedUtc)
             AddProcessDetail(details, "Запущен", "Локальное время запуска", startedUtc.ToLocalTime().ToString("G"), Icon.CalendarClock);
         AddProcessDetail(details, "Службы Windows", "Отображаемое имя службы",
-            serviceCorrelationAvailable ? process.RelatedServiceDisplayName ?? "Не сопоставлен со службой" : "Сведения о службах недоступны", Icon.ServiceBell);
+            serviceCorrelationAvailable ? process.RelatedServiceDisplayName ?? "Не сопоставлен со службой" : "Сведения о службах недоступны", Icon.Server);
         AddProcessDetail(details, "Диспетчер задач", "Системное имя службы", process.RelatedServiceName ?? "—", Icon.TaskListSquare);
         AddProcessDetail(details, "Владелец", "Пользователь процесса", process.OwnerText, Icon.Person);
         AddProcessDetail(details, "Версия", "Версия платформы 1С", process.VersionText, Icon.AppGeneric);

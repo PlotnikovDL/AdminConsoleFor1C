@@ -1,0 +1,430 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using AdminConsoleFor1C.Application.Services;
+using AdminConsoleFor1C.Core.Settings;
+using AdminConsoleFor1C.Infrastructure.Services;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace AdminConsoleFor1C.App.ViewModels;
+
+public sealed record PlatformDirectoryItemViewModel(string Path, bool Exists)
+{
+    public string StatusText => Exists ? "Каталог доступен" : "Каталог не найден";
+    public Visibility OpenButtonVisibility => Exists ? Visibility.Visible : Visibility.Collapsed;
+}
+
+public sealed partial class SettingsPageViewModel : ObservableObject
+{
+    private readonly IAppSettingsStore settingsStore;
+    private readonly IGitHubReleaseChecker releaseChecker;
+    private readonly RollingFileLogger logger;
+    private CancellationTokenSource? updateCheckCts;
+    private bool suppressPersist;
+
+    public SettingsPageViewModel(
+        IAppSettingsStore settingsStore,
+        IGitHubReleaseChecker releaseChecker,
+        RollingFileLogger logger)
+    {
+        this.settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
+        this.releaseChecker = releaseChecker ?? throw new ArgumentNullException(nameof(releaseChecker));
+        this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        SyncFromStore();
+    }
+
+    public IReadOnlyList<string> ThemeOptions { get; } =
+    [
+        "Системная",
+        "Светлая",
+        "Тёмная"
+    ];
+
+    public ObservableCollection<PlatformDirectoryItemViewModel> AdditionalDirectories { get; } = [];
+
+    public string LogsDirectoryPath => logger.LogDirectory;
+    public string SettingsFilePath => settingsStore.SettingsFilePath;
+    public string SettingsDirectoryPath => Path.GetDirectoryName(settingsStore.SettingsFilePath) ?? settingsStore.SettingsFilePath;
+    public string VersionText => $"Версия {ApplicationVersion.DisplayVersion}";
+    public string AboutDescription => "Службы, процессы, информационные базы и сеансы 1С · Лицензия MIT";
+
+    [ObservableProperty]
+    public partial int SelectedThemeIndex { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TimeoutsSummaryText))]
+    public partial int DataAutoRefreshIntervalSeconds { get; set; } = AppSettings.DefaultDataAutoRefreshSeconds;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TimeoutsSummaryText))]
+    public partial int ProcessesAutoRefreshIntervalSeconds { get; set; } = AppSettings.DefaultProcessesAutoRefreshSeconds;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TimeoutsSummaryText))]
+    public partial int RasStartupTimeoutSeconds { get; set; } = AppSettings.DefaultRasStartupTimeoutSeconds;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TimeoutsSummaryText))]
+    public partial int RacCommandTimeoutSeconds { get; set; } = AppSettings.DefaultRacCommandTimeoutSeconds;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TimeoutsSummaryText))]
+    public partial int RacCreateInfobaseTimeoutSeconds { get; set; } = AppSettings.DefaultRacCreateInfobaseTimeoutSeconds;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TimeoutsSummaryText))]
+    public partial int RasPoolIdleTtlMinutes { get; set; } = AppSettings.DefaultRasPoolIdleTtlMinutes;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasLoadWarning))]
+    [NotifyPropertyChangedFor(nameof(LoadWarningVisibility))]
+    public partial string? LoadWarningText { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasStatusMessage))]
+    [NotifyPropertyChangedFor(nameof(StatusMessageVisibility))]
+    public partial string? StatusMessage { get; set; }
+
+    [ObservableProperty]
+    public partial InfoBarSeverity StatusSeverity { get; set; } = InfoBarSeverity.Informational;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCheckUpdates))]
+    [NotifyPropertyChangedFor(nameof(UpdateProgressVisibility))]
+    public partial bool IsCheckingUpdates { get; set; }
+
+    [ObservableProperty]
+    public partial string UpdateStatusText { get; set; } = "Проверка выполняется только по запросу. Приложение не обращается к GitHub автоматически.";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUpdateReleaseLink))]
+    [NotifyPropertyChangedFor(nameof(UpdateReleaseLinkVisibility))]
+    public partial string? UpdateReleaseUrl { get; set; }
+
+    [ObservableProperty]
+    public partial string UpdateReleaseLinkText { get; set; } = "Открыть релиз";
+
+    public bool HasLoadWarning => !string.IsNullOrWhiteSpace(LoadWarningText);
+    public Visibility LoadWarningVisibility => HasLoadWarning ? Visibility.Visible : Visibility.Collapsed;
+
+    public bool HasStatusMessage => !string.IsNullOrWhiteSpace(StatusMessage);
+    public Visibility StatusMessageVisibility => HasStatusMessage ? Visibility.Visible : Visibility.Collapsed;
+
+    public bool HasAdditionalDirectories => AdditionalDirectories.Count > 0;
+    public Visibility AdditionalDirectoriesVisibility => HasAdditionalDirectories ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility EmptyDirectoriesVisibility => HasAdditionalDirectories ? Visibility.Collapsed : Visibility.Visible;
+
+    public bool CanCheckUpdates => !IsCheckingUpdates;
+    public Visibility UpdateProgressVisibility => IsCheckingUpdates ? Visibility.Visible : Visibility.Collapsed;
+    public bool HasUpdateReleaseLink => !string.IsNullOrWhiteSpace(UpdateReleaseUrl);
+    public Visibility UpdateReleaseLinkVisibility => HasUpdateReleaseLink ? Visibility.Visible : Visibility.Collapsed;
+
+    public string TimeoutsSummaryText =>
+        $"Запуск RAS: {RasStartupTimeoutSeconds} с · rac: {RacCommandTimeoutSeconds} с · создание ИБ: {RacCreateInfobaseTimeoutSeconds} с · пул: {RasPoolIdleTtlMinutes} мин";
+
+    public string DirectoriesSummaryText => AdditionalDirectories.Count == 0
+        ? "По умолчанию сканируются Program Files\\1cv8, Program Files (x86)\\1cv8 и PATH. Можно указать корневую папку 1cv8, каталог версии или bin."
+        : $"Добавлено каталогов: {AdditionalDirectories.Count}. Они сканируются вместе со стандартными путями Program Files\\1cv8 и PATH.";
+
+    public void SyncFromStore()
+    {
+        suppressPersist = true;
+        try
+        {
+            var current = settingsStore.Current;
+            SelectedThemeIndex = current.Theme switch
+            {
+                AppThemePreference.Light => 1,
+                AppThemePreference.Dark => 2,
+                _ => 0
+            };
+            DataAutoRefreshIntervalSeconds = current.DataAutoRefreshIntervalSeconds;
+            ProcessesAutoRefreshIntervalSeconds = current.ProcessesAutoRefreshIntervalSeconds;
+            RasStartupTimeoutSeconds = current.RasStartupTimeoutSeconds;
+            RacCommandTimeoutSeconds = current.RacCommandTimeoutSeconds;
+            RacCreateInfobaseTimeoutSeconds = current.RacCreateInfobaseTimeoutSeconds;
+            RasPoolIdleTtlMinutes = current.RasPoolIdleTtlMinutes;
+            LoadWarningText = settingsStore.LastLoadWarning;
+            RebuildDirectories(current.AdditionalPlatformDirectories);
+        }
+        finally
+        {
+            suppressPersist = false;
+        }
+    }
+
+    public void RefreshDirectoryStatus()
+    {
+        RebuildDirectories(settingsStore.Current.AdditionalPlatformDirectories);
+    }
+
+    partial void OnSelectedThemeIndexChanged(int value)
+    {
+        if (suppressPersist) return;
+        var theme = value switch
+        {
+            1 => AppThemePreference.Light,
+            2 => AppThemePreference.Dark,
+            _ => AppThemePreference.System
+        };
+        PersistUpdate(s => s with { Theme = theme });
+    }
+
+    public int ApplyDataAutoRefresh(double rawValue)
+    {
+        var clamped = NormalizeNumericInput(rawValue, DataAutoRefreshIntervalSeconds, AppSettings.MinDataAutoRefreshSeconds, AppSettings.MaxAutoRefreshSeconds);
+        DataAutoRefreshIntervalSeconds = clamped;
+        PersistUpdate(s => s with { DataAutoRefreshIntervalSeconds = clamped });
+        return clamped;
+    }
+
+    public int ApplyProcessesAutoRefresh(double rawValue)
+    {
+        var clamped = NormalizeNumericInput(rawValue, ProcessesAutoRefreshIntervalSeconds, AppSettings.MinProcessesAutoRefreshSeconds, AppSettings.MaxAutoRefreshSeconds);
+        ProcessesAutoRefreshIntervalSeconds = clamped;
+        PersistUpdate(s => s with { ProcessesAutoRefreshIntervalSeconds = clamped });
+        return clamped;
+    }
+
+    public int ApplyRasStartupTimeout(double rawValue)
+    {
+        var clamped = NormalizeNumericInput(rawValue, RasStartupTimeoutSeconds, AppSettings.MinRasStartupTimeoutSeconds, AppSettings.MaxRasStartupTimeoutSeconds);
+        RasStartupTimeoutSeconds = clamped;
+        PersistUpdate(s => s with { RasStartupTimeoutSeconds = clamped });
+        return clamped;
+    }
+
+    public int ApplyRacCommandTimeout(double rawValue)
+    {
+        var clamped = NormalizeNumericInput(rawValue, RacCommandTimeoutSeconds, AppSettings.MinRacCommandTimeoutSeconds, AppSettings.MaxRacCommandTimeoutSeconds);
+        RacCommandTimeoutSeconds = clamped;
+        PersistUpdate(s => s with { RacCommandTimeoutSeconds = clamped });
+        return clamped;
+    }
+
+    public int ApplyRacCreateInfobaseTimeout(double rawValue)
+    {
+        var clamped = NormalizeNumericInput(rawValue, RacCreateInfobaseTimeoutSeconds, AppSettings.MinRacCreateInfobaseTimeoutSeconds, AppSettings.MaxRacCreateInfobaseTimeoutSeconds);
+        RacCreateInfobaseTimeoutSeconds = clamped;
+        PersistUpdate(s => s with { RacCreateInfobaseTimeoutSeconds = clamped });
+        return clamped;
+    }
+
+    public int ApplyRasPoolIdleTtl(double rawValue)
+    {
+        var clamped = NormalizeNumericInput(rawValue, RasPoolIdleTtlMinutes, AppSettings.MinRasPoolIdleTtlMinutes, AppSettings.MaxRasPoolIdleTtlMinutes);
+        RasPoolIdleTtlMinutes = clamped;
+        PersistUpdate(s => s with { RasPoolIdleTtlMinutes = clamped });
+        return clamped;
+    }
+
+    public void AddPlatformDirectory(string? rawPath)
+    {
+        var normalized = AppSettings.NormalizeDirectories([rawPath ?? string.Empty]).FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            ShowStatus("Укажите корректный путь к каталогу.", InfoBarSeverity.Warning);
+            return;
+        }
+
+        if (settingsStore.Current.AdditionalPlatformDirectories.Any(d => string.Equals(d, normalized, StringComparison.OrdinalIgnoreCase)))
+        {
+            ShowStatus($"Каталог «{normalized}» уже добавлен.", InfoBarSeverity.Informational);
+            return;
+        }
+
+        var updated = PersistUpdate(s => s with
+        {
+            AdditionalPlatformDirectories = s.AdditionalPlatformDirectories.Append(normalized).ToArray()
+        });
+        RebuildDirectories(updated.AdditionalPlatformDirectories);
+        ShowStatus($"Каталог «{normalized}» добавлен. Новые пути учтутся при следующем обновлении служб и подключений.", InfoBarSeverity.Success);
+    }
+
+    public void RemovePlatformDirectory(string path)
+    {
+        var updated = PersistUpdate(s => s with
+        {
+            AdditionalPlatformDirectories = s.AdditionalPlatformDirectories
+                .Where(d => !string.Equals(d, path, StringComparison.OrdinalIgnoreCase))
+                .ToArray()
+        });
+        RebuildDirectories(updated.AdditionalPlatformDirectories);
+    }
+
+    public void ResetToDefaults()
+    {
+        var defaults = new AppSettings();
+        PersistUpdate(s => defaults with
+        {
+            LastSectionTag = s.LastSectionTag,
+            WindowPlacement = s.WindowPlacement
+        });
+        settingsStore.ClearLoadWarning();
+        SyncFromStore();
+        ShowStatus("Настройки сброшены по умолчанию. Сохранённые подключения и пароли не изменены.", InfoBarSeverity.Success);
+    }
+
+    public void OpenLogsDirectory()
+    {
+        try
+        {
+            Directory.CreateDirectory(LogsDirectoryPath);
+            OpenShellTarget(LogsDirectoryPath, "каталог логов");
+        }
+        catch (Exception ex)
+        {
+            ShowStatus($"Не удалось открыть каталог логов «{LogsDirectoryPath}»: {ex.Message}", InfoBarSeverity.Error);
+        }
+    }
+
+    public void OpenSettingsDirectory()
+    {
+        try
+        {
+            Directory.CreateDirectory(SettingsDirectoryPath);
+            OpenShellTarget(SettingsDirectoryPath, "каталог настроек");
+        }
+        catch (Exception ex)
+        {
+            ShowStatus($"Не удалось открыть каталог настроек «{SettingsDirectoryPath}»: {ex.Message}", InfoBarSeverity.Error);
+        }
+    }
+
+    public void OpenDirectory(string path)
+    {
+        if (!Directory.Exists(path))
+        {
+            ShowStatus($"Каталог не найден: {path}", InfoBarSeverity.Warning);
+            RefreshDirectoryStatus();
+            return;
+        }
+        OpenShellTarget(path, "каталог");
+    }
+
+    public void OpenExternalUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)
+            || !Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            ShowStatus("Некорректная ссылка для открытия.", InfoBarSeverity.Warning);
+            return;
+        }
+        OpenShellTarget(uri.AbsoluteUri, "ссылку");
+    }
+
+    [RelayCommand(CanExecute = nameof(CanCheckUpdates))]
+    public async Task CheckUpdatesAsync()
+    {
+        CancelUpdateCheck();
+        var cts = new CancellationTokenSource();
+        updateCheckCts = cts;
+        IsCheckingUpdates = true;
+        UpdateReleaseUrl = null;
+        UpdateStatusText = "Проверка последнего релиза на GitHub…";
+        CheckUpdatesCommand.NotifyCanExecuteChanged();
+
+        try
+        {
+            var result = await releaseChecker.CheckLatestAsync(ApplicationVersion.CurrentVersion, cts.Token);
+            if (cts.IsCancellationRequested) return;
+            UpdateStatusText = result.Message;
+            if (result.IsUpdateAvailable && result.LatestRelease is { } release)
+            {
+                UpdateReleaseUrl = release.ReleaseUrl;
+                UpdateReleaseLinkText = $"Открыть релиз {release.TagName}";
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            UpdateStatusText = "Проверка обновлений отменена.";
+        }
+        catch (Exception ex)
+        {
+            logger.Warning("Settings", $"Release check failed: {ex.Message}");
+            UpdateStatusText = $"Не удалось проверить обновления: {ex.Message}";
+        }
+        finally
+        {
+            if (ReferenceEquals(updateCheckCts, cts))
+                updateCheckCts = null;
+            cts.Dispose();
+            IsCheckingUpdates = false;
+            CheckUpdatesCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    public bool CancelUpdateCheck()
+    {
+        var cts = updateCheckCts;
+        if (cts is null || cts.IsCancellationRequested) return false;
+        try { cts.Cancel(); }
+        catch (ObjectDisposedException) { }
+        return true;
+    }
+
+    public void ShowStatus(string message, InfoBarSeverity severity)
+    {
+        StatusSeverity = severity;
+        StatusMessage = message;
+    }
+
+    public void ClearStatus() => StatusMessage = null;
+
+    public void DismissLoadWarning()
+    {
+        LoadWarningText = null;
+        settingsStore.ClearLoadWarning();
+    }
+
+    private AppSettings PersistUpdate(Func<AppSettings, AppSettings> updater)
+    {
+        if (suppressPersist) return settingsStore.Current;
+        try
+        {
+            var updated = settingsStore.Update(updater);
+            LoadWarningText = settingsStore.LastLoadWarning;
+            return updated;
+        }
+        catch (Exception ex)
+        {
+            logger.Error("Settings", "Failed to save application settings.", ex);
+            ShowStatus($"Не удалось сохранить настройки: {ex.Message}", InfoBarSeverity.Error);
+            return settingsStore.Current;
+        }
+    }
+
+    private void RebuildDirectories(IReadOnlyList<string> directories)
+    {
+        AdditionalDirectories.Clear();
+        foreach (var dir in directories)
+        {
+            var exists = false;
+            try { exists = Directory.Exists(dir); }
+            catch (Exception) { }
+            AdditionalDirectories.Add(new PlatformDirectoryItemViewModel(dir, exists));
+        }
+        OnPropertyChanged(nameof(HasAdditionalDirectories));
+        OnPropertyChanged(nameof(AdditionalDirectoriesVisibility));
+        OnPropertyChanged(nameof(EmptyDirectoriesVisibility));
+        OnPropertyChanged(nameof(DirectoriesSummaryText));
+    }
+
+    private static int NormalizeNumericInput(double rawValue, int fallback, int min, int max)
+        => double.IsFinite(rawValue) ? (int)Math.Clamp(Math.Round(rawValue), min, max) : fallback;
+
+    private void OpenShellTarget(string target, string label)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = target, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            ShowStatus($"Не удалось открыть {label}: {ex.Message}", InfoBarSeverity.Error);
+        }
+    }
+}

@@ -17,6 +17,7 @@ public sealed partial class ServiceDeletionDialog : ContentDialog
         this.service = service;
         InitializeComponent();
         XamlRoot = root;
+        AdminDialogHelpers.ApplyTheme(this, root);
         DataContext = service;
         DeleteData.IsEnabled = service.Kind == OneCServiceKind.ServerAgent && !string.IsNullOrWhiteSpace(service.DataDirectory);
         DeleteData.IsChecked = false;

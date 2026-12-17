@@ -23,7 +23,7 @@
                 Tag="agents">
                 <NavigationViewItem.Icon>
                     <ic:FluentIcon
-                        Icon="ServiceBell"
+                        Icon="Server"
                         IconSize="Size20"
                         IconVariant="Regular" />
                 </NavigationViewItem.Icon>
@@ -54,10 +54,24 @@
             </NavigationViewItem>
 
             <NavigationViewItem
+                x:Name="SessionsNavigationItem"
+                Content="Сеансы"
+                Tag="sessions">
+                <NavigationViewItem.Icon>
+                    <ic:FluentIcon
+                        Icon="People"
+                        IconSize="Size20"
+                        IconVariant="Regular" />
+                </NavigationViewItem.Icon>
+            </NavigationViewItem>
+
+            <!-- Hidden until implemented in the next stage. -->
+            <NavigationViewItem
                 x:Name="ClustersNavigationItem"
                 Content="Кластеры"
-                IsEnabled="False" ToolTipService.ToolTip="Раздел пока недоступен. Кластер для создания базы можно выбрать в разделе «Информационные базы»."
-                Tag="clusters">
+                IsEnabled="False"
+                Tag="clusters"
+                Visibility="Collapsed">
                 <NavigationViewItem.Icon>
                     <ic:FluentIcon
                         Icon="ServerMultiple"
@@ -69,8 +83,9 @@
             <NavigationViewItem
                 x:Name="LicensesNavigationItem"
                 Content="Лицензии"
-                IsEnabled="False" ToolTipService.ToolTip="Раздел пока недоступен."
-                Tag="licenses">
+                IsEnabled="False"
+                Tag="licenses"
+                Visibility="Collapsed">
                 <NavigationViewItem.Icon>
                     <ic:FluentIcon
                         Icon="Key"
@@ -78,16 +93,12 @@
                         IconVariant="Regular" />
                 </NavigationViewItem.Icon>
             </NavigationViewItem>
-            <NavigationViewItem x:Name="SessionsNavigationItem" Content="Сеансы" Tag="sessions">
-                <NavigationViewItem.Icon><ic:FluentIcon Icon="People" IconSize="Size20" IconVariant="Regular" /></NavigationViewItem.Icon>
-            </NavigationViewItem>
         </NavigationView.MenuItems>
 
         <NavigationView.FooterMenuItems>
             <NavigationViewItem
                 x:Name="SettingsNavigationItem"
                 Content="Настройки"
-                IsEnabled="False" ToolTipService.ToolTip="Раздел пока недоступен. Подключения можно изменить в разделах «Информационные базы» и «Сеансы»."
                 Tag="settings">
                 <NavigationViewItem.Icon>
                     <ic:FluentIcon

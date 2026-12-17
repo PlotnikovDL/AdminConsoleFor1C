@@ -24,6 +24,7 @@ public sealed partial class ServerConnectionDialog : ContentDialog
         viewModel = App.CreateConnectionEditorViewModel(profile);
         InitializeComponent();
         XamlRoot = root;
+        AdminDialogHelpers.ApplyTheme(this, root);
         DataContext = viewModel;
         DialogRoot.Width = Math.Max(320, Math.Min(540, root.Size.Width - 100));
         DialogRoot.MaxHeight = Math.Max(320, Math.Min(820, root.Size.Height - 220));

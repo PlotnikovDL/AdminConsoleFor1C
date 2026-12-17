@@ -15,12 +15,31 @@ public interface IOneCRasSessionHealth
     bool IsAlive { get; }
 }
 
+public readonly record struct OneCRasTimeoutOptions(
+    TimeSpan RasStartupTimeout,
+    TimeSpan RacCommandTimeout,
+    TimeSpan RacCreateInfobaseTimeout)
+{
+    public static OneCRasTimeoutOptions Default { get; } = new(
+        TimeSpan.FromSeconds(8),
+        TimeSpan.FromSeconds(20),
+        TimeSpan.FromSeconds(120));
+}
+
 [SupportedOSPlatform("windows")]
 public sealed class TemporaryRasSessionFactory : IOneCRasSessionFactory
 {
     // FreePort releases its listener before RAS binds it; keep concurrent startups from reusing those ports.
     private static readonly SemaphoreSlim startupGate = new(1);
     private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(5);
+    private readonly Func<OneCRasTimeoutOptions> timeoutProvider;
+
+    private static OneCRasTimeoutOptions DefaultTimeoutProvider() => OneCRasTimeoutOptions.Default;
+
+    public TemporaryRasSessionFactory(Func<OneCRasTimeoutOptions>? timeoutProvider = null)
+    {
+        this.timeoutProvider = timeoutProvider ?? DefaultTimeoutProvider;
+    }
 
     public static string GetPlatformVersion(string directory) => GetPlatformVersion(directory, requireRas: true);
 
@@ -48,19 +67,19 @@ public sealed class TemporaryRasSessionFactory : IOneCRasSessionFactory
             throw new InvalidOperationException("Версия платформы в сохранённом каталоге изменилась. Измените подключение.");
 
         if (profile.RasMode == OneCRasConnectionMode.RemoteServer)
-            return new RemoteRasSession(profile);
+            return new RemoteRasSession(profile, timeoutProvider);
 
         await startupGate.WaitAsync(cancellationToken);
         try
         {
-            var session = new TemporaryRasSession(profile);
+            var session = new TemporaryRasSession(profile, timeoutProvider);
             try { await session.StartAsync(cancellationToken); return session; }
             catch { await session.DisposeAsync(); throw; }
         }
         finally { startupGate.Release(); }
     }
 
-    private sealed class RemoteRasSession(OneCServerConnectionProfile profile) : IOneCRasSession, IOneCRasSessionHealth, IDisposable
+    private sealed class RemoteRasSession(OneCServerConnectionProfile profile, Func<OneCRasTimeoutOptions> timeoutProvider) : IOneCRasSession, IOneCRasSessionHealth, IDisposable
     {
         private int disposed;
 
@@ -70,7 +89,7 @@ public sealed class TemporaryRasSessionFactory : IOneCRasSessionFactory
         {
             ObjectDisposedException.ThrowIf(!IsAlive, this);
             using var job = CreateOwnedJob();
-            return await RunRacAsync(job, profile, profile.RasAddress, arguments, static () => false, token);
+            return await RunRacAsync(job, profile, profile.RasAddress, arguments, static () => false, ResolveTimeouts(timeoutProvider), token);
         }
 
         public void Dispose() => Interlocked.Exchange(ref disposed, 1);
@@ -82,7 +101,7 @@ public sealed class TemporaryRasSessionFactory : IOneCRasSessionFactory
         }
     }
 
-    private sealed class TemporaryRasSession(OneCServerConnectionProfile profile) : IOneCRasSession, IOneCRasSessionHealth, IDisposable
+    private sealed class TemporaryRasSession(OneCServerConnectionProfile profile, Func<OneCRasTimeoutOptions> timeoutProvider) : IOneCRasSession, IOneCRasSessionHealth, IDisposable
     {
         private readonly SafeFileHandle job = CreateOwnedJob();
         private Process? ras;
@@ -102,7 +121,8 @@ public sealed class TemporaryRasSessionFactory : IOneCRasSessionFactory
             rasOutput = ras.StandardOutput.ReadToEndAsync();
             rasError = ras.StandardError.ReadToEndAsync();
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-            timeout.CancelAfter(TimeSpan.FromSeconds(8));
+            var startupTimeout = ResolveTimeouts(timeoutProvider).RasStartupTimeout;
+            timeout.CancelAfter(startupTimeout);
             try
             {
                 while (true)
@@ -116,13 +136,13 @@ public sealed class TemporaryRasSessionFactory : IOneCRasSessionFactory
                 if (ras.HasExited) throw new InvalidOperationException("Сервер администрирования завершился: " + await ReadBoundedAsync(rasError, ShutdownTimeout));
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested)
-            { throw new TimeoutException("Сервер администрирования не запустился за 8 секунд."); }
+            { throw new TimeoutException($"Сервер администрирования не запустился за {(int)Math.Ceiling(startupTimeout.TotalSeconds)} с."); }
         }
 
         public Task<string> RunAsync(IReadOnlyList<string> arguments, CancellationToken token)
         {
             if (!IsAlive) throw new InvalidOperationException("Сервер администрирования завершился.");
-            return RunRacAsync(job, profile, $"127.0.0.1:{port}", arguments, () => IsExited(Volatile.Read(ref ras)), token);
+            return RunRacAsync(job, profile, $"127.0.0.1:{port}", arguments, () => IsExited(Volatile.Read(ref ras)), ResolveTimeouts(timeoutProvider), token);
         }
 
         public void Dispose()
@@ -160,17 +180,37 @@ public sealed class TemporaryRasSessionFactory : IOneCRasSessionFactory
         }
     }
 
+    private static OneCRasTimeoutOptions ResolveTimeouts(Func<OneCRasTimeoutOptions> provider)
+    {
+        try
+        {
+            var options = provider();
+            return new OneCRasTimeoutOptions(
+                options.RasStartupTimeout > TimeSpan.Zero ? options.RasStartupTimeout : OneCRasTimeoutOptions.Default.RasStartupTimeout,
+                options.RacCommandTimeout > TimeSpan.Zero ? options.RacCommandTimeout : OneCRasTimeoutOptions.Default.RacCommandTimeout,
+                options.RacCreateInfobaseTimeout > TimeSpan.Zero ? options.RacCreateInfobaseTimeout : OneCRasTimeoutOptions.Default.RacCreateInfobaseTimeout);
+        }
+        catch (Exception)
+        {
+            return OneCRasTimeoutOptions.Default;
+        }
+    }
+
     private static async Task<string> RunRacAsync(
         SafeFileHandle job,
         OneCServerConnectionProfile profile,
         string rasAddress,
         IReadOnlyList<string> arguments,
         Func<bool> isTransportDead,
+        OneCRasTimeoutOptions timeouts,
         CancellationToken token)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-        var seconds = arguments.Count >= 2 && arguments[0] == "infobase" && arguments[1] == "create" ? 120 : 20;
-        timeout.CancelAfter(TimeSpan.FromSeconds(seconds));
+        var commandTimeout = arguments.Count >= 2 && arguments[0] == "infobase" && arguments[1] == "create"
+            ? timeouts.RacCreateInfobaseTimeout
+            : timeouts.RacCommandTimeout;
+        var seconds = (int)Math.Ceiling(commandTimeout.TotalSeconds);
+        timeout.CancelAfter(commandTimeout);
         using var process = StartOwned(job, profile.PlatformDirectory, "rac.exe", new[] { rasAddress }.Concat(arguments));
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
@@ -193,7 +233,7 @@ public sealed class TemporaryRasSessionFactory : IOneCRasSessionFactory
             return text;
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
-        { throw new TimeoutException($"Сервер {profile.EndpointAddress} не ответил за {seconds} секунд."); }
+        { throw new TimeoutException($"Сервер {profile.EndpointAddress} не ответил за {seconds} с."); }
         finally
         {
             await TerminateAndDrainAsync(process, output, error, ShutdownTimeout);

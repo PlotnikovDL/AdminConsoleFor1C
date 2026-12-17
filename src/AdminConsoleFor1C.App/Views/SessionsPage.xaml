@@ -6,30 +6,31 @@
     xmlns:controls="using:AdminConsoleFor1C.App.Controls"
     xmlns:ic="using:FluentIcons.WinUI"
     xmlns:local="using:AdminConsoleFor1C.App.ViewModels"
-    xmlns:tv="using:WinUI.TableView"
-    Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
-    <Page.Resources>
-        <Style x:Key="SessionCellStyle" TargetType="TextBlock">
-            <Setter Property="Margin" Value="12,0" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-            <Setter Property="TextWrapping" Value="NoWrap" />
-        </Style>
-        <Style x:Key="SessionTabularCellStyle" TargetType="TextBlock" BasedOn="{StaticResource SessionCellStyle}">
-            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
-        </Style>
-        <Style x:Key="SessionRightTabularCellStyle" TargetType="TextBlock" BasedOn="{StaticResource SessionTabularCellStyle}">
-            <Setter Property="TextAlignment" Value="Right" />
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
-        </Style>
-    </Page.Resources>
-    <Grid Padding="24,20,24,16" RowSpacing="16">
+    xmlns:tv="using:WinUI.TableView">
+    <Grid x:Name="PageLayoutRoot" Padding="{StaticResource AdminConsoleWorkspacePagePadding}" RowSpacing="16">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="DefaultLayout">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="720" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="PageLayoutRoot.Padding" Value="{StaticResource AdminConsoleWorkspacePagePadding}" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="NarrowLayout">
+                    <VisualState.Setters>
+                        <Setter Target="PageLayoutRoot.Padding" Value="{StaticResource AdminConsoleWorkspacePageNarrowPadding}" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <StackPanel Spacing="4">
-            <TextBlock Text="Сеансы" Style="{StaticResource TitleTextBlockStyle}" />
+            <TextBlock Text="Сеансы" Style="{StaticResource AdminConsolePageTitleTextBlockStyle}" />
             <TextBlock Text="{Binding Status}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <InfoBar IsOpen="{Binding HasDiscoveryError}" Message="{Binding DiscoveryError}" Severity="Warning" IsClosable="False" />
         </StackPanel>
@@ -52,10 +53,10 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <CommandBar Padding="4,0" HorizontalAlignment="Left" Background="Transparent" DefaultLabelPosition="Right" IsDynamicOverflowEnabled="True">
-                    <AppBarButton Label="Обновить" Command="{Binding RefreshScopeCommand}" AutomationProperties.AutomationId="RefreshSessions">
+                    <AppBarButton Label="Обновить" Command="{Binding RefreshScopeCommand}" ToolTipService.ToolTip="Обновить сеансы выбранной области (F5)" AutomationProperties.AutomationId="RefreshSessions">
                         <AppBarButton.Icon><ic:FluentIcon Icon="ArrowClockwise" IconSize="Size20" /></AppBarButton.Icon>
                     </AppBarButton>
-                    <AppBarButton Label="Отмена" Command="{Binding CancelRefreshCommand}" Visibility="{Binding CanCancel, Converter={StaticResource BoolToVisibilityConverter}}" ToolTipService.ToolTip="Остановить текущее обновление" AutomationProperties.AutomationId="CancelRefreshSessions">
+                    <AppBarButton Label="Отмена" Command="{Binding CancelRefreshCommand}" Visibility="{Binding CanCancel, Converter={StaticResource BoolToVisibilityConverter}}" ToolTipService.ToolTip="Остановить текущее обновление (Esc)" AutomationProperties.AutomationId="CancelRefreshSessions">
                         <AppBarButton.Icon><ic:FluentIcon Icon="Dismiss" IconSize="Size20" /></AppBarButton.Icon>
                     </AppBarButton>
                     <AppBarButton Label="Добавить сервер" Click="AddConnection_Click" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="AddServerConnection">
@@ -73,28 +74,44 @@
                         </AppBarButton.Flyout>
                     </AppBarButton>
                     <AppBarToggleButton x:Name="AutoRefresh" Label="Автообновление" IsChecked="{Binding IsAutoRefreshEnabled, Mode=TwoWay}"
-                        ToolTipService.ToolTip="Обновлять текущую область каждые 15 секунд с сохранением выделения">
+                        ToolTipService.ToolTip="Обновлять текущую область автоматически с сохранением выделения">
                         <AppBarToggleButton.Icon><ic:FluentIcon Icon="ArrowSync" IconSize="Size20" /></AppBarToggleButton.Icon>
                     </AppBarToggleButton>
                     <AppBarSeparator />
                     <AppBarButton x:Name="TerminateButton" Label="Завершить" Click="Terminate_Click" IsEnabled="False"
+                        ToolTipService.ToolTip="Завершить выбранные сеансы (Delete)"
                         AutomationProperties.AutomationId="TerminateSelectedSessions">
                         <AppBarButton.Icon><ic:FluentIcon Icon="DismissCircle" IconSize="Size20" /></AppBarButton.Icon>
                     </AppBarButton>
                 </CommandBar>
-                <InfoBar Grid.Row="1" IsOpen="{Binding HasMessage}" Message="{Binding Message}" Severity="{Binding MessageSeverity}" IsClosable="True" Closed="MessageInfoBar_Closed" />
-                <InfoBar Grid.Row="2" IsOpen="{Binding HasConnectionError}" Message="{Binding SelectedConnectionError}"
-                    Severity="{Binding ConnectionErrorSeverity}" IsClosable="False" Title="Подключение" />
-                <InfoBar Grid.Row="3" IsOpen="{Binding HasConnectionWarning}" Message="{Binding ConnectionWarnings}"
-                    Severity="Warning" IsClosable="False" Title="Версия платформы" />
+                <InfoBar x:Name="MessageInfoBar" Grid.Row="1" Margin="12,4,12,4" IsOpen="False" Message="{Binding Message}" Severity="{Binding MessageSeverity}" IsClosable="True" Closed="MessageInfoBar_Closed" Visibility="{Binding HasMessage, Converter={StaticResource BoolToVisibilityConverter}}" />
+                <controls:CollapsibleErrorInfoBar
+                    Grid.Row="2"
+                    Title="Подключение"
+                    IsOpen="{Binding HasConnectionError}"
+                    Message="{Binding SelectedConnectionError}"
+                    Severity="{Binding ConnectionErrorSeverity}"
+                    ItemCount="{Binding ConnectionErrorCount}"
+                    ToggleAutomationId="ToggleSessionConnectionErrors"
+                    CopyAutomationId="CopySessionConnectionErrors" />
+                <controls:CollapsibleErrorInfoBar
+                    Grid.Row="3"
+                    Title="Версия платформы"
+                    IsOpen="{Binding HasConnectionWarning}"
+                    Message="{Binding ConnectionWarnings}"
+                    Severity="Warning"
+                    ItemCount="{Binding ConnectionWarningCount}"
+                    ToggleAutomationId="ToggleSessionConnectionWarnings"
+                    CopyAutomationId="CopySessionConnectionWarnings" />
                 <controls:ServerScopeFilterBar
+                    x:Name="ScopeFilterBar"
                     Grid.Row="4"
                     ClusterAutomationId="SessionClusterFilter"
                     DataContext="{Binding Scope}"
                     InfobaseAutomationId="SessionInfobaseFilter"
                     SearchAutomationId="SessionSearch" />
 
-                <Grid Grid.Row="5" Padding="16,4,16,8" ColumnSpacing="16">
+                <Grid Grid.Row="5" Padding="14,4,16,8" ColumnSpacing="16">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
@@ -102,8 +119,9 @@
                     <CheckBox x:Name="SelectAllCheckBox" Content="Выбрать все" IsThreeState="True" Click="SelectAll_Click"
                         KeyDown="SelectAll_KeyDown" MinWidth="0" AutomationProperties.AutomationId="SelectAllSessions" />
                     <TextBlock Grid.Column="1" VerticalAlignment="Center"
-                        Text="Ctrl+C копирует выделенные строки. Нажмите на заголовок колонки для сортировки; ширину и порядок колонок можно менять."
-                        Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                        Text="Ctrl+C копирует строки (с Shift - с заголовками). Клик по заголовку сортирует; ширину и порядок можно менять."
+                        Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                 </Grid>
 
                 <Grid Grid.Row="6" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
@@ -119,7 +137,7 @@
                         CanReorderColumns="True"
                         CanFilterColumns="False"
                         ShowExportOptions="False"
-                        CornerButtonMode="SelectAll"
+                        CornerButtonMode="None"
                         HeadersVisibility="Columns"
                         GridLinesVisibility="Horizontal"
                         HeaderGridLinesVisibility="Vertical"
@@ -132,78 +150,78 @@
                             <tv:TableViewTemplateColumn Header="Пользователь" CanSort="True" SortMemberPath="UserName" ClipboardContentBinding="{Binding UserName}" Width="225" MinWidth="120">
                                 <tv:TableViewTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="local:ServerSessionRow">
-                                        <TextBlock Text="{Binding UserName}" Style="{StaticResource SessionCellStyle}" ToolTipService.ToolTip="{Binding UserName}" />
+                                        <TextBlock Text="{Binding UserName}" Style="{StaticResource AdminConsoleTableCellTextStyle}" ToolTipService.ToolTip="{Binding UserName}" />
                                     </DataTemplate>
                                 </tv:TableViewTemplateColumn.CellTemplate>
                             </tv:TableViewTemplateColumn>
                             <tv:TableViewTemplateColumn Header="База" CanSort="True" SortMemberPath="InfobaseName" ClipboardContentBinding="{Binding InfobaseName}" Width="178" MinWidth="115">
                                 <tv:TableViewTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="local:ServerSessionRow">
-                                        <TextBlock Text="{Binding InfobaseName}" Style="{StaticResource SessionCellStyle}" ToolTipService.ToolTip="{Binding InfobaseName}" />
+                                        <TextBlock Text="{Binding InfobaseName}" Style="{StaticResource AdminConsoleTableCellTextStyle}" ToolTipService.ToolTip="{Binding InfobaseName}" />
                                     </DataTemplate>
                                 </tv:TableViewTemplateColumn.CellTemplate>
                             </tv:TableViewTemplateColumn>
                             <tv:TableViewTemplateColumn Header="Приложение" CanSort="True" SortMemberPath="Application" ClipboardContentBinding="{Binding Application}" Width="142" MinWidth="105">
                                 <tv:TableViewTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="local:ServerSessionRow">
-                                        <TextBlock Text="{Binding Application}" Style="{StaticResource SessionCellStyle}" ToolTipService.ToolTip="{Binding ApplicationTooltip}" />
+                                        <TextBlock Text="{Binding Application}" Style="{StaticResource AdminConsoleTableCellTextStyle}" ToolTipService.ToolTip="{Binding ApplicationTooltip}" />
                                     </DataTemplate>
                                 </tv:TableViewTemplateColumn.CellTemplate>
                             </tv:TableViewTemplateColumn>
-                            <tv:TableViewTextColumn Header="Компьютер" Binding="{Binding Host}" SortMemberPath="Host" Width="130" MinWidth="90" ElementStyle="{StaticResource SessionCellStyle}" />
-                            <tv:TableViewTextColumn Header="Сеанс" Binding="{Binding SessionId}" SortMemberPath="SessionIdNumber" Width="80" MinWidth="68" ElementStyle="{StaticResource SessionRightTabularCellStyle}" />
-                            <tv:TableViewTextColumn Header="Начало" Binding="{Binding StartedAt}" SortMemberPath="StartedAtSort" Width="154" MinWidth="144" ElementStyle="{StaticResource SessionTabularCellStyle}" />
-                            <tv:TableViewTextColumn Header="Активность" Binding="{Binding LastActiveAt}" SortMemberPath="LastActiveAtSort" Width="154" MinWidth="144" ElementStyle="{StaticResource SessionTabularCellStyle}" />
-                            <tv:TableViewTextColumn Header="Блок. СУБД" Binding="{Binding BlockedByDbmsText}" SortMemberPath="BlockedByDbmsValue" Width="108" MinWidth="98" ElementStyle="{StaticResource SessionRightTabularCellStyle}" />
-                            <tv:TableViewTextColumn Header="Блок. 1С" Binding="{Binding BlockedByLsText}" SortMemberPath="BlockedByLsValue" Width="92" MinWidth="82" ElementStyle="{StaticResource SessionRightTabularCellStyle}" />
-                            <tv:TableViewTextColumn Header="Спящий" Binding="{Binding HibernateText}" SortMemberPath="HibernateSort" Width="82" MinWidth="74" ElementStyle="{StaticResource SessionCellStyle}" />
+                            <tv:TableViewTextColumn Header="Компьютер" Binding="{Binding Host}" SortMemberPath="Host" Width="130" MinWidth="90" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
+                            <tv:TableViewTextColumn Header="Сеанс" Binding="{Binding SessionId}" SortMemberPath="SessionIdNumber" Width="80" MinWidth="68" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
+                            <tv:TableViewTextColumn Header="Начало" Binding="{Binding StartedAt}" SortMemberPath="StartedAtSort" Width="154" MinWidth="144" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
+                            <tv:TableViewTextColumn Header="Активность" Binding="{Binding LastActiveAt}" SortMemberPath="LastActiveAtSort" Width="154" MinWidth="144" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
+                            <tv:TableViewTextColumn Header="Блок. СУБД" Binding="{Binding BlockedByDbmsText}" SortMemberPath="BlockedByDbmsValue" Width="108" MinWidth="98" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
+                            <tv:TableViewTextColumn Header="Блок. 1С" Binding="{Binding BlockedByLsText}" SortMemberPath="BlockedByLsValue" Width="92" MinWidth="82" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
+                            <tv:TableViewTextColumn Header="Спящий" Binding="{Binding HibernateText}" SortMemberPath="HibernateSort" Width="82" MinWidth="74" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
                             <tv:TableViewTemplateColumn Header="Вызов" CanSort="True" SortMemberPath="DurationCurrentValue" ClipboardContentBinding="{Binding DurationCurrentText}" Width="86" MinWidth="74">
                                 <tv:TableViewTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="local:ServerSessionRow">
-                                        <TextBlock Text="{Binding DurationCurrentText}" Style="{StaticResource SessionRightTabularCellStyle}" ToolTipService.ToolTip="{Binding DurationTooltip}" />
+                                        <TextBlock Text="{Binding DurationCurrentText}" Style="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" ToolTipService.ToolTip="{Binding DurationTooltip}" />
                                     </DataTemplate>
                                 </tv:TableViewTemplateColumn.CellTemplate>
                             </tv:TableViewTemplateColumn>
                             <tv:TableViewTemplateColumn Header="CPU" CanSort="True" SortMemberPath="CpuTimeValue" ClipboardContentBinding="{Binding CpuTimeText}" Width="86" MinWidth="74">
                                 <tv:TableViewTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="local:ServerSessionRow">
-                                        <TextBlock Text="{Binding CpuTimeText}" Style="{StaticResource SessionRightTabularCellStyle}" ToolTipService.ToolTip="{Binding CpuTimeTooltip}" />
+                                        <TextBlock Text="{Binding CpuTimeText}" Style="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" ToolTipService.ToolTip="{Binding CpuTimeTooltip}" />
                                     </DataTemplate>
                                 </tv:TableViewTemplateColumn.CellTemplate>
                             </tv:TableViewTemplateColumn>
                             <tv:TableViewTemplateColumn Header="RAM" CanSort="True" SortMemberPath="MemoryValue" ClipboardContentBinding="{Binding MemoryText}" Width="90" MinWidth="76">
                                 <tv:TableViewTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="local:ServerSessionRow">
-                                        <TextBlock Text="{Binding MemoryText}" Style="{StaticResource SessionRightTabularCellStyle}" ToolTipService.ToolTip="{Binding MemoryTooltip}" />
+                                        <TextBlock Text="{Binding MemoryText}" Style="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" ToolTipService.ToolTip="{Binding MemoryTooltip}" />
                                     </DataTemplate>
                                 </tv:TableViewTemplateColumn.CellTemplate>
                             </tv:TableViewTemplateColumn>
-                            <tv:TableViewTextColumn Header="Обмен" Binding="{Binding BytesAllText}" SortMemberPath="BytesAllValue" Width="90" MinWidth="76" ElementStyle="{StaticResource SessionRightTabularCellStyle}" />
+                            <tv:TableViewTextColumn Header="Обмен" Binding="{Binding BytesAllText}" SortMemberPath="BytesAllValue" Width="90" MinWidth="76" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
                             <tv:TableViewTemplateColumn Header="IP клиента" CanSort="True" SortMemberPath="ClientIpText" ClipboardContentBinding="{Binding ClientIpText}" Width="156" MinWidth="105">
                                 <tv:TableViewTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="local:ServerSessionRow">
-                                        <TextBlock Text="{Binding ClientIpText}" Style="{StaticResource SessionTabularCellStyle}" ToolTipService.ToolTip="{Binding ClientIpText}" />
+                                        <TextBlock Text="{Binding ClientIpText}" Style="{StaticResource AdminConsoleTableCellTabularTextStyle}" ToolTipService.ToolTip="{Binding ClientIpText}" />
                                     </DataTemplate>
                                 </tv:TableViewTemplateColumn.CellTemplate>
                             </tv:TableViewTemplateColumn>
                             <tv:TableViewTemplateColumn Header="rphost" CanSort="True" SortMemberPath="RphostText" ClipboardContentBinding="{Binding RphostText}" Width="155" MinWidth="110">
                                 <tv:TableViewTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="local:ServerSessionRow">
-                                        <TextBlock Text="{Binding RphostText}" Style="{StaticResource SessionTabularCellStyle}" ToolTipService.ToolTip="{Binding RphostTooltip}" />
+                                        <TextBlock Text="{Binding RphostText}" Style="{StaticResource AdminConsoleTableCellTabularTextStyle}" ToolTipService.ToolTip="{Binding RphostTooltip}" />
                                     </DataTemplate>
                                 </tv:TableViewTemplateColumn.CellTemplate>
                             </tv:TableViewTemplateColumn>
                             <tv:TableViewTemplateColumn Header="Лицензия" CanSort="True" SortMemberPath="LicenseTypeText" ClipboardContentBinding="{Binding LicenseTypeText}" Width="165" MinWidth="105">
                                 <tv:TableViewTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="local:ServerSessionRow">
-                                        <TextBlock Text="{Binding LicenseTypeText}" Style="{StaticResource SessionCellStyle}" ToolTipService.ToolTip="{Binding LicenseTooltip}" />
+                                        <TextBlock Text="{Binding LicenseTypeText}" Style="{StaticResource AdminConsoleTableCellTextStyle}" ToolTipService.ToolTip="{Binding LicenseTooltip}" />
                                     </DataTemplate>
                                 </tv:TableViewTemplateColumn.CellTemplate>
                             </tv:TableViewTemplateColumn>
                             <tv:TableViewTemplateColumn Header="Сервер" CanSort="True" SortMemberPath="ServerText" ClipboardContentBinding="{Binding ServerText}" Width="175" MinWidth="120">
                                 <tv:TableViewTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="local:ServerSessionRow">
-                                        <TextBlock Text="{Binding ServerText}" Style="{StaticResource SessionTabularCellStyle}" ToolTipService.ToolTip="{Binding ServerDetails}" />
+                                        <TextBlock Text="{Binding ServerText}" Style="{StaticResource AdminConsoleTableCellTabularTextStyle}" ToolTipService.ToolTip="{Binding ServerDetails}" />
                                     </DataTemplate>
                                 </tv:TableViewTemplateColumn.CellTemplate>
                             </tv:TableViewTemplateColumn>

@@ -1,15 +1,18 @@
 using AdminConsoleFor1C.App.Dialogs;
 using AdminConsoleFor1C.App.ViewModels;
+using AdminConsoleFor1C.Application.Services;
+using AdminConsoleFor1C.Core.Settings;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 namespace AdminConsoleFor1C.App.Views;
 
-public sealed partial class ProcessesPage : Page
+public sealed partial class ProcessesPage : Page, ISectionShortcutHandler
 {
     private readonly ProcessesPageViewModel viewModel;
-    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(5) };
+    private readonly IAppSettingsStore settingsStore = App.Services.GetRequiredService<IAppSettingsStore>();
+    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(AppSettings.DefaultProcessesAutoRefreshSeconds) };
     private bool isPageActive;
     private bool dialogOpen;
     private bool sampledCpuOnce;
@@ -20,6 +23,7 @@ public sealed partial class ProcessesPage : Page
 
         viewModel = App.Services.GetRequiredService<ProcessesPageViewModel>();
         DataContext = viewModel;
+        ApplySettings(settingsStore.Current);
 
         Loaded += ProcessesPage_Loaded;
         Unloaded += ProcessesPage_Unloaded;
@@ -30,9 +34,28 @@ public sealed partial class ProcessesPage : Page
         };
     }
 
+    private void ApplySettings(AppSettings settings)
+    {
+        var seconds = settings.ProcessesAutoRefreshIntervalSeconds;
+        timer.Interval = TimeSpan.FromSeconds(seconds);
+        if (AutoRefreshLabel is not null)
+            AutoRefreshLabel.Text = $"Авто ({seconds} с)";
+        if (AutoRefreshToggle is not null)
+            ToolTipService.SetToolTip(AutoRefreshToggle, $"Обновлять список процессов и загрузку CPU каждые {seconds} с");
+    }
+
+    private void SettingsStore_SettingsChanged(object? sender, AppSettings settings)
+    {
+        DispatcherQueue?.TryEnqueue(() => ApplySettings(settings));
+    }
+
     private async void ProcessesPage_Loaded(object sender, RoutedEventArgs e)
     {
         isPageActive = true;
+        settingsStore.SettingsChanged -= SettingsStore_SettingsChanged;
+        settingsStore.SettingsChanged += SettingsStore_SettingsChanged;
+        ApplySettings(settingsStore.Current);
+
         await viewModel.RefreshAsync();
         if (!isPageActive) return;
         timer.Start();
@@ -51,6 +74,7 @@ public sealed partial class ProcessesPage : Page
     {
         isPageActive = false;
         timer.Stop();
+        settingsStore.SettingsChanged -= SettingsStore_SettingsChanged;
     }
 
     private async void TerminateProcess_Click(object sender, RoutedEventArgs e)
@@ -80,4 +104,33 @@ public sealed partial class ProcessesPage : Page
             dialogOpen = false;
         }
     }
+
+    public bool TryRefresh()
+    {
+        if (dialogOpen || !viewModel.RefreshCommand.CanExecute(null)) return false;
+        viewModel.RefreshCommand.Execute(null);
+        return true;
+    }
+
+    public bool TryFocusSearch()
+    {
+        if (ProcessSearchBox is null) return false;
+        var focused = ProcessSearchBox.Focus(FocusState.Keyboard);
+        ProcessSearchBox.SelectAll();
+        return focused;
+    }
+
+    public bool TryHandleEscape()
+    {
+        if (!string.IsNullOrEmpty(viewModel.SearchText))
+        {
+            viewModel.SearchText = string.Empty;
+            return true;
+        }
+        return false;
+    }
+
+    public bool TryHandleDelete() => false;
+
+    public bool TryHandleCopy(bool includeHeaders) => false;
 }

@@ -60,6 +60,17 @@ public sealed partial class AgentComponentDetailsPage : Page
     }
 
     private async void DeleteService_Click(object sender, RoutedEventArgs e)
+        => await DeleteServiceAsync();
+
+    internal bool TryTriggerDelete()
+    {
+        if (dialogOpen || DataContext is not AgentsPageViewModel { CanDeleteSelectedService: true, SelectedService: not null })
+            return false;
+        _ = DeleteServiceAsync();
+        return true;
+    }
+
+    private async Task DeleteServiceAsync()
     {
         if (dialogOpen || DataContext is not AgentsPageViewModel { CanDeleteSelectedService: true } viewModel
             || viewModel.SelectedService is not { } service)
