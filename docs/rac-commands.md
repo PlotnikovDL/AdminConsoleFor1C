@@ -9,8 +9,9 @@
 - Кодировка `stdout`/`stderr`: OEM-кодовая страница Windows (`GetOEMCP()`), провайдер `CodePagesEncodingProvider.Instance`.
 - Пароли (`--cluster-pwd`, `--infobase-pwd`, `--db-pwd` и аналогичные флаги `*-pwd`) передаются `rac.exe` через аргументы командной строки - это ограничение самой утилиты `rac.exe` платформы 1С. Консоль маскирует их через `SecretRedactor` и не допускает попадания в UI, логи или сообщения об ошибках; сохранённые пароли шифруются через DPAPI (`CurrentUser`) отдельно от `server-connections.json`.
 - Два режима RAS: `LocalManaged` (локальный `ras.exe` в пуле с TTL 3 минуты через `PooledRasSessionFactory`) и `RemoteServer` (прямое обращение `rac.exe` к уже запущенному `host:1545` без локального `ras.exe`).
-- Проверка версии агента (`rac agent version`): при совпадении `major.minor.release` и расхождении 4-й цифры патча чтение выполняется с предупреждением (практически это работает в режиме `RemoteServer`, когда локальный `rac.exe` обращается к удалённому `ras` более нового/старого патча; в режиме `LocalManaged` сам `ragent` отклоняет соединение от локального `ras.exe` другой сборки); для мутаций (`infobase create`, `session terminate`) сохраняется строгое совпадение всех четырёх цифр.
+- Проверка версии RAS (`rac agent version`): возвращает версию самого `ras`, а не `ragent`; команда появилась в 1С `8.3.16` (на неизвестную подкоманду реальный `rac.exe` завершается с кодом `0` и печатает справку в `stdout`). `RacAgentVersionValidator` запускает `rac agent version` только в режиме `RemoteServer` для платформ `>= 8.3.16`. В режиме `LocalManaged` (версии локальных `rac.exe` и `ras.exe` уже проверены через `FileVersionInfo` в `TemporaryRasSessionFactory.GetPlatformVersion`, а несовпадение с удалённым `ragent` отклоняется на первой рабочей команде, например `cluster list`) и для платформ `< 8.3.16` (включая `RemoteServer`) проверка пропускается - это убирает лишний запуск `rac.exe` на каждом запросе, но в `RemoteServer` для `< 8.3.16` не позволяет заранее проверить расхождение патча удалённого `ras`. Когда проверка выполняется (`RemoteServer`, `>= 8.3.16`), при совпадении `major.minor.release` и расхождении 4-й цифры патча чтение выполняется с предупреждением, а для мутаций (`infobase create`, `infobase update`, `infobase drop`, `session terminate`) требуется строгое совпадение всех четырёх цифр.
 - Формат вывода `rac`: блоки `ключ : значение`, разделённые пустой строкой; строковые значения могут быть в двойных кавычках и содержать переносы строк (обрабатывается в `OneCRacOutputParser.ParseObjects`).
+- При запуске локального `ras.exe` в `LocalManaged` (`TemporaryRasSessionFactory.BuildRasArguments`) нельзя передавать флаги `--monitor-*` (`--monitor-port`, `--monitor-address`, `--monitor-base`): флаг `--monitor-port` появился в 1С `8.3.25` (HTTP-шлюз OpenMetrics) и не даёт запуститься более ранним `ras.exe` (например, `8.3.15`-`8.3.24`). Без флагов `--monitor-*` `ras.exe` (`8.3.25+`) не запускает шлюз мониторинга и не занимает порт `1555`.
 
 ## Команды
 
@@ -18,7 +19,7 @@
 
 Проверено на реальном `rac.exe` платформ 8.3 (8.3.27.2214) и 8.5 (8.5.1.1529):
 
-- Проверка версии агента: `rac <ras> agent version`
+- Проверка версии RAS (с `8.3.16`; возвращает версию самого `ras`, а не `ragent`): `rac <ras> agent version`
 - Список кластеров: `rac <ras> cluster list` (без `--cluster-user`)
 - Сведения о кластере: `rac <ras> cluster info --cluster=<cluster-uuid>`
   - Важно: `cluster info` принимает только `--cluster=<uuid>` (без `--cluster-user` / `--cluster-pwd`).

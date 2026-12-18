@@ -31,7 +31,9 @@ public sealed class InfobaseClientTests
         Assert.Same(profile, Assert.Single(factory.Opened));
         var session = Assert.Single(factory.Sessions);
         Assert.True(session.Disposed);
-        Assert.Equal(4, session.Commands.Count);
+        Assert.Equal(3, session.Commands.Count);
+        Assert.Equal(new[] { "cluster", "list" }, session.Commands[0]);
+        Assert.DoesNotContain(session.Commands, c => c[0] == "agent");
         var command = session.Commands.Last();
         Assert.Contains("--cluster=" + ClusterId, command);
         Assert.Contains("--db-server=sql.test:5432", command);
@@ -64,7 +66,7 @@ public sealed class InfobaseClientTests
     public async Task RejectsDifferentOrUnknownServerVersionBeforeMutation(string version)
     {
         var factory = new FakeFactory(args => args[0] == "agent" ? version : Response(args));
-        var profile = Profile();
+        var profile = Profile() with { RasMode = OneCRasConnectionMode.RemoteServer };
         await Assert.ThrowsAsync<InvalidOperationException>(() => new RacInfobaseClient(factory)
             .CreateAsync(profile, new(profile.Id, Cluster), Options, null, null));
         Assert.Single(Assert.Single(factory.Sessions).Commands);
@@ -76,7 +78,8 @@ public sealed class InfobaseClientTests
     public async Task RejectsDifferentOrUnknownServerVersionBeforeReadingClusters(string version)
     {
         var factory = new FakeFactory(args => args[0] == "agent" ? version : Response(args));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => new RacInfobaseClient(factory).ReadAsync(Profile(), null));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new RacInfobaseClient(factory)
+            .ReadAsync(Profile() with { RasMode = OneCRasConnectionMode.RemoteServer }, null));
         var session = Assert.Single(factory.Sessions);
         Assert.Equal(new[] { "agent", "version" }, Assert.Single(session.Commands));
         Assert.True(session.Disposed);
@@ -229,7 +232,7 @@ public sealed class InfobaseClientTests
     public async Task AllowsPatchMismatchOnReadWithWarningButRejectsOnCreate()
     {
         var factory = new FakeFactory(args => args[0] == "agent" ? "version : 8.3.27.2214" : Response(args));
-        var profile = Profile("8.3.27.2170");
+        var profile = Profile("8.3.27.2170") with { RasMode = OneCRasConnectionMode.RemoteServer };
         var client = new RacInfobaseClient(factory);
 
         var read = await client.ReadDetailedAsync(profile, null);
@@ -237,6 +240,22 @@ public sealed class InfobaseClientTests
         Assert.NotNull(read.Warning);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => client.CreateAsync(profile, new(profile.Id, Cluster), Options, null, null));
+    }
+
+    [Theory]
+    [InlineData(OneCRasConnectionMode.LocalManaged, "8.3.15.1869")]
+    [InlineData(OneCRasConnectionMode.LocalManaged, "8.3.27.2170")]
+    [InlineData(OneCRasConnectionMode.RemoteServer, "8.3.15.1869")]
+    public async Task ReadSkipsAgentVersionInLocalManagedAndBelow8316(OneCRasConnectionMode mode, string version)
+    {
+        var factory = new FakeFactory(args => args[0] == "agent"
+            ? throw new InvalidOperationException("agent version must not be called.")
+            : Response(args));
+        var profile = Profile(version) with { RasMode = mode };
+
+        var clusters = await new RacInfobaseClient(factory).ReadAsync(profile, null);
+        Assert.Single(clusters);
+        Assert.Equal(new[] { "cluster", "list" }, Assert.Single(factory.Sessions).Commands[0]);
     }
 
     private sealed class FakeFactory(Func<IReadOnlyList<string>, string> response, bool throwOnDispose = false) : IOneCRasSessionFactory

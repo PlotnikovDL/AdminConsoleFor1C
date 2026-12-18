@@ -29,7 +29,7 @@ public readonly record struct OneCRasTimeoutOptions(
 [SupportedOSPlatform("windows")]
 public sealed class TemporaryRasSessionFactory : IOneCRasSessionFactory
 {
-    // FreePort releases its listener before RAS binds it; keep concurrent startups from reusing those ports.
+    // FreePort releases its listener before RAS binds it; keep concurrent startups from reusing that port.
     private static readonly SemaphoreSlim startupGate = new(1);
     private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(5);
     private readonly Func<OneCRasTimeoutOptions> timeoutProvider;
@@ -115,9 +115,7 @@ public sealed class TemporaryRasSessionFactory : IOneCRasSessionFactory
         public async Task StartAsync(CancellationToken token)
         {
             port = FreePort();
-            var monitorPort = FreePort();
-            while (monitorPort == port) monitorPort = FreePort();
-            ras = StartOwned(job, profile.PlatformDirectory, "ras.exe", ["cluster", $"--port={port}", $"--monitor-port={monitorPort}", profile.AgentAddress]);
+            ras = StartOwned(job, profile.PlatformDirectory, "ras.exe", BuildRasArguments(port, profile.AgentAddress));
             rasOutput = ras.StandardOutput.ReadToEndAsync();
             rasError = ras.StandardError.ReadToEndAsync();
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -178,6 +176,16 @@ public sealed class TemporaryRasSessionFactory : IOneCRasSessionFactory
             await DrainTaskAsync(output, ShutdownTimeout);
             await DrainTaskAsync(error, ShutdownTimeout);
         }
+    }
+
+    // Omit --monitor-* flags (introduced in 1C 8.3.25 for the unused OpenMetrics HTTP gateway)
+    // so older ras.exe versions (such as 8.3.15-8.3.24) can start and port 1555 stays unbound.
+    internal static string[] BuildRasArguments(int port, string agentAddress)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(port, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(port, 65535);
+        ArgumentException.ThrowIfNullOrWhiteSpace(agentAddress);
+        return ["cluster", $"--port={port}", agentAddress];
     }
 
     private static OneCRasTimeoutOptions ResolveTimeouts(Func<OneCRasTimeoutOptions> provider)

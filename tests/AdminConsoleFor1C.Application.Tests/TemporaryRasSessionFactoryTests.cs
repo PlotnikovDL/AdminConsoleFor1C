@@ -39,4 +39,34 @@ public sealed class TemporaryRasSessionFactoryTests
         using var unstarted = new Process();
         Assert.Null(Record.Exception(() => TemporaryRasSessionFactory.KillOwned(unstarted)));
     }
+
+    [Theory]
+    [InlineData(1545, "srv1.example.test:1540")]
+    [InlineData(49152, "office.test:1540")]
+    [InlineData(1, "198.51.100.10:2540")]
+    [InlineData(65535, "[::1]:1540")]
+    public void BuildRasArguments_OmitsMonitorFlagsAndUsesExactClusterArguments(int port, string agentAddress)
+    {
+        var args = TemporaryRasSessionFactory.BuildRasArguments(port, agentAddress);
+
+        Assert.Equal(["cluster", $"--port={port}", agentAddress], args);
+        Assert.DoesNotContain(args, a => a.StartsWith("--monitor", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(65536)]
+    public void BuildRasArguments_RejectsOutOfRangePort(int port)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => TemporaryRasSessionFactory.BuildRasArguments(port, "srv.test:1540"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void BuildRasArguments_RejectsBlankAgentAddress(string agentAddress)
+    {
+        Assert.Throws<ArgumentException>(() => TemporaryRasSessionFactory.BuildRasArguments(1545, agentAddress));
+    }
 }

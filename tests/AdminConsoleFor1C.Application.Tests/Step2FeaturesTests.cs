@@ -106,7 +106,7 @@ public sealed class Step2FeaturesTests
     public async Task InfobaseClient_UpdateAndDropRejectPatchMismatch()
     {
         var factory = new FakeRasFactory(_ => "version : 8.3.27.2214\n");
-        var profile = Profile("8.3.27.2170");
+        var profile = Profile("8.3.27.2170") with { RasMode = OneCRasConnectionMode.RemoteServer };
         var target = new OneCInfobaseTarget(profile.Id, ClusterId, InfobaseId);
         var client = new RacInfobaseClient(factory);
 

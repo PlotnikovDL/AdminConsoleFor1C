@@ -25,7 +25,8 @@ public sealed class ServerSessionClientTests
         Assert.All(snapshots, snapshot => Assert.Single(Assert.Single(snapshot.Clusters).Sessions));
         Assert.Equal(profiles.Select(p => p.PlatformDirectory), factory.Opened.Select(p => p.PlatformDirectory));
         Assert.All(factory.Sessions, session => Assert.True(session.Disposed));
-        Assert.All(factory.Sessions, session => Assert.Equal(new[] { "agent", "version" }, session.Commands[0]));
+        Assert.All(factory.Sessions, session => Assert.Equal(new[] { "cluster", "list" }, session.Commands[0]));
+        Assert.All(factory.Sessions, session => Assert.DoesNotContain(session.Commands, args => args[0] == "agent"));
         Assert.All(factory.Sessions, session => Assert.Contains(session.Commands, args => args.Contains("--cluster-user=Admin")));
     }
 
@@ -38,13 +39,12 @@ public sealed class ServerSessionClientTests
         var results = await client.TerminateAsync(profile, "test-only", [Target(profile), Target(profile)], "Причина с пробелами");
         Assert.True(Assert.Single(results).Success);
         var commands = Assert.Single(factory.Sessions).Commands;
-        Assert.Equal(3, commands.Count);
-        Assert.Equal(new[] { "agent", "version" }, commands[0]);
-        Assert.Contains("info", commands[1]);
-        Assert.Contains("terminate", commands[2]);
-        Assert.Contains("--session=" + Session, commands[2]);
-        Assert.Contains("--cluster=" + Cluster, commands[2]);
-        Assert.Contains("--error-message=Причина с пробелами", commands[2]);
+        Assert.Equal(2, commands.Count);
+        Assert.Contains("info", commands[0]);
+        Assert.Contains("terminate", commands[1]);
+        Assert.Contains("--session=" + Session, commands[1]);
+        Assert.Contains("--cluster=" + Cluster, commands[1]);
+        Assert.Contains("--error-message=Причина с пробелами", commands[1]);
     }
 
     [Theory]
@@ -54,7 +54,8 @@ public sealed class ServerSessionClientTests
     public async Task RejectsDifferentOrUnknownAgentVersionBeforeReadingSessions(string version)
     {
         var factory = new FakeFactory(_ => throw new InvalidOperationException("Session data must not be requested."), _ => version);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => new RacServerSessionClient(factory).ReadAsync(Profile(), null));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new RacServerSessionClient(factory)
+            .ReadAsync(Profile() with { RasMode = OneCRasConnectionMode.RemoteServer }, null));
         var session = Assert.Single(factory.Sessions);
         Assert.Equal(new[] { "agent", "version" }, Assert.Single(session.Commands));
         Assert.True(session.Disposed);
@@ -67,7 +68,7 @@ public sealed class ServerSessionClientTests
     public async Task RejectsDifferentOrUnknownAgentVersionBeforeTerminatingSessions(string version)
     {
         var factory = new FakeFactory(_ => throw new InvalidOperationException("Session commands must not be sent."), _ => version);
-        var profile = Profile();
+        var profile = Profile() with { RasMode = OneCRasConnectionMode.RemoteServer };
         await Assert.ThrowsAsync<InvalidOperationException>(() => new RacServerSessionClient(factory)
             .TerminateAsync(profile, null, [Target(profile)], "Stop"));
         var session = Assert.Single(factory.Sessions);
@@ -82,7 +83,7 @@ public sealed class ServerSessionClientTests
     {
         const string secret = "version-check-test-secret";
         var factory = new FakeFactory(_ => "", _ => throw new InvalidOperationException("Agent version failed: " + secret));
-        var profile = Profile();
+        var profile = Profile() with { RasMode = OneCRasConnectionMode.RemoteServer };
         var client = new RacServerSessionClient(factory);
         var error = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
         {
@@ -101,7 +102,7 @@ public sealed class ServerSessionClientTests
     public async Task AgentVersionCancellationStopsBeforeSessionCommandsAndClosesBridge(bool terminate)
     {
         var factory = new FakeFactory(_ => "", _ => throw new OperationCanceledException());
-        var profile = Profile();
+        var profile = Profile() with { RasMode = OneCRasConnectionMode.RemoteServer };
         var client = new RacServerSessionClient(factory);
         await Assert.ThrowsAsync<OperationCanceledException>(async () =>
         {
@@ -276,7 +277,7 @@ public sealed class ServerSessionClientTests
         var factory = new FakeFactory(
             args => args[0] == "cluster" ? $"cluster : {Cluster}\nname : C\n" : args[0] == "infobase" ? "" : SessionOutput(),
             _ => "version : 8.3.27.2214");
-        var profile = Profile("8.3.27.2170");
+        var profile = Profile("8.3.27.2170") with { RasMode = OneCRasConnectionMode.RemoteServer };
         var client = new RacServerSessionClient(factory);
 
         var snapshot = await client.ReadAsync(profile, null);

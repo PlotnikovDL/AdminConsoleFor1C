@@ -45,13 +45,21 @@ public sealed class RacServerConnectionTester(IOneCRasSessionFactory factory) : 
                 }
             }
 
+            var reportedVersion = versionCheck.IsVerified || profile.RasMode == OneCRasConnectionMode.LocalManaged
+                ? versionCheck.AgentVersion
+                : null;
             if (authWarning is not null)
             {
-                return new(false, versionCheck.AgentVersion, clusters.Length, authWarning, versionCheck.Warning);
+                return new(false, reportedVersion, clusters.Length, authWarning, versionCheck.Warning);
             }
 
-            var message = $"Подключение успешно ({profile.EndpointLabel}). Версия агента: {versionCheck.AgentVersion}. Кластеров: {clusters.Length}.";
-            return new(true, versionCheck.AgentVersion, clusters.Length, message, versionCheck.Warning);
+            var versionText = versionCheck.IsVerified
+                ? $"Версия RAS: {versionCheck.AgentVersion}"
+                : profile.RasMode == OneCRasConnectionMode.LocalManaged
+                    ? $"Платформа: {versionCheck.AgentVersion}"
+                    : $"Платформа: {versionCheck.AgentVersion} (проверка версии RAS поддерживается с 8.3.16)";
+            var message = $"Подключение успешно ({profile.EndpointLabel}). {versionText}. Кластеров: {clusters.Length}.";
+            return new(true, reportedVersion, clusters.Length, message, versionCheck.Warning);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

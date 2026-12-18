@@ -28,7 +28,7 @@ public sealed class Step3bClustersAndLicensesTests
     [Fact]
     public async Task RacClusterClientReadsClustersWithPatchMismatchWarningAndRedactsErrors()
     {
-        var profile = CreateProfile(version: "8.5.1.1529");
+        var profile = CreateProfile(version: "8.5.1.1529") with { RasMode = OneCRasConnectionMode.RemoteServer };
         var factory = new FakeRasFactory(args => string.Join(' ', args) switch
         {
             "agent version" => "8.5.1.1530",
@@ -213,6 +213,33 @@ public sealed class Step3bClustersAndLicensesTests
         Assert.NotNull(cluster.DetailsMessage);
         Assert.Contains("Серверные лицензии", cluster.DetailsMessage);
         Assert.DoesNotContain("pwd-secret-99", cluster.DetailsMessage);
+    }
+
+    [Theory]
+    [InlineData(OneCRasConnectionMode.LocalManaged, "8.3.15.1869")]
+    [InlineData(OneCRasConnectionMode.LocalManaged, "8.5.1.1529")]
+    [InlineData(OneCRasConnectionMode.RemoteServer, "8.3.15.1869")]
+    public async Task ClusterAndLicenseClientsSkipAgentVersionInLocalManagedAndBelow8316(OneCRasConnectionMode mode, string version)
+    {
+        var profile = CreateProfile(version: version, clusterUser: string.Empty) with { RasMode = mode };
+        var recorded = new List<string>();
+        var factory = new FakeRasFactory(args =>
+        {
+            var joined = string.Join(' ', args);
+            recorded.Add(joined);
+            if (args[0] == "agent")
+                throw new InvalidOperationException("agent version must not be called.");
+            return joined == "cluster list"
+                ? $"cluster : {ClusterGuid}\nhost : srv-demo-01\nport : 1541\nname : \"Демо\""
+                : string.Empty;
+        });
+
+        await new RacClusterClient(factory).ReadClustersAsync(profile, null);
+        await new RacClusterClient(factory).ReadClusterTopologyAsync(profile, ClusterGuid, null);
+        await new RacLicenseClient(factory).ReadAsync(profile, null);
+
+        Assert.NotEmpty(recorded);
+        Assert.DoesNotContain(recorded, static c => c.StartsWith("agent", StringComparison.Ordinal));
     }
 
     [Fact]
