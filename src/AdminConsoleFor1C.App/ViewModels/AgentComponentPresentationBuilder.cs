@@ -55,8 +55,8 @@ public sealed class AgentComponentPresentationBuilder
     private static AgentServiceCandidateItemViewModel BuildServiceCandidateItem(
         OneCServerAgentServiceCandidate candidate)
     {
-        var versionText = candidate.VersionText == "—"
-            ? "Версия: —"
+        var versionText = candidate.VersionText == "-"
+            ? "Версия: -"
             : $"Версия: {candidate.VersionText}";
 
         return new AgentServiceCandidateItemViewModel
@@ -146,9 +146,9 @@ public sealed class AgentComponentPresentationBuilder
         var uptime = process.StartedAtUtc is { } started && nowUtc >= started
             ? nowUtc - started
             : TimeSpan.Zero;
-        var uptimeText = process.StartedAtUtc is null ? "—" : FormatUptime(uptime);
+        var uptimeText = process.StartedAtUtc is null ? "-" : FormatUptime(uptime);
         var memoryText = ServerSessionRow.FormatBytes(process.WorkingSetBytes);
-        var cpuText = process.CpuUsagePercent is { } cpu ? $"{cpu:0.0}%" : "—";
+        var cpuText = process.CpuUsagePercent is { } cpu ? $"{cpu:0.0}%" : "-";
         var primaryPort = process.Kind switch
         {
             OneCProcessKind.ServerAgent => process.EffectiveAgentPort,
@@ -224,21 +224,21 @@ public sealed class AgentComponentPresentationBuilder
         return service.Kind switch
         {
             OneCServiceKind.ServerAgent => $"Агент: {service.EffectiveAgentPort}",
-            OneCServiceKind.AdministrationServer => service.AdministrationServerPort is null ? "RAS: —" : $"RAS: {service.AdministrationServerPort}",
-            OneCServiceKind.DebugServer => service.DebugServerPort is null ? "Отладка HTTP: —" : $"Отладка HTTP: {service.DebugServerPort}",
-            _ => service.PortsText == "—" ? "Порты: —" : service.PortsText.Replace(Environment.NewLine, ", ")
+            OneCServiceKind.AdministrationServer => service.AdministrationServerPort is null ? "RAS: -" : $"RAS: {service.AdministrationServerPort}",
+            OneCServiceKind.DebugServer => service.DebugServerPort is null ? "Отладка HTTP: -" : $"Отладка HTTP: {service.DebugServerPort}",
+            _ => service.PortsText == "-" ? "Порты: -" : service.PortsText.Replace(Environment.NewLine, ", ")
         };
     }
 
     private static string GetVersionSummaryText(string versionText)
     {
-        return versionText == "—" ? "Версия: —" : $"Версия: {versionText}";
+        return versionText == "-" ? "Версия: -" : $"Версия: {versionText}";
     }
 
     private static string GetServiceDisplayNameSummaryText(OneCServiceInfo service)
     {
         var displayName = service.DisplayNameText;
-        if (displayName == "—")
+        if (displayName == "-")
             return string.IsNullOrWhiteSpace(service.Name) ? displayName : $"Служба: {service.Name}";
         if (!string.IsNullOrWhiteSpace(service.Name)
             && !string.Equals(displayName, service.Name, StringComparison.OrdinalIgnoreCase))
@@ -327,7 +327,7 @@ public sealed class AgentComponentPresentationBuilder
             AddProcessDetail(details, "Запущен", "Локальное время запуска", startedUtc.ToLocalTime().ToString("G"), Icon.CalendarClock);
         AddProcessDetail(details, "Службы Windows", "Отображаемое имя службы",
             serviceCorrelationAvailable ? process.RelatedServiceDisplayName ?? "Не сопоставлен со службой" : "Сведения о службах недоступны", Icon.Server);
-        AddProcessDetail(details, "Диспетчер задач", "Системное имя службы", process.RelatedServiceName ?? "—", Icon.TaskListSquare);
+        AddProcessDetail(details, "Диспетчер задач", "Системное имя службы", process.RelatedServiceName ?? "-", Icon.TaskListSquare);
         AddProcessDetail(details, "Владелец", "Пользователь процесса", process.OwnerText, Icon.Person);
         AddProcessDetail(details, "Версия", "Версия платформы 1С", process.VersionText, Icon.AppGeneric);
         AddProcessPortDetails(details, process);
@@ -364,13 +364,13 @@ public sealed class AgentComponentPresentationBuilder
         List<OneCProcessDetailItemViewModel> details,
         OneCProcessInfo process)
     {
-        AddProcessDetail(details, "Агент", "Порт агента кластера", process.EffectiveAgentPort?.ToString() ?? "—", Icon.SerialPort);
-        AddProcessDetail(details, "Кластер", "Порт главного менеджера кластера", process.ClusterPort?.ToString() ?? "—", Icon.ServerMultiple);
-        AddProcessDetail(details, "Рабочий", "Порт рабочего процесса", process.WorkerPort?.ToString() ?? "—", Icon.Box);
-        AddProcessDetail(details, "RAS", "Порт сервера администрирования", process.AdministrationServerPort?.ToString() ?? "—", Icon.ServerPlay);
-        AddProcessDetail(details, "Отладка HTTP", "Порт сервера отладки", process.DebugServerPort?.ToString() ?? "—", Icon.DeveloperBoardLightning);
-        AddProcessDetail(details, "Хранилище", "Порт сервера хранилища", process.RepositoryPort?.ToString() ?? "—", Icon.Database);
-        AddProcessDetail(details, "Автономный", "Порт автономного сервера", process.StandalonePort?.ToString() ?? "—", Icon.ServerMultiple);
+        AddProcessDetail(details, "Агент", "Порт агента кластера", process.EffectiveAgentPort?.ToString() ?? "-", Icon.SerialPort);
+        AddProcessDetail(details, "Кластер", "Порт главного менеджера кластера", process.ClusterPort?.ToString() ?? "-", Icon.ServerMultiple);
+        AddProcessDetail(details, "Рабочий", "Порт рабочего процесса", process.WorkerPort?.ToString() ?? "-", Icon.Box);
+        AddProcessDetail(details, "RAS", "Порт сервера администрирования", process.AdministrationServerPort?.ToString() ?? "-", Icon.ServerPlay);
+        AddProcessDetail(details, "Отладка HTTP", "Порт сервера отладки", process.DebugServerPort?.ToString() ?? "-", Icon.DeveloperBoardLightning);
+        AddProcessDetail(details, "Хранилище", "Порт сервера хранилища", process.RepositoryPort?.ToString() ?? "-", Icon.Database);
+        AddProcessDetail(details, "Автономный", "Порт автономного сервера", process.StandalonePort?.ToString() ?? "-", Icon.ServerMultiple);
         AddProcessDetail(details, "Рабочие процессы", "Диапазон портов рабочих процессов", ToDisplayText(process.PortRange), Icon.Box);
     }
 
@@ -382,7 +382,7 @@ public sealed class AgentComponentPresentationBuilder
         Icon icon,
         bool includeEmpty = false)
     {
-        if (!includeEmpty && (string.IsNullOrWhiteSpace(value) || value == "—"))
+        if (!includeEmpty && (string.IsNullOrWhiteSpace(value) || value == "-"))
         {
             return;
         }
@@ -391,7 +391,7 @@ public sealed class AgentComponentPresentationBuilder
         {
             Title = title,
             Description = description,
-            Value = string.IsNullOrWhiteSpace(value) ? "—" : value,
+            Value = string.IsNullOrWhiteSpace(value) ? "-" : value,
             Icon = icon
         });
     }
@@ -404,7 +404,7 @@ public sealed class AgentComponentPresentationBuilder
         Icon icon,
         bool includeEmpty = false)
     {
-        if (!includeEmpty && (string.IsNullOrWhiteSpace(value) || value == "—"))
+        if (!includeEmpty && (string.IsNullOrWhiteSpace(value) || value == "-"))
         {
             return;
         }
@@ -413,13 +413,13 @@ public sealed class AgentComponentPresentationBuilder
         {
             Title = title,
             Description = description,
-            Value = string.IsNullOrWhiteSpace(value) ? "—" : value,
+            Value = string.IsNullOrWhiteSpace(value) ? "-" : value,
             Icon = icon
         });
     }
 
     private static string ToDisplayText(string? value)
     {
-        return string.IsNullOrWhiteSpace(value) ? "—" : value;
+        return string.IsNullOrWhiteSpace(value) ? "-" : value;
     }
 }

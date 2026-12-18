@@ -42,7 +42,7 @@ public sealed partial class ServiceRegistrationViewModel : ObservableObject
         {
             ServiceKindIndex = editingService.Kind == OneCServiceKind.AdministrationServer ? 1 : 0;
             ExecutablePath = editingService.ExecutablePath ?? string.Empty;
-            DisplayName = editingService.DisplayNameText == "—" ? editingService.Name : editingService.DisplayNameText;
+            DisplayName = editingService.DisplayNameText == "-" ? editingService.Name : editingService.DisplayNameText;
             StartModeIndex = editingService.StartMode switch
             {
                 "Manual" => 1,

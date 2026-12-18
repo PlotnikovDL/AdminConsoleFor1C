@@ -48,12 +48,19 @@
     [--scheduled-jobs-deny=<on|off>] [--license-distribution=<allow|deny>]
   ```
   - Для переноса регистрации ИБ на другой агент без создания БД в СУБД `--create-database` не передаётся.
-- Изменение ограничений ИБ (таймаут 20 с):
+- Изменение параметров и ограничений ИБ (таймаут 20 с):
   ```text
   rac <ras> infobase update --cluster=<cluster-uuid> --infobase=<infobase-uuid> \
-    [--sessions-deny=<on|off>] [--scheduled-jobs-deny=<on|off>]
+    [--descr=<text>] [--dbms=<MSSQLServer|PostgreSQL|IBMDB2|OracleDatabase>] \
+    [--db-server=<host>] [--db-name=<db>] [--db-user=<user>] [--db-pwd=<pwd>] \
+    [--license-distribution=<allow|deny>] \
+    [--sessions-deny=<on|off>] [--scheduled-jobs-deny=<on|off>] \
+    [--denied-from=<iso>] [--denied-to=<iso>] [--denied-message=<text>] \
+    [--denied-parameter=<param>] [--permission-code=<code>]
   ```
-  - В `RacOneCClusterInventory` при кратковременном разрыве TCP (`10054`, «принудительно разорвал», `forcibly closed`) выполнялся один повтор через 800 мс.
+  - Передаются только изменённые параметры; флаг `--db-pwd` передаётся только при явной смене пароля СУБД и маскируется через `SecretRedactor`.
+  - **Ограничение `rac` (проверено в `8.3.27.2214` и `8.5.1.1529`):** `infobase update` не поддерживает `--security-level` (флаг доступен только в `infobase create`). Для смены уровня безопасности используется перенос регистрации (`infobase create` без `--create-database`).
+  - При кратковременном разрыве TCP (`10054`, «принудительно разорвал», `forcibly closed`) выполняется один повтор через 800 мс.
 - Удаление регистрации ИБ (таймаут 30 с):
   ```text
   rac <ras> infobase drop --cluster=<cluster-uuid> --infobase=<infobase-uuid> [--drop-database]

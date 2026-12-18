@@ -67,12 +67,15 @@ public sealed record AppSettings
     public WindowPlacementSettings? WindowPlacement { get; init; }
     public bool AutoCheckUpdatesOnStartup { get; init; } = true;
     public DateTimeOffset? LastUpdateCheckUtc { get; init; }
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> TableVisibleColumns { get; init; } =
+        new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
 
     public AppSettings Normalize()
     {
         var normalizedDirectories = NormalizeDirectories(AdditionalPlatformDirectories);
         var normalizedTag = string.IsNullOrWhiteSpace(LastSectionTag) ? null : LastSectionTag.Trim().ToLowerInvariant();
         var normalizedPlacement = NormalizePlacement(WindowPlacement);
+        var normalizedColumns = NormalizeTableVisibleColumns(TableVisibleColumns);
         DateTimeOffset? normalizedLastCheck = LastUpdateCheckUtc is { } checkedAt
             ? checkedAt.ToUniversalTime()
             : null;
@@ -96,7 +99,8 @@ public sealed record AppSettings
             LastSectionTag = normalizedTag,
             WindowPlacement = normalizedPlacement,
             AutoCheckUpdatesOnStartup = AutoCheckUpdatesOnStartup,
-            LastUpdateCheckUtc = normalizedLastCheck
+            LastUpdateCheckUtc = normalizedLastCheck,
+            TableVisibleColumns = normalizedColumns
         };
     }
 
@@ -116,7 +120,8 @@ public sealed record AppSettings
             && LastUpdateCheckUtc == other.LastUpdateCheckUtc
             && string.Equals(LastSectionTag, other.LastSectionTag, StringComparison.OrdinalIgnoreCase)
             && Equals(WindowPlacement, other.WindowPlacement)
-            && AdditionalPlatformDirectories.SequenceEqual(other.AdditionalPlatformDirectories, StringComparer.OrdinalIgnoreCase);
+            && AdditionalPlatformDirectories.SequenceEqual(other.AdditionalPlatformDirectories, StringComparer.OrdinalIgnoreCase)
+            && TableVisibleColumnsEquals(TableVisibleColumns, other.TableVisibleColumns);
     }
 
     public static IReadOnlyList<string> NormalizeDirectories(IEnumerable<string>? directories)
@@ -143,6 +148,57 @@ public sealed record AppSettings
         }
 
         return result;
+    }
+
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> NormalizeTableVisibleColumns(
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? raw)
+    {
+        var result = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+        if (raw is null || raw.Count == 0)
+            return result;
+
+        foreach (var (rawKey, rawColumns) in raw.OrderBy(static pair => pair.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(rawKey)) continue;
+            var key = rawKey.Trim().ToLowerInvariant();
+            if (key.Length == 0 || key.Any(char.IsControl)) continue;
+            if (rawColumns is null) continue;
+
+            var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var rawColumn in rawColumns)
+            {
+                if (string.IsNullOrWhiteSpace(rawColumn)) continue;
+                var column = rawColumn.Trim();
+                if (column.Length == 0 || column.Any(char.IsControl)) continue;
+                columns.Add(column);
+            }
+
+            // Omit empty column lists so absence always means table default and at least 1 column stays visible.
+            if (columns.Count > 0)
+                result[key] = columns.OrderBy(static c => c, StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+
+        return result;
+    }
+
+    private static bool TableVisibleColumnsEquals(
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? left,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? right)
+    {
+        var normalizedLeft = NormalizeTableVisibleColumns(left);
+        var normalizedRight = NormalizeTableVisibleColumns(right);
+        if (normalizedLeft.Count != normalizedRight.Count)
+            return false;
+
+        foreach (var (key, leftColumns) in normalizedLeft)
+        {
+            if (!normalizedRight.TryGetValue(key, out var rightColumns))
+                return false;
+            if (!leftColumns.SequenceEqual(rightColumns, StringComparer.OrdinalIgnoreCase))
+                return false;
+        }
+
+        return true;
     }
 
     private static WindowPlacementSettings? NormalizePlacement(WindowPlacementSettings? placement)

@@ -20,8 +20,8 @@ public sealed class OneCServiceInfoTests
         var service = CreateServiceInfo() with { Kind = OneCServiceKind.AdministrationServer };
 
         Assert.Null(service.EffectiveAgentPort);
-        Assert.Equal("—", service.AgentPortText);
-        Assert.Equal("—", service.PortsText);
+        Assert.Equal("-", service.AgentPortText);
+        Assert.Equal("-", service.PortsText);
     }
 
     [Fact]

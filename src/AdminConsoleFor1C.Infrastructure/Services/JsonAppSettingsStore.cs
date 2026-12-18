@@ -251,7 +251,8 @@ public sealed class JsonAppSettingsStore : IAppSettingsStore
             LastSectionTag = ReadOptionalString(root, "lastSectionTag", warnings),
             WindowPlacement = ReadWindowPlacement(root, "windowPlacement", warnings),
             AutoCheckUpdatesOnStartup = ReadBool(root, "autoCheckUpdatesOnStartup", defaults.AutoCheckUpdatesOnStartup, warnings),
-            LastUpdateCheckUtc = ReadOptionalDateTimeOffset(root, "lastUpdateCheckUtc", warnings)
+            LastUpdateCheckUtc = ReadOptionalDateTimeOffset(root, "lastUpdateCheckUtc", warnings),
+            TableVisibleColumns = ReadTableVisibleColumns(root, "tableVisibleColumns", warnings)
         };
     }
 
@@ -360,6 +361,55 @@ public sealed class JsonAppSettingsStore : IAppSettingsStore
 
         if (hadInvalidItem) warnings.Add(name);
         return items;
+    }
+
+    private static IReadOnlyDictionary<string, IReadOnlyList<string>> ReadTableVisibleColumns(
+        JsonElement root,
+        string name,
+        List<string> warnings)
+    {
+        var result = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+        if (!TryGetPropertyIgnoreCase(root, name, out var el) || el.ValueKind == JsonValueKind.Null)
+            return result;
+        if (el.ValueKind != JsonValueKind.Object)
+        {
+            warnings.Add(name);
+            return result;
+        }
+
+        var hadInvalidEntry = false;
+        foreach (var prop in el.EnumerateObject())
+        {
+            if (prop.Value.ValueKind == JsonValueKind.Null)
+                continue;
+            if (prop.Value.ValueKind != JsonValueKind.Array)
+            {
+                hadInvalidEntry = true;
+                continue;
+            }
+
+            var columns = new List<string>();
+            foreach (var item in prop.Value.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.String)
+                {
+                    var text = item.GetString();
+                    if (!string.IsNullOrWhiteSpace(text))
+                        columns.Add(text);
+                }
+                else if (item.ValueKind != JsonValueKind.Null)
+                {
+                    hadInvalidEntry = true;
+                }
+            }
+
+            if (columns.Count > 0)
+                result[prop.Name] = columns;
+        }
+
+        if (hadInvalidEntry)
+            warnings.Add(name);
+        return result;
     }
 
     private static WindowPlacementSettings? ReadWindowPlacement(JsonElement root, string name, List<string> warnings)

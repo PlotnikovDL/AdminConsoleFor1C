@@ -1,3 +1,4 @@
+using AdminConsoleFor1C.App.Controls;
 using AdminConsoleFor1C.App.Dialogs;
 using AdminConsoleFor1C.App.ViewModels;
 using AdminConsoleFor1C.Application.Services;
@@ -19,10 +20,15 @@ namespace AdminConsoleFor1C.App.Views;
 
 public sealed partial class SessionsPage : Page, ISectionShortcutHandler
 {
+    private const string ColumnsTableKey = "sessions";
     private readonly SessionsPageViewModel viewModel = App.Services.GetRequiredService<SessionsPageViewModel>();
+    private readonly AppNavigationService navigationService = App.Services.GetRequiredService<AppNavigationService>();
     private readonly IAppSettingsStore settingsStore = App.Services.GetRequiredService<IAppSettingsStore>();
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(AppSettings.DefaultDataAutoRefreshSeconds) };
     private readonly HashSet<string> preservedSelectionKeys = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> defaultVisibleColumns;
+    private ServerSessionRow? contextMenuSession;
+    private ServerSessionRow[] contextTerminateTargets = [];
     private bool dialogOpen;
     private bool isPageActive;
     private bool restoringSelection;
@@ -31,6 +37,7 @@ public sealed partial class SessionsPage : Page, ISectionShortcutHandler
     public SessionsPage()
     {
         InitializeComponent();
+        defaultVisibleColumns = TableViewColumnChooser.CaptureDefaultVisibleKeys(SessionsTable);
         EnsureEmptyCornerHeaderWidth();
         SessionsTable.Loaded += (_, _) => EnsureEmptyCornerHeaderWidth();
         DataContext = viewModel;
@@ -77,6 +84,8 @@ public sealed partial class SessionsPage : Page, ISectionShortcutHandler
         timer.Interval = TimeSpan.FromSeconds(seconds);
         if (AutoRefresh is not null)
             ToolTipService.SetToolTip(AutoRefresh, $"Обновлять текущую область каждые {seconds} с с сохранением выделения");
+        if (SessionsTable is not null)
+            TableViewColumnChooser.Apply(SessionsTable, settings, ColumnsTableKey, defaultVisibleColumns);
     }
 
     private void SettingsStore_SettingsChanged(object? sender, AppSettings settings)
@@ -150,7 +159,106 @@ public sealed partial class SessionsPage : Page, ISectionShortcutHandler
 
     private void Sessions_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!restoringSelection) UpdateSelection();
+        if (restoringSelection) return;
+        if (e.AddedItems?.OfType<ServerSessionRow>().LastOrDefault() is { } added)
+        {
+            viewModel.DetailsSession = added;
+        }
+        else if (viewModel.DetailsSession is { } current
+            && SessionsTable is not null
+            && e.RemovedItems?.OfType<ServerSessionRow>()
+                .Any(r => string.Equals(r.SessionKey, current.SessionKey, StringComparison.OrdinalIgnoreCase)) == true)
+        {
+            viewModel.DetailsSession = SessionsTable.SelectedItems.OfType<ServerSessionRow>().LastOrDefault();
+        }
+        UpdateSelection();
+    }
+
+    private void ColumnsFlyout_Opening(object? sender, object e)
+    {
+        if (sender is MenuFlyout flyout && SessionsTable is not null)
+            TableViewColumnChooser.PopulateFlyout(flyout, SessionsTable, settingsStore, ColumnsTableKey, defaultVisibleColumns);
+    }
+
+    private void SessionsTable_RowContextFlyoutOpening(object? sender, WinUI.TableView.TableViewRowContextFlyoutEventArgs e)
+    {
+        if (e.Item is not ServerSessionRow row)
+        {
+            e.Handled = true;
+            return;
+        }
+
+        contextMenuSession = row;
+        var selectedRows = SessionsTable.SelectedItems.OfType<ServerSessionRow>().ToArray();
+        var isRowSelected = selectedRows.Any(r => string.Equals(r.SessionKey, row.SessionKey, StringComparison.OrdinalIgnoreCase));
+        if (isRowSelected && selectedRows.Length > 1)
+        {
+            contextTerminateTargets = selectedRows;
+            ContextTerminateItem.Text = $"Завершить выбранные ({selectedRows.Length})…";
+        }
+        else
+        {
+            contextTerminateTargets = [row];
+            ContextTerminateItem.Text = "Завершить сеанс…";
+        }
+
+        ContextOpenInfobaseItem.IsEnabled = row.CanOpenInfobase;
+        ContextFilterUserItem.IsEnabled = !string.IsNullOrWhiteSpace(row.Session.UserName);
+        ContextTerminateItem.IsEnabled = viewModel.CanEdit && !viewModel.HasPatchWarningFor(contextTerminateTargets);
+    }
+
+    private void ContextShowDetails_Click(object sender, RoutedEventArgs e)
+    {
+        if (contextMenuSession is { } row)
+            viewModel.DetailsSession = row;
+    }
+
+    private void ContextOpenInfobase_Click(object sender, RoutedEventArgs e)
+    {
+        if (contextMenuSession is { CanOpenInfobase: true } row)
+            navigationService.NavigateToInfobases(row.Profile.Id, row.ClusterUuid, row.Session.InfobaseUuid);
+    }
+
+    private void ContextFilterUser_Click(object sender, RoutedEventArgs e)
+    {
+        if (contextMenuSession?.Session.UserName is { Length: > 0 } userName)
+            viewModel.SearchText = userName;
+    }
+
+    private void ContextCopyRow_Click(object sender, RoutedEventArgs e)
+    {
+        if (SessionsTable is null || contextMenuSession is not { } row) return;
+        if (AdminDialogHelpers.CopyTableViewItem(SessionsTable, row))
+            viewModel.ShowMessage("Строка сеанса скопирована в буфер обмена.", InfoBarSeverity.Informational);
+        else
+            viewModel.ShowMessage("Не удалось скопировать строку в буфер обмена.", InfoBarSeverity.Warning);
+    }
+
+    private async void ContextTerminate_Click(object sender, RoutedEventArgs e)
+        => await TerminateRowsAsync(contextTerminateTargets);
+
+    private void CloseDetails_Click(object sender, RoutedEventArgs e)
+        => viewModel.DetailsSession = null;
+
+    private async void TerminateDetailsSession_Click(object sender, RoutedEventArgs e)
+    {
+        if (viewModel.DetailsSession is { } row)
+            await TerminateRowsAsync([row]);
+    }
+
+    private void OpenDetailsInfobase_Click(object sender, RoutedEventArgs e)
+    {
+        if (viewModel.DetailsSession is { CanOpenInfobase: true } row)
+            navigationService.NavigateToInfobases(row.Profile.Id, row.ClusterUuid, row.Session.InfobaseUuid);
+    }
+
+    private void CopyDetailsSummary_Click(object sender, RoutedEventArgs e)
+    {
+        if (viewModel.DetailsSession is not { } row) return;
+        if (AdminDialogHelpers.CopyText(row.BuildSummaryText()))
+            viewModel.ShowMessage("Сводка сеанса скопирована в буфер обмена.", InfoBarSeverity.Informational);
+        else
+            viewModel.ShowMessage("Не удалось скопировать сводку сеанса в буфер обмена.", InfoBarSeverity.Warning);
     }
 
     private void SessionsTable_CopyToClipboard(object? sender, WinUI.TableView.TableViewCopyToClipboardEventArgs e)
@@ -221,8 +329,13 @@ public sealed partial class SessionsPage : Page, ISectionShortcutHandler
             }
             else
             {
+                var detailsWasSelected = viewModel.DetailsSession is { } current
+                    && SessionsTable.SelectedItems.OfType<ServerSessionRow>()
+                        .Any(r => string.Equals(r.SessionKey, current.SessionKey, StringComparison.OrdinalIgnoreCase));
                 SessionsTable.DeselectAll();
                 SelectAllCheckBox.IsChecked = false;
+                if (detailsWasSelected)
+                    viewModel.DetailsSession = null;
             }
         }
         finally
@@ -310,10 +423,12 @@ public sealed partial class SessionsPage : Page, ISectionShortcutHandler
         => await TerminateSelectedAsync();
 
     private async Task TerminateSelectedAsync()
+        => await TerminateRowsAsync(SessionsTable.SelectedItems.OfType<ServerSessionRow>().ToArray());
+
+    private async Task TerminateRowsAsync(IReadOnlyList<ServerSessionRow> rows)
     {
         if (dialogOpen || !viewModel.CanEdit) return;
-        var rows = SessionsTable.SelectedItems.OfType<ServerSessionRow>().ToArray();
-        if (rows.Length == 0 || viewModel.HasPatchWarningFor(rows)) return;
+        if (rows.Count == 0 || viewModel.HasPatchWarningFor(rows)) return;
         dialogOpen = true;
         try
         {
@@ -338,6 +453,11 @@ public sealed partial class SessionsPage : Page, ISectionShortcutHandler
         if (viewModel.CanCancel)
         {
             viewModel.CancelRefreshCommand.Execute(null);
+            return true;
+        }
+        if (viewModel.HasDetailsSession)
+        {
+            viewModel.DetailsSession = null;
             return true;
         }
         if (SessionsTable?.SelectedItems.Count > 0)

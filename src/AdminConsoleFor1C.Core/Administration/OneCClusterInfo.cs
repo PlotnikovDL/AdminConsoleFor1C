@@ -49,17 +49,17 @@ public sealed record OneCClusterInfo
 
     public string NameText => string.IsNullOrWhiteSpace(Name) ? "Кластер 1С" : Name;
 
-    public string UuidText => string.IsNullOrWhiteSpace(Uuid) ? "—" : Uuid;
+    public string UuidText => string.IsNullOrWhiteSpace(Uuid) ? "-" : Uuid;
 
-    public string HostText => string.IsNullOrWhiteSpace(Host) ? "—" : Host;
+    public string HostText => string.IsNullOrWhiteSpace(Host) ? "-" : Host;
 
-    public string PortText => Port?.ToString() ?? "—";
+    public string PortText => Port?.ToString() ?? "-";
 
-    public string AddressText => Host is null || Port is null ? "—" : $"{Host}:{Port}";
+    public string AddressText => Host is null || Port is null ? "-" : $"{Host}:{Port}";
 
-    public string SecurityLevelText => string.IsNullOrWhiteSpace(SecurityLevel) ? "—" : SecurityLevel;
+    public string SecurityLevelText => string.IsNullOrWhiteSpace(SecurityLevel) ? "-" : SecurityLevel;
 
-    public string LoadBalancingModeText => string.IsNullOrWhiteSpace(LoadBalancingMode) ? "—" : LoadBalancingMode;
+    public string LoadBalancingModeText => string.IsNullOrWhiteSpace(LoadBalancingMode) ? "-" : LoadBalancingMode;
 
     public string InfobasesSummaryText => Infobases.Count switch
     {

@@ -27,17 +27,17 @@ public sealed record OneCProcessItemViewModel
 
     public long WorkingSetBytes { get; init; }
 
-    public string MemoryText { get; init; } = "—";
+    public string MemoryText { get; init; } = "-";
 
     public double CpuUsagePercent { get; init; } = -1;
 
-    public string CpuText { get; init; } = "—";
+    public string CpuText { get; init; } = "-";
 
     public DateTimeOffset? StartedAtUtc { get; init; }
 
     public TimeSpan Uptime { get; init; } = TimeSpan.Zero;
 
-    public string UptimeText { get; init; } = "—";
+    public string UptimeText { get; init; } = "-";
 
     public string SearchIndex { get; init; } = string.Empty;
 

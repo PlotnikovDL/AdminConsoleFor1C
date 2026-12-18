@@ -33,6 +33,7 @@ await CancelBeforeFirstSessionDoesNotReportEmptyAsync();
 await PatchWarningBlocksTerminateAndSearchTrimsAsync();
 SessionRowFormatsIdleAndRealRacFields();
 SessionRowFormatsSignedMemoryDatesAndRphostEdgeCases();
+await QuickFiltersAndDetailsSessionRefreshAsync();
 Console.WriteLine($"PASS: {passed} state scenarios; no real service or session operations.");
 
 async Task ProfileLoadAndUnifiedRefreshAsync()
@@ -646,13 +647,13 @@ void SessionRowFormatsIdleAndRealRacFields()
         LicenseFullPresentation = "Клиент, 100"
     });
     Require(row.SessionId == "1", $"Expected numeric SessionId, got {row.SessionId}");
-    Require(row.RphostText == "—", $"Zero process GUID must render as dash, got {row.RphostText}");
+    Require(row.RphostText == "-", $"Zero process GUID must render as dash, got {row.RphostText}");
     Require(row.RphostTooltip.Contains("rphost"), $"Expected explanatory rphost tooltip, got {row.RphostTooltip}");
-    Require(row.StartedAt == "—", $"Year-1 timestamp must render as dash, got {row.StartedAt}");
+    Require(row.StartedAt == "-", $"Year-1 timestamp must render as dash, got {row.StartedAt}");
     Require(row.StartedAtSort == DateTime.MinValue, "Year-1 timestamp must sort as MinValue");
-    Require(row.LastActiveAt != "—" && row.LastActiveAt.Contains("2026"), $"Expected formatted LastActiveAt, got {row.LastActiveAt}");
+    Require(row.LastActiveAt != "-" && row.LastActiveAt.Contains("2026"), $"Expected formatted LastActiveAt, got {row.LastActiveAt}");
     Require(row.HibernateText == "Нет", $"Expected Нет, got {row.HibernateText}");
-    Require(row.CpuTimeText == "0 мс" && !row.CpuTimeTooltip.EndsWith("—"), $"Expected CPU total in tooltip, got {row.CpuTimeTooltip}");
+    Require(row.CpuTimeText == "0 мс" && !row.CpuTimeTooltip.EndsWith("-"), $"Expected CPU total in tooltip, got {row.CpuTimeTooltip}");
     Require(row.LicenseTypeText == "Программная", $"Expected Программная, got {row.LicenseTypeText}");
     Require(row.ClientIpText == "fe80::1%12", $"Expected ClientIpText, got {row.ClientIpText}");
     Pass("ServerSessionRow formats idle zero-GUID process, year-1 timestamp, CPU total and license fields");
@@ -669,10 +670,10 @@ void SessionRowFormatsSignedMemoryDatesAndRphostEdgeCases()
         Require(ServerSessionRow.FormatSignedBytes(-9371608) == "-8,9 МБ",
             $"Expected -8,9 МБ, got {ServerSessionRow.FormatSignedBytes(-9371608)}");
         Require(ServerSessionRow.FormatSignedBytes(0) == "0 Б", "Expected 0 Б");
-        Require(ServerSessionRow.FormatSignedBytes(null) == "—", "Expected dash for null signed bytes");
+        Require(ServerSessionRow.FormatSignedBytes(null) == "-", "Expected dash for null signed bytes");
         Require(ServerSessionRow.FormatSignedBytes(long.MinValue).StartsWith("-", StringComparison.Ordinal),
             "long.MinValue must not overflow");
-        Require(ServerSessionRow.FormatBytes(-1) == "—", "Unsigned FormatBytes must keep dash for negative");
+        Require(ServerSessionRow.FormatBytes(-1) == "-", "Unsigned FormatBytes must keep dash for negative");
 
         var nullMem = new ServerSessionRow(remote, "c", "C", "B", new OneCSessionInfo { Uuid = "1" });
         var negMem = new ServerSessionRow(remote, "c", "C", "B", new OneCSessionInfo
@@ -696,9 +697,9 @@ void SessionRowFormatsSignedMemoryDatesAndRphostEdgeCases()
             StartedAt = "01/15/0001",
             LastActiveAt = "   "
         });
-        Require(dates.StartedAt == "—", $"Expected dash for invariant year-1 date under ru-RU, got {dates.StartedAt}");
+        Require(dates.StartedAt == "-", $"Expected dash for invariant year-1 date under ru-RU, got {dates.StartedAt}");
         Require(dates.StartedAtSort == DateTime.MinValue, "Expected MinValue sort for invariant year-1 date");
-        Require(dates.LastActiveAt == "—", $"Expected dash for whitespace date, got '{dates.LastActiveAt}'");
+        Require(dates.LastActiveAt == "-", $"Expected dash for whitespace date, got '{dates.LastActiveAt}'");
 
         var ruDate = new ServerSessionRow(remote, "c", "C", "B", new OneCSessionInfo
         {
@@ -734,6 +735,54 @@ void SessionRowFormatsSignedMemoryDatesAndRphostEdgeCases()
     }
 
     Pass("ServerSessionRow handles signed memory deltas, locale/whitespace dates, and rphost tooltip edge cases");
+}
+
+async Task QuickFiltersAndDetailsSessionRefreshAsync()
+{
+    var (vm, client, _) = Create([remote]);
+    var sThin = new OneCSessionInfo { Uuid = "11111111-1111-1111-1111-111111111111", InfobaseUuid = "base-1", UserName = "Alice", Application = "1CV8C", Hibernate = true };
+    var sDes = new OneCSessionInfo { Uuid = "22222222-2222-2222-2222-222222222222", InfobaseUuid = "base-1", UserName = "Dev", Application = "Designer", BlockedByDbms = 12, MemoryCurrent = 1024 };
+    var sBg = new OneCSessionInfo { Uuid = "33333333-3333-3333-3333-333333333333", InfobaseUuid = "base-1", UserName = "DefUser", Application = "BackgroundJob", BlockedByLs = 5 };
+    client.NextRead = () => new([Cluster("c1", "C1", [Base("base-1", "B1")], [sThin, sDes, sBg])], DateTimeOffset.Now);
+
+    await vm.LoadAsync();
+    await vm.RefreshAllCommand.ExecuteAsync(null);
+    Require(vm.DesignerCount == 1 && vm.BackgroundJobCount == 1 && vm.BlockedCount == 2 && vm.HibernateCount == 1,
+        $"Unexpected counts: D={vm.DesignerCount} B={vm.BackgroundJobCount} L={vm.BlockedCount} H={vm.HibernateCount}");
+
+    // Designer OR BackgroundJob returns both.
+    vm.FilterDesignerOnly = true;
+    vm.FilterBackgroundJobsOnly = true;
+    Require(vm.Sessions.Count == 2 && vm.HasActiveQuickFilters, $"Expected 2 rows for Designer OR BackgroundJob, got {vm.Sessions.Count}");
+
+    // Adding Hibernate AND narrows to 0 and updates EmptyStateText.
+    vm.FilterHibernateOnly = true;
+    Require(vm.Sessions.Count == 0 && vm.EmptyStateText.Contains("быстрых фильтров"), $"Unexpected empty state: {vm.EmptyStateText}");
+
+    // Clear resets all filters and restores counts/rows.
+    vm.ClearQuickFiltersCommand.Execute(null);
+    Require(!vm.HasActiveQuickFilters && vm.Sessions.Count == 3, "ClearQuickFilters must restore all 3 rows");
+
+    // Blocked filter keeps Designer + BackgroundJob.
+    vm.FilterBlockedOnly = true;
+    Require(vm.Sessions.Count == 2, $"Expected 2 blocked sessions, got {vm.Sessions.Count}");
+    vm.ClearQuickFilters();
+
+    // DetailsSession refreshes in place by SessionKey and clears when gone.
+    var desRow = vm.Sessions.Single(r => r.IsDesigner);
+    Require(desRow.ApplicationTone == TableCellTone.Accent && desRow.BlockedByDbmsTone == TableCellTone.Critical, "Unexpected designer/blocked tones");
+    Require(desRow.BuildSummaryText().Contains("Dev"), "Summary text missing user");
+    vm.DetailsSession = desRow;
+    var sDesUpdated = sDes with { MemoryCurrent = 4096 };
+    client.NextRead = () => new([Cluster("c1", "C1", [Base("base-1", "B1")], [sThin, sDesUpdated])], DateTimeOffset.Now);
+    await vm.RefreshAllCommand.ExecuteAsync(null);
+    Require(vm.DetailsSession is { } refreshed && refreshed.Session.MemoryCurrent == 4096, "DetailsSession must update on refresh");
+
+    client.NextRead = () => new([Cluster("c1", "C1", [Base("base-1", "B1")], [sThin])], DateTimeOffset.Now);
+    await vm.RefreshAllCommand.ExecuteAsync(null);
+    Require(vm.DetailsSession is null && !vm.HasDetailsSession, "DetailsSession must clear when session ends");
+
+    Pass("SessionsPageViewModel quick filters (OR types, AND statuses), counts, and DetailsSession lifecycle work");
 }
 
 OneCServerSessionSnapshot ScopeSnapshot(string clusterName = "Cluster 2", string baseName = "Base 2") => new([

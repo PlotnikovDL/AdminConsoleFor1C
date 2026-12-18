@@ -45,6 +45,8 @@ public sealed partial class RacInfobaseClient(IOneCRasSessionFactory factory) : 
     {
         profile.Validate();
         options.Validate();
+        if (databasePassword is not null && databasePassword.Any(char.IsControl))
+            throw new ArgumentException("Пароль СУБД не должен содержать управляющие символы.");
         if (profile.Id != target.ConnectionId || !Guid.TryParse(target.Cluster.Uuid, out _))
             throw new ArgumentException("Выбранный кластер не относится к этому подключению.");
         var sent = false;
@@ -121,12 +123,14 @@ public sealed partial class RacInfobaseClient(IOneCRasSessionFactory factory) : 
 
     public async Task UpdateAsync(OneCServerConnectionProfile profile, OneCInfobaseTarget target,
         OneCInfobaseUpdateOptions options, string? clusterPassword, OneCInfobaseCredentials? infobaseCredentials = null,
-        CancellationToken cancellationToken = default)
+        string? databasePassword = null, CancellationToken cancellationToken = default)
     {
         profile.Validate();
         target.Validate(profile);
         ArgumentNullException.ThrowIfNull(options);
-        options.Validate();
+        if (databasePassword is not null && databasePassword.Any(char.IsControl))
+            throw new ArgumentException("Пароль СУБД не должен содержать управляющие символы.");
+        options.Validate(hasDatabasePasswordChange: databasePassword is not null);
         var infobasePassword = infobaseCredentials?.Password;
         try
         {
@@ -151,6 +155,16 @@ public sealed partial class RacInfobaseClient(IOneCRasSessionFactory factory) : 
                 args.Add($"--license-distribution={options.LicenseDistribution.ToLowerInvariant()}");
             if (options.Description is not null)
                 args.Add($"--descr={options.Description}");
+            if (options.Dbms is not null)
+                args.Add($"--dbms={options.Dbms}");
+            if (options.DbServer is not null)
+                args.Add($"--db-server={options.DbServer}");
+            if (options.DbName is not null)
+                args.Add($"--db-name={options.DbName}");
+            if (options.DbUser is not null)
+                args.Add($"--db-user={options.DbUser}");
+            if (databasePassword is not null)
+                args.Add($"--db-pwd={databasePassword}");
 
             var fullArgs = Authenticate(profile, clusterPassword, target.ClusterUuid, WithInfobaseAuth(args, infobaseCredentials));
             try
@@ -164,7 +178,7 @@ public sealed partial class RacInfobaseClient(IOneCRasSessionFactory factory) : 
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
-        { throw new InvalidOperationException(SecretRedactor.Redact(ex.Message, clusterPassword, infobasePassword)); }
+        { throw new InvalidOperationException(SecretRedactor.Redact(ex.Message, clusterPassword, infobasePassword, databasePassword)); }
     }
 
     public async Task DropAsync(OneCServerConnectionProfile profile, OneCInfobaseTarget target,

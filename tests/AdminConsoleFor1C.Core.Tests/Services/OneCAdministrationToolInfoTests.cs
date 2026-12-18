@@ -30,7 +30,7 @@ public sealed class OneCAdministrationToolInfoTests
 
         Assert.Equal("ras.exe", tool.FileName);
         Assert.Equal("Сервер администрирования", tool.KindDisplayName);
-        Assert.Equal("—", tool.VersionText);
+        Assert.Equal("-", tool.VersionText);
     }
 
     [Fact]

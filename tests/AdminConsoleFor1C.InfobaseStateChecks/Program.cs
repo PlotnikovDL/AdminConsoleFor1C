@@ -726,6 +726,201 @@ await Case("Connection editor keeps relative path unexpanded and resets invalid 
     Require(target.TargetText.Contains("Порт RAS: 1545") && !target.TargetText.Contains("Порт агента"), $"Unexpected TargetText: {target.TargetText}");
 });
 
+await Case("GetMigrationTargets filters out disconnected, stopped, patch-warning, and unreadable clusters", async () =>
+{
+    var p3 = Profile("warn-host");
+    var p4 = Profile("offline-host");
+    var fixture = await Fixture.Create([p1, p2, p3, p4], [Service("Stopped")]);
+    fixture.Client.Data[p1.Id] = [Cluster("OkCluster", Base("Accounting")), Cluster("BrokenCluster") with { Uuid = Guid.NewGuid().ToString(), DetailsMessage = "access denied" }];
+    fixture.Client.Data[p2.Id] = [Cluster("TargetCluster", Base("Other")) with { Uuid = Guid.NewGuid().ToString() }];
+    fixture.Client.DetailedOverride = (profile, _, _) =>
+    {
+        if (profile.Id == p3.Id)
+            return Task.FromResult(new OneCInfobaseReadResult([Cluster("WarnCluster") with { Uuid = Guid.NewGuid().ToString() }], "patch mismatch"));
+        if (profile.Id == p4.Id)
+            return Task.FromException<OneCInfobaseReadResult>(new InvalidOperationException("offline"));
+        return Task.FromResult(new OneCInfobaseReadResult(fixture.Client.Data.GetValueOrDefault(profile.Id) ?? [], null));
+    };
+    await fixture.Vm.ConnectAllCommand.ExecuteAsync(null);
+    var targets = fixture.Vm.GetMigrationTargets();
+    Require(targets.Count == 2, $"Expected 2 eligible clusters, got {targets.Count}: {string.Join(", ", targets.Select(t => t.DisplayText))}");
+    Require(targets.All(t => t.Cluster.Name is "OkCluster" or "TargetCluster"), "Unexpected cluster in migration targets");
+});
+
+await Case("MigrateInfobaseAsync registers without CreateDatabase and drops source safely only after success", async () =>
+{
+    var targetClusterId = Guid.NewGuid().ToString();
+    var fixture = await Fixture.Create(p1, p2);
+    var srcCluster = Cluster("One", Base("Accounting"));
+    var dstCluster = Cluster("Two") with { Uuid = targetClusterId, Host = "srv-two", Port = 2541 };
+    fixture.Client.Data[p1.Id] = [srcCluster];
+    fixture.Client.Data[p2.Id] = [dstCluster];
+    await fixture.Vm.ConnectAllCommand.ExecuteAsync(null);
+    var sourceRow = fixture.Vm.Infobases.Single();
+
+    OneCEmptyInfobaseOptions? capturedCreate = null;
+    OneCInfobaseDropOptions? capturedDrop = null;
+    var createdUuid = Guid.NewGuid().ToString();
+    fixture.Client.CreateOverride = (_, _, opts, _, _, _) => { capturedCreate = opts; return Task.FromResult(createdUuid); };
+    fixture.Client.DropOverride = (_, _, opts, _, _, _) => { capturedDrop = opts; return Task.CompletedTask; };
+
+    var opts = new OneCEmptyInfobaseOptions { Name = "Accounting", Dbms = "PostgreSQL", DbServer = "pg", DbName = "acc", CreateDatabase = true };
+
+    // Reject control characters in databasePassword without calling CreateAsync or leaking the secret.
+    var badPwd = await fixture.Vm.MigrateInfobaseAsync(sourceRow, p2, dstCluster, opts, "secret\npwd", dropSourceRegistration: true);
+    Require(!badPwd.Created && !badPwd.ResultUncertain && capturedCreate is null && capturedDrop is null && !badPwd.Message.Contains("secret"),
+        $"Must reject control chars in migration password safely, got: {badPwd}");
+
+    // Reject same cluster + same name without calling CreateAsync.
+    var same = await fixture.Vm.MigrateInfobaseAsync(sourceRow, p1, srcCluster, opts, "pwd", dropSourceRegistration: false);
+    Require(!same.Created && capturedCreate is null, "Must reject same cluster + same name");
+
+    // Failed create must NOT drop source.
+    fixture.Client.CreateOverride = (_, _, _, _, _, _) => throw new InvalidOperationException("create boom");
+    var failed = await fixture.Vm.MigrateInfobaseAsync(sourceRow, p2, dstCluster, opts, "pwd", dropSourceRegistration: true);
+    Require(!failed.Created && !failed.SourceDropped && capturedDrop is null, "Drop must not run after failed create");
+
+    // Uncertain create must NOT drop source.
+    fixture.Client.CreateOverride = (_, _, _, _, _, _) => throw new OneCInfobaseCreationUncertainException("uncertain");
+    var uncertain = await fixture.Vm.MigrateInfobaseAsync(sourceRow, p2, dstCluster, opts, "pwd", dropSourceRegistration: true);
+    Require(!uncertain.Created && uncertain.ResultUncertain && capturedDrop is null, "Drop must not run after uncertain create");
+
+    // Create succeeds, drop fails -> explicit warning.
+    fixture.Client.CreateOverride = (_, _, o, _, _, _) => { capturedCreate = o; return Task.FromResult(createdUuid); };
+    fixture.Client.DropOverride = (_, _, o, _, _, _) => { capturedDrop = o; throw new InvalidOperationException("drop denied"); };
+    var partial = await fixture.Vm.MigrateInfobaseAsync(sourceRow, p2, dstCluster, opts, "pwd", dropSourceRegistration: true);
+    Require(partial.Created && !partial.SourceDropped && partial.IsWarning && partial.Message.Contains("вручную"),
+        $"Expected manual-cleanup warning, got: {partial}");
+    Require(capturedCreate?.CreateDatabase == false, "Migration must force CreateDatabase = false");
+    Require(capturedDrop is { DropDatabase: false, ClearDatabase: false }, "Drop after migration must preserve DBMS data");
+
+    // Create and drop both succeed.
+    fixture.Client.DropOverride = (_, _, o, _, _, _) => { capturedDrop = o; return Task.CompletedTask; };
+    var ok = await fixture.Vm.MigrateInfobaseAsync(sourceRow, p2, dstCluster, opts, "pwd", dropSourceRegistration: true);
+    Require(ok.Created && ok.SourceDropped && !ok.IsWarning, $"Expected full migration success, got: {ok}");
+    Require(!fixture.Vm.Infobases.Any(r => r.InfobaseKey == sourceRow.InfobaseKey), "Source row should be removed after drop");
+});
+
+await Case("Infobase details and updates synchronize row description and lock indicators", async () =>
+{
+    var fixture = await Fixture.Create(p1);
+    fixture.Client.Data[p1.Id] = [Cluster("One", Base("Accounting"))];
+    await fixture.Vm.ConnectAllCommand.ExecuteAsync(null);
+    var row = fixture.Vm.Infobases.Single();
+    Require(!row.HasKnownLock && row.LockIconTone == TableCellTone.Default, "Summary row should not report locks before info load");
+
+    fixture.Client.ReadInfoOverride = (_, _, _, _, _) => Task.FromResult(new OneCInfobaseSummaryInfo
+    {
+        Uuid = sharedBase,
+        Name = "Accounting",
+        Description = "Бухгалтерия",
+        SessionsDeny = "off",
+        ScheduledJobsDeny = "on",
+        HasDetailedInfo = true
+    });
+    fixture.Vm.SelectedInfobase = row;
+    await fixture.Vm.LoadSelectedDetailsAsync(forceRefresh: true);
+    var updated = fixture.Vm.Infobases.Single();
+    Require(updated.DescriptionText == "Бухгалтерия" && updated.HasKnownLock && updated.LockIconTone == TableCellTone.Attention,
+        $"Expected updated description and attention lock, got {updated.DescriptionText} / {updated.LockIconTone}");
+
+    fixture.Client.UpdateOverride = (_, _, _, _, _, _, _) => Task.CompletedTask;
+    fixture.Client.ReadInfoOverride = (_, _, _, _, _) => Task.FromResult(new OneCInfobaseSummaryInfo
+    {
+        Uuid = sharedBase,
+        Name = "Accounting",
+        Description = "Новое описание",
+        SessionsDeny = "on",
+        ScheduledJobsDeny = "on",
+        HasDetailedInfo = true
+    });
+    var saved = await fixture.Vm.UpdateInfobaseAsync(updated, new OneCInfobaseUpdateOptions { Description = "Новое описание", SessionsDeny = true }, "OK");
+    Require(saved, "UpdateInfobaseAsync should succeed");
+    var afterUpdate = fixture.Vm.Infobases.Single();
+    Require(afterUpdate.DescriptionText == "Новое описание" && afterUpdate.LockIconTone == TableCellTone.Critical,
+        $"Expected updated description and critical lock, got {afterUpdate.DescriptionText} / {afterUpdate.LockIconTone}");
+
+    // Refresh clears detailsCache, yet the selected row stays aligned with the still-visible SelectedInfobaseDetails lock state.
+    fixture.Client.Data[p1.Id] = [Cluster("One", Base("Accounting") with { Description = "Новое описание" })];
+    await fixture.Vm.RefreshAsync();
+    var afterRefresh = fixture.Vm.Infobases.Single();
+    Require(fixture.Vm.SelectedInfobaseDetails is not null && afterRefresh.HasKnownLock && afterRefresh.LockIconTone == TableCellTone.Critical,
+        $"Expected selected row lock icon to stay aligned with visible details after refresh, got {afterRefresh.HasKnownLock} / {afterRefresh.LockIconTone}");
+});
+
+await Case("ActivateAsync keeps IsUpdating true across prior and trailing registry busy transitions and rebuilds before clearing", async () =>
+{
+    var fixture = await Fixture.Create(p1);
+    fixture.Client.Data[p1.Id] = [Cluster("One", Base("Accounting"))];
+
+    // Part 1: registry busy BEFORE RefreshAsync completes must not drop IsUpdating while ActivateAsync is still waiting to refresh.
+    var priorGate = new TaskCompletionSource<IReadOnlyList<OneCServiceInfo>>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var clientGate = new TaskCompletionSource<IReadOnlyList<OneCClusterInfo>>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var priorEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var clientEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    fixture.Inventory.ReadOverride = _ => { priorEntered.TrySetResult(); return priorGate.Task; };
+    var priorRegTask = fixture.Registry.RefreshLocalConnectionsAsync();
+    await priorEntered.Task;
+
+    var sawIdleBeforeClientDone = 0;
+    var events = new List<string>();
+    fixture.Vm.PropertyChanged += (_, e) =>
+    {
+        if (e.PropertyName is null or "" or nameof(InfobasesPageViewModel.IsUpdating) && !fixture.Vm.IsUpdating)
+        {
+            if (!clientGate.Task.IsCompleted) Interlocked.Exchange(ref sawIdleBeforeClientDone, 1);
+            lock (events) events.Add("IsUpdating:false");
+        }
+    };
+    fixture.Vm.InfobasesRebuilt += (_, _) => { lock (events) events.Add("InfobasesRebuilt"); };
+
+    fixture.Client.ReadOverride = (_, _, _) => { clientEntered.TrySetResult(); return clientGate.Task; };
+    fixture.Vm.SelectScope(p1.Id, sharedCluster, sharedBase);
+    var activateTask = fixture.Vm.ActivateAsync();
+    Require(fixture.Vm.IsUpdating, "ActivateAsync must mark IsUpdating synchronously before first await");
+
+    // Release prior registry call and let ActivateAsync proceed to ReadAsync.
+    fixture.Inventory.ReadOverride = null;
+    priorGate.SetResult([]);
+    await priorRegTask;
+    await clientEntered.Task;
+    Require(fixture.Vm.IsUpdating && Volatile.Read(ref sawIdleBeforeClientDone) == 0,
+        "IsUpdating must stay true while waiting for ActivateAsync refresh after prior registry op");
+
+    // Part 2: start a trailing registry operation as ReadScopeCoreAsync clears IsBusy (while isActivating is still true).
+    var trailingGate = new TaskCompletionSource<IReadOnlyList<OneCServiceInfo>>(TaskCreationOptions.RunContinuationsAsynchronously);
+    Task? trailingRegTask = null;
+    fixture.Vm.PropertyChanged += (_, e) =>
+    {
+        if (e.PropertyName == nameof(InfobasesPageViewModel.IsBusy) && !fixture.Vm.IsBusy && trailingRegTask is null)
+        {
+            fixture.Inventory.ReadOverride = _ => trailingGate.Task;
+            trailingRegTask = fixture.Registry.RefreshLocalConnectionsAsync();
+        }
+    };
+
+    lock (events) events.Clear();
+    clientGate.SetResult([Cluster("One", Base("Accounting"))]);
+    await activateTask;
+    Require(trailingRegTask is not null, "Trailing registry operation should have started before ActivateAsync completed");
+    Require(fixture.Vm.IsUpdating, "IsUpdating must stay true when ActivateAsync returns while registry is still busy");
+    lock (events)
+        Require(!events.Contains("IsUpdating:false"), "IsUpdating:false must not fire while registry is still busy");
+
+    // Release trailing registry operation: InfobasesRebuilt must fire BEFORE IsUpdating:false.
+    fixture.Inventory.ReadOverride = null;
+    lock (events) events.Clear();
+    trailingGate.SetResult([]);
+    await trailingRegTask!;
+    Require(!fixture.Vm.IsUpdating, "IsUpdating must become false once trailing registry operation completes");
+    string[] snapshot;
+    lock (events) snapshot = [.. events];
+    var lastRebuild = Array.LastIndexOf(snapshot, "InfobasesRebuilt");
+    var firstIdle = Array.IndexOf(snapshot, "IsUpdating:false");
+    Require(lastRebuild >= 0 && firstIdle > lastRebuild,
+        $"Expected InfobasesRebuilt before IsUpdating:false, got: [{string.Join(", ", snapshot)}]");
+});
+
 foreach (var result in results) Console.WriteLine($"{(result.Passed ? "PASS" : "FAIL")} {result.Name}{(result.Error is null ? "" : ": " + result.Error)}");
 Console.WriteLine($"Total: {results.Count}; passed: {results.Count(r => r.Passed)}; failed: {results.Count(r => !r.Passed)}");
 File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "state-check-results.json"), JsonSerializer.Serialize(results.Select(r => new { r.Name, r.Passed, r.Error }), new JsonSerializerOptions { WriteIndented = true }));
@@ -793,7 +988,9 @@ sealed class Fixture
 sealed class FakeInventory : IOneCServiceInventory
 {
     public IReadOnlyList<OneCServiceInfo> Services { get; set; } = [];
-    public Task<IReadOnlyList<OneCServiceInfo>> GetServicesAsync(CancellationToken cancellationToken = default) => Task.FromResult(Services);
+    public Func<CancellationToken, Task<IReadOnlyList<OneCServiceInfo>>>? ReadOverride { get; set; }
+    public Task<IReadOnlyList<OneCServiceInfo>> GetServicesAsync(CancellationToken cancellationToken = default)
+        => ReadOverride?.Invoke(cancellationToken) ?? Task.FromResult(Services);
 }
 sealed class FakeStore(OneCServerConnectionProfile[] profiles) : IOneCServerConnectionStore
 {
@@ -852,9 +1049,28 @@ sealed class FakeInfobaseClient : IOneCInfobaseClient
         return Errors.TryGetValue(profile.Id, out var error) ? Task.FromException<IReadOnlyList<OneCClusterInfo>>(error)
             : Task.FromResult(Data.GetValueOrDefault(profile.Id) ?? (IReadOnlyList<OneCClusterInfo>)[]);
     }
+    public Func<OneCServerConnectionProfile, OneCInfobaseCreationTarget, OneCEmptyInfobaseOptions, string?, string?, CancellationToken, Task<string>>? CreateOverride { get; set; }
+    public Func<OneCServerConnectionProfile, OneCInfobaseTarget, string?, OneCInfobaseCredentials?, CancellationToken, Task<OneCInfobaseSummaryInfo>>? ReadInfoOverride { get; set; }
+    public Func<OneCServerConnectionProfile, OneCInfobaseTarget, OneCInfobaseUpdateOptions, string?, OneCInfobaseCredentials?, string?, CancellationToken, Task>? UpdateOverride { get; set; }
+    public Func<OneCServerConnectionProfile, OneCInfobaseTarget, OneCInfobaseDropOptions, string?, OneCInfobaseCredentials?, CancellationToken, Task>? DropOverride { get; set; }
     public Task<string> CreateAsync(OneCServerConnectionProfile profile, OneCInfobaseCreationTarget target,
         OneCEmptyInfobaseOptions options, string? clusterPassword, string? databasePassword, CancellationToken cancellationToken = default)
-        => throw new NotSupportedException("Unexpected mutating call in state audit");
+        => CreateOverride is { } create ? create(profile, target, options, clusterPassword, databasePassword, cancellationToken)
+            : throw new NotSupportedException("Unexpected mutating call in state audit");
+    public Task<OneCInfobaseSummaryInfo> ReadInfoAsync(OneCServerConnectionProfile profile, OneCInfobaseTarget target,
+        string? clusterPassword, OneCInfobaseCredentials? infobaseCredentials = null, CancellationToken cancellationToken = default)
+        => ReadInfoOverride is { } readInfo ? readInfo(profile, target, clusterPassword, infobaseCredentials, cancellationToken)
+            : throw new NotSupportedException("Unexpected ReadInfoAsync call in state audit");
+    public Task UpdateAsync(OneCServerConnectionProfile profile, OneCInfobaseTarget target,
+        OneCInfobaseUpdateOptions options, string? clusterPassword, OneCInfobaseCredentials? infobaseCredentials = null,
+        string? databasePassword = null, CancellationToken cancellationToken = default)
+        => UpdateOverride is { } update ? update(profile, target, options, clusterPassword, infobaseCredentials, databasePassword, cancellationToken)
+            : throw new NotSupportedException("Unexpected UpdateAsync call in state audit");
+    public Task DropAsync(OneCServerConnectionProfile profile, OneCInfobaseTarget target,
+        OneCInfobaseDropOptions options, string? clusterPassword, OneCInfobaseCredentials? infobaseCredentials = null,
+        CancellationToken cancellationToken = default)
+        => DropOverride is { } drop ? drop(profile, target, options, clusterPassword, infobaseCredentials, cancellationToken)
+            : throw new NotSupportedException("Unexpected DropAsync call in state audit");
 }
 sealed class FakeToolInventory(IReadOnlyList<OneCAdministrationToolInfo> items) : IOneCAdministrationToolInventory
 {

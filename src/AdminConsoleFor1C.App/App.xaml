@@ -14,6 +14,7 @@
             <converters:BoolToVisibilityConverter x:Key="InverseBoolToVisibilityConverter" Invert="True" />
             <converters:AgentStatusKindToStyleConverter x:Key="AgentStatusKindToStyleConverter" />
             <converters:LicenseExpirationStateToStyleConverter x:Key="LicenseExpirationStateToStyleConverter" />
+            <converters:TableCellToneToStyleConverter x:Key="TableCellToneToStyleConverter" />
             <DataTemplate x:Key="ServerScopeFilterTemplate">
                 <TextBlock Text="{Binding SelectionText}" TextTrimming="CharacterEllipsis">
                     <ToolTipService.ToolTip>

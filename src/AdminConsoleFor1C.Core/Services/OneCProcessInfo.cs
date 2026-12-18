@@ -91,11 +91,11 @@ public sealed record OneCProcessInfo
 
     public string ProcessIdText => ProcessId.ToString();
 
-    public string ParentProcessIdText => ParentProcessId is null or 0 ? "—" : ParentProcessId.Value.ToString();
+    public string ParentProcessIdText => ParentProcessId is null or 0 ? "-" : ParentProcessId.Value.ToString();
 
-    public string VersionText => string.IsNullOrWhiteSpace(Version) ? "—" : Version;
+    public string VersionText => string.IsNullOrWhiteSpace(Version) ? "-" : Version;
 
-    public string OwnerText => string.IsNullOrWhiteSpace(Owner) ? "—" : Owner;
+    public string OwnerText => string.IsNullOrWhiteSpace(Owner) ? "-" : Owner;
 
     public string RelatedServiceText => string.IsNullOrWhiteSpace(RelatedServiceDisplayName)
         ? "Не сопоставлен со службой"
@@ -115,9 +115,9 @@ public sealed record OneCProcessInfo
         _ => PortsText
     };
 
-    public string ArgumentsText => string.IsNullOrWhiteSpace(Arguments) ? "—" : Arguments;
+    public string ArgumentsText => string.IsNullOrWhiteSpace(Arguments) ? "-" : Arguments;
 
-    public string ExecutablePathText => string.IsNullOrWhiteSpace(ExecutablePath) ? "—" : ExecutablePath;
+    public string ExecutablePathText => string.IsNullOrWhiteSpace(ExecutablePath) ? "-" : ExecutablePath;
 
     public string PortsText
     {
@@ -164,7 +164,7 @@ public sealed record OneCProcessInfo
                 ports.Add($"Диапазон: {PortRange}");
             }
 
-            return ports.Count == 0 ? "—" : string.Join(Environment.NewLine, ports);
+            return ports.Count == 0 ? "-" : string.Join(Environment.NewLine, ports);
         }
     }
 }

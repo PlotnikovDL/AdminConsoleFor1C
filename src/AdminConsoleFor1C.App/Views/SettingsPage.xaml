@@ -319,7 +319,7 @@
                     </controls:SettingsCard>
 
                     <controls:SettingsCard
-                        Description="Восстанавливает тему, интервалы, таймауты, проверку обновлений и список дополнительных каталогов. Подключения и пароли не затрагиваются."
+                        Description="Восстанавливает тему, интервалы, таймауты, видимые колонки таблиц, проверку обновлений и список дополнительных каталогов. Подключения и пароли не затрагиваются."
                         Header="Сбросить настройки">
                         <controls:SettingsCard.HeaderIcon>
                             <ic:FluentIcon Icon="ArrowReset" IconSize="Size20" IconVariant="Regular" />

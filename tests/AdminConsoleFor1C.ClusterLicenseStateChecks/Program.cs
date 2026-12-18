@@ -25,9 +25,28 @@ await RunAsync("ShowOccupiedForSelected switches tab, filters by pool and clears
 await RunAsync("Available tab filters preserve scoped summary and selection across refresh", LicensesAvailableFiltersAndSelectionAsync);
 await RunAsync("Local inventory warnings surface and cancel keeps honest available empty state", LicensesLocalWarningsAndCancelAsync);
 await RunAsync("Available tab refresh and errors respect active source filter and HASP combined tooltip is honest", LicensesAvailableScopeRefreshAndHaspTooltipAsync);
+await RunAsync("ClusterProcessRow exposes accents for unused and non-running processes", ClusterProcessRowTonesAsync);
 
 Console.WriteLine($"Total: {passed + failed}; passed: {passed}; failed: {failed}");
 if (failed > 0) Environment.Exit(1);
+
+Task ClusterProcessRowTonesAsync()
+{
+    var runningUsed = new ClusterProcessRow(new OneCWorkingProcessInfo { Uuid = "1", TurnedOn = true, Running = true, Use = "used" });
+    var runningUnused = new ClusterProcessRow(new OneCWorkingProcessInfo { Uuid = "2", TurnedOn = true, Running = true, Use = "unused" });
+    var stopped = new ClusterProcessRow(new OneCWorkingProcessInfo { Uuid = "3", TurnedOn = true, Running = false, Use = "not-used" });
+    var disabled = new ClusterProcessRow(new OneCWorkingProcessInfo { Uuid = "4", TurnedOn = false, Running = true, Use = "used" });
+
+    if (runningUsed.StateTone != TableCellTone.Default || runningUsed.UseTone != TableCellTone.Default)
+        throw new InvalidOperationException("Running/used process should have default tones");
+    if (runningUnused.UseTone != TableCellTone.Attention || runningUnused.StateTone != TableCellTone.Default)
+        throw new InvalidOperationException("Unused process should have Attention UseTone");
+    if (stopped.StateTone != TableCellTone.Critical || stopped.UseTone != TableCellTone.Attention)
+        throw new InvalidOperationException("Stopped/not-used process should have Critical/Attention tones");
+    if (disabled.StateTone != TableCellTone.Critical)
+        throw new InvalidOperationException("Turned-off process should have Critical StateTone");
+    return Task.CompletedTask;
+}
 
 async Task RunAsync(string name, Func<Task> scenario)
 {

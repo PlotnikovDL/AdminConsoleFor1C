@@ -1,5 +1,6 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
+using AdminConsoleFor1C.App.Controls;
 using AdminConsoleFor1C.App.Dialogs;
 using AdminConsoleFor1C.App.ViewModels;
 using AdminConsoleFor1C.Application.Services;
@@ -15,10 +16,14 @@ namespace AdminConsoleFor1C.App.Views;
 
 public sealed partial class ClustersPage : Page, ISectionShortcutHandler
 {
+    private const string ColumnsTableKey = "clusters";
     private readonly ClustersPageViewModel viewModel = App.Services.GetRequiredService<ClustersPageViewModel>();
     private readonly AppNavigationService navigationService = App.Services.GetRequiredService<AppNavigationService>();
     private readonly IAppSettingsStore settingsStore = App.Services.GetRequiredService<IAppSettingsStore>();
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(AppSettings.DefaultDataAutoRefreshSeconds) };
+    private readonly HashSet<string> defaultVisibleColumns;
+    private WinUI.TableView.TableView? contextSubTable;
+    private object? contextSubItem;
     private bool dialogOpen;
     private bool isPageActive;
     private bool syncingSelection;
@@ -29,6 +34,7 @@ public sealed partial class ClustersPage : Page, ISectionShortcutHandler
     public ClustersPage()
     {
         InitializeComponent();
+        defaultVisibleColumns = TableViewColumnChooser.CaptureDefaultVisibleKeys(ClustersTable);
         DataContext = viewModel;
         ApplySettings(settingsStore.Current);
         Loaded += async (_, _) =>
@@ -83,6 +89,8 @@ public sealed partial class ClustersPage : Page, ISectionShortcutHandler
         timer.Interval = TimeSpan.FromSeconds(seconds);
         if (AutoRefresh is not null)
             ToolTipService.SetToolTip(AutoRefresh, $"Обновлять кластеры каждые {seconds} с, пока раздел открыт");
+        if (ClustersTable is not null)
+            TableViewColumnChooser.Apply(ClustersTable, settings, ColumnsTableKey, defaultVisibleColumns);
     }
 
     private void SettingsStore_SettingsChanged(object? sender, AppSettings settings)
@@ -229,6 +237,57 @@ public sealed partial class ClustersPage : Page, ISectionShortcutHandler
             ClustersTable.SelectedItem = row;
         if (!ReferenceEquals(viewModel.SelectedCluster, row))
             viewModel.SelectedCluster = row;
+        if (ContextCopyClusterAddressItem is not null)
+            ContextCopyClusterAddressItem.IsEnabled = !string.IsNullOrWhiteSpace(row.Cluster.Host) && row.Cluster.Port is not null;
+    }
+
+    private void ColumnsFlyout_Opening(object? sender, object e)
+    {
+        if (sender is MenuFlyout flyout && ClustersTable is not null)
+            TableViewColumnChooser.PopulateFlyout(flyout, ClustersTable, settingsStore, ColumnsTableKey, defaultVisibleColumns);
+    }
+
+    private void CopyClusterAddress_Click(object sender, RoutedEventArgs e)
+    {
+        if (viewModel.SelectedCluster is not { } row) return;
+        if (string.IsNullOrWhiteSpace(row.Cluster.Host) || row.Cluster.Port is null) return;
+        var host = row.Cluster.Host.Trim();
+        var address = host.Contains(':') && !host.StartsWith('[')
+            ? $"[{host}]:{row.Cluster.Port}"
+            : $"{host}:{row.Cluster.Port}";
+        if (AdminDialogHelpers.CopyText(address))
+            viewModel.ShowMessage($"Адрес кластера скопирован: {address}", InfoBarSeverity.Success);
+        else
+            viewModel.ShowMessage("Не удалось скопировать адрес кластера в буфер обмена.", InfoBarSeverity.Warning);
+    }
+
+    private void CopyClusterRow_Click(object sender, RoutedEventArgs e)
+    {
+        if (ClustersTable is null || viewModel.SelectedCluster is not { } row) return;
+        if (AdminDialogHelpers.CopyTableViewItem(ClustersTable, row))
+            viewModel.ShowMessage($"Строка кластера «{row.NameText}» скопирована в буфер обмена.", InfoBarSeverity.Informational);
+        else
+            viewModel.ShowMessage("Не удалось скопировать строку в буфер обмена.", InfoBarSeverity.Warning);
+    }
+
+    private void SubTable_RowContextFlyoutOpening(object? sender, WinUI.TableView.TableViewRowContextFlyoutEventArgs e)
+    {
+        if (sender is not WinUI.TableView.TableView table || e.Item is null)
+        {
+            e.Handled = true;
+            return;
+        }
+        contextSubTable = table;
+        contextSubItem = e.Item;
+    }
+
+    private void CopySubTableRow_Click(object sender, RoutedEventArgs e)
+    {
+        if (contextSubTable is null || contextSubItem is null) return;
+        if (AdminDialogHelpers.CopyTableViewItem(contextSubTable, contextSubItem))
+            viewModel.ShowMessage("Строка скопирована в буфер обмена.", InfoBarSeverity.Informational);
+        else
+            viewModel.ShowMessage("Не удалось скопировать строку в буфер обмена.", InfoBarSeverity.Warning);
     }
 
     private void ViewModel_Changed(object? sender, PropertyChangedEventArgs e)

@@ -50,33 +50,33 @@ public sealed record OneCInfobaseSummaryInfo
     public string NameText => string.IsNullOrWhiteSpace(Name) ? "Информационная база" : Name;
     public override string ToString() => NameText;
 
-    public string UuidText => string.IsNullOrWhiteSpace(Uuid) ? "—" : Uuid;
+    public string UuidText => string.IsNullOrWhiteSpace(Uuid) ? "-" : Uuid;
 
-    public string ClusterUuidText => string.IsNullOrWhiteSpace(ClusterUuid) ? "—" : ClusterUuid;
+    public string ClusterUuidText => string.IsNullOrWhiteSpace(ClusterUuid) ? "-" : ClusterUuid;
 
-    public string DescriptionText => string.IsNullOrWhiteSpace(Description) ? "—" : Description;
+    public string DescriptionText => string.IsNullOrWhiteSpace(Description) ? "-" : Description;
 
-    public string DbmsText => string.IsNullOrWhiteSpace(Dbms) ? "—" : FormatDbms(Dbms);
+    public string DbmsText => string.IsNullOrWhiteSpace(Dbms) ? "-" : FormatDbms(Dbms);
 
-    public string DbServerText => string.IsNullOrWhiteSpace(DbServer) ? "—" : DbServer;
+    public string DbServerText => string.IsNullOrWhiteSpace(DbServer) ? "-" : DbServer;
 
-    public string DbNameText => string.IsNullOrWhiteSpace(DbName) ? "—" : DbName;
+    public string DbNameText => string.IsNullOrWhiteSpace(DbName) ? "-" : DbName;
 
-    public string DbUserText => string.IsNullOrWhiteSpace(DbUser) ? "—" : DbUser;
+    public string DbUserText => string.IsNullOrWhiteSpace(DbUser) ? "-" : DbUser;
 
-    public string LocaleText => string.IsNullOrWhiteSpace(Locale) ? "—" : Locale;
+    public string LocaleText => string.IsNullOrWhiteSpace(Locale) ? "-" : Locale;
 
-    public string DateOffsetText => string.IsNullOrWhiteSpace(DateOffset) ? "—" : DateOffset;
+    public string DateOffsetText => string.IsNullOrWhiteSpace(DateOffset) ? "-" : DateOffset;
 
-    public string SecurityLevelText => string.IsNullOrWhiteSpace(SecurityLevel) ? "—" : FormatSecurityLevel(SecurityLevel);
+    public string SecurityLevelText => string.IsNullOrWhiteSpace(SecurityLevel) ? "-" : FormatSecurityLevel(SecurityLevel);
 
-    public string LicenseDistributionText => string.IsNullOrWhiteSpace(LicenseDistribution) ? "—" : FormatLicenseDistribution(LicenseDistribution);
+    public string LicenseDistributionText => string.IsNullOrWhiteSpace(LicenseDistribution) ? "-" : FormatLicenseDistribution(LicenseDistribution);
 
-    public string PermissionCodeText => string.IsNullOrWhiteSpace(PermissionCode) ? "—" : PermissionCode;
+    public string PermissionCodeText => string.IsNullOrWhiteSpace(PermissionCode) ? "-" : PermissionCode;
 
-    public string DeniedMessageText => string.IsNullOrWhiteSpace(DeniedMessage) ? "—" : DeniedMessage;
+    public string DeniedMessageText => string.IsNullOrWhiteSpace(DeniedMessage) ? "-" : DeniedMessage;
 
-    public string DeniedParameterText => string.IsNullOrWhiteSpace(DeniedParameter) ? "—" : DeniedParameter;
+    public string DeniedParameterText => string.IsNullOrWhiteSpace(DeniedParameter) ? "-" : DeniedParameter;
 
     public string? DeniedFromInput => FormatRacDateTimeInput(DeniedFrom);
 
@@ -88,7 +88,7 @@ public sealed record OneCInfobaseSummaryInfo
         {
             var from = FormatRacDateTime(DeniedFrom);
             var to = FormatRacDateTime(DeniedTo);
-            if (from is null && to is null) return "—";
+            if (from is null && to is null) return "-";
             if (from is not null && to is not null) return $"{from} - {to}";
             return from is not null ? $"с {from}" : $"по {to}";
         }
@@ -134,16 +134,16 @@ public sealed record OneCInfobaseSummaryInfo
             }
 
             var text = string.Join(Environment.NewLine, parts);
-            return string.IsNullOrWhiteSpace(text) ? "—" : text;
+            return string.IsNullOrWhiteSpace(text) ? "-" : text;
         }
     }
 
     public string SecurityText => string.IsNullOrWhiteSpace(SecurityLevel)
-        ? "—"
+        ? "-"
         : $"Защищенное соединение: {FormatSecurityLevel(SecurityLevel)}";
 
     public string LicenseText => string.IsNullOrWhiteSpace(LicenseDistribution)
-        ? "Лицензии: —"
+        ? "Лицензии: -"
         : $"Лицензии: {FormatLicenseDistribution(LicenseDistribution)}";
 
     public string SecurityAndLicensingText
@@ -151,17 +151,17 @@ public sealed record OneCInfobaseSummaryInfo
         get
         {
             var parts = new List<string>();
-            if (!string.IsNullOrWhiteSpace(SecurityText) && SecurityText != "—")
+            if (!string.IsNullOrWhiteSpace(SecurityText) && SecurityText != "-")
             {
                 parts.Add(SecurityText);
             }
 
-            if (!string.IsNullOrWhiteSpace(LicenseText) && LicenseText != "Лицензии: —")
+            if (!string.IsNullOrWhiteSpace(LicenseText) && LicenseText != "Лицензии: -")
             {
                 parts.Add(LicenseText);
             }
 
-            return parts.Count == 0 ? "—" : string.Join(Environment.NewLine, parts);
+            return parts.Count == 0 ? "-" : string.Join(Environment.NewLine, parts);
         }
     }
 
@@ -185,7 +185,7 @@ public sealed record OneCInfobaseSummaryInfo
                 restrictions.Add($"Регламентные задания: {FormatScheduledJobsDenyFlag(ScheduledJobsDeny)}");
             }
 
-            return restrictions.Count == 0 ? "—" : string.Join(Environment.NewLine, restrictions);
+            return restrictions.Count == 0 ? "-" : string.Join(Environment.NewLine, restrictions);
         }
     }
 

@@ -22,6 +22,7 @@ public sealed partial class SessionsPageViewModel : ObservableObject
     private bool activationRequested;
     private bool isOperationBusy;
     private bool updatingSelectedConnection;
+    private bool updatingQuickFilters;
     private int pendingTotal;
     private int pendingCompleted;
 
@@ -72,6 +73,35 @@ public sealed partial class SessionsPageViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasMessage))] public partial string? Message { get; set; }
     [ObservableProperty] public partial InfoBarSeverity MessageSeverity { get; set; } = InfoBarSeverity.Informational;
     [ObservableProperty] public partial string Status { get; set; } = "Добавьте сервер для просмотра сеансов";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDetailsSession))]
+    [NotifyPropertyChangedFor(nameof(CanTerminateDetailsSession))]
+    public partial ServerSessionRow? DetailsSession { get; set; }
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasActiveQuickFilters))]
+    public partial bool FilterDesignerOnly { get; set; }
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasActiveQuickFilters))]
+    public partial bool FilterBackgroundJobsOnly { get; set; }
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasActiveQuickFilters))]
+    public partial bool FilterBlockedOnly { get; set; }
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasActiveQuickFilters))]
+    public partial bool FilterHibernateOnly { get; set; }
+
+    public int DesignerCount { get; private set; }
+    public int BackgroundJobCount { get; private set; }
+    public int BlockedCount { get; private set; }
+    public int HibernateCount { get; private set; }
+    public string DesignerFilterLabel => DesignerCount > 0 ? $"Конфигуратор ({DesignerCount})" : "Конфигуратор";
+    public string BackgroundJobFilterLabel => BackgroundJobCount > 0 ? $"Фоновые ({BackgroundJobCount})" : "Фоновые";
+    public string BlockedFilterLabel => BlockedCount > 0 ? $"С блокировками ({BlockedCount})" : "С блокировками";
+    public string HibernateFilterLabel => HibernateCount > 0 ? $"Спящие ({HibernateCount})" : "Спящие";
+    public bool HasActiveQuickFilters => FilterDesignerOnly || FilterBackgroundJobsOnly || FilterBlockedOnly || FilterHibernateOnly;
+    public bool HasDetailsSession => DetailsSession is not null;
+    public bool CanTerminateDetailsSession => CanEdit && DetailsSession is { } row && !HasPatchWarningFor([row]);
 
     public ServerConnectionFilter? ConnectionFilter
     {
@@ -142,6 +172,8 @@ public sealed partial class SessionsPageViewModel : ObservableObject
                 return scope.Any(c => c.IsConnected && c.Snapshot is not null)
                     ? "Данные о сеансах неполные. Проверьте состояние серверов и сообщения подключения."
                     : "Не удалось получить сеансы. Проверьте состояние серверов и сообщения подключения.";
+            if (HasActiveQuickFilters)
+                return "Сеансы не найдены с учётом активных быстрых фильтров. Сбросьте фильтры или измените поиск.";
             return "Сеансы не найдены. Проверьте выбранные кластер, базу и поиск.";
         }
     }
@@ -310,6 +342,26 @@ public sealed partial class SessionsPageViewModel : ObservableObject
 
     [RelayCommand(CanExecute = nameof(CanEdit))]
     private Task RefreshScopeAsync() => RefreshConnectionsAsync(() => RefreshServerId);
+
+    [RelayCommand(CanExecute = nameof(HasActiveQuickFilters))]
+    public void ClearQuickFilters()
+    {
+        if (!HasActiveQuickFilters) return;
+        updatingQuickFilters = true;
+        try
+        {
+            FilterDesignerOnly = false;
+            FilterBackgroundJobsOnly = false;
+            FilterBlockedOnly = false;
+            FilterHibernateOnly = false;
+        }
+        finally
+        {
+            updatingQuickFilters = false;
+        }
+        ClearQuickFiltersCommand.NotifyCanExecuteChanged();
+        RebuildSessions();
+    }
 
     [RelayCommand(CanExecute = nameof(CanCancel))]
     private void CancelRefresh()
@@ -531,17 +583,33 @@ public sealed partial class SessionsPageViewModel : ObservableObject
     private void RebuildSessions()
     {
         var search = SearchText.Trim();
-        var rows = AllRows()
+        var scopedRows = AllRows()
             .Where(r => (ConnectionFilter?.Id is not { } id || r.Profile.Id == id)
                 && Scope.MatchesCluster(r.Profile.Id, r.ClusterUuid)
                 && Scope.MatchesInfobase(r.Profile.Id, r.ClusterUuid, r.Session.InfobaseUuid)
                 && (string.IsNullOrWhiteSpace(search) || $"{r.ServerText} {r.ServerDetails} {r.ClusterName} {r.InfobaseName} {r.UserName} {r.Host} {r.Application} {r.ApplicationRaw} {r.SessionId} {r.ClientIpText} {r.RphostText} {r.LicenseTypeText}"
                     .Contains(search, StringComparison.CurrentCultureIgnoreCase)))
+            .ToArray();
+
+        UpdateQuickFilterCounts(scopedRows);
+
+        var typeFilterActive = FilterDesignerOnly || FilterBackgroundJobsOnly;
+        var rows = scopedRows
+            .Where(r => (!typeFilterActive || (FilterDesignerOnly && r.IsDesigner) || (FilterBackgroundJobsOnly && r.IsBackgroundJob))
+                && (!FilterBlockedOnly || r.IsBlocked)
+                && (!FilterHibernateOnly || r.IsHibernate))
             .OrderBy(r => r.ServerText).ThenBy(r => r.InfobaseName).ThenBy(r => r.UserName)
             .ToArray();
+
+        var previousDetailsKey = DetailsSession?.SessionKey;
         SessionsRebuilding?.Invoke(this, EventArgs.Empty);
         Sessions.Clear();
         foreach (var row in rows) Sessions.Add(row);
+        if (previousDetailsKey is not null)
+        {
+            DetailsSession = rows.FirstOrDefault(r =>
+                string.Equals(r.SessionKey, previousDetailsKey, StringComparison.OrdinalIgnoreCase));
+        }
         SessionsRebuilt?.Invoke(this, EventArgs.Empty);
         UpdateStatusText();
         OnPropertyChanged(nameof(SelectedConnectionError));
@@ -552,6 +620,47 @@ public sealed partial class SessionsPageViewModel : ObservableObject
         OnPropertyChanged(nameof(ConnectionWarningCount));
         OnPropertyChanged(nameof(HasConnectionWarning));
         OnPropertyChanged(nameof(EmptyStateText));
+        OnPropertyChanged(nameof(CanTerminateDetailsSession));
+    }
+
+    private void UpdateQuickFilterCounts(IReadOnlyList<ServerSessionRow> scopedRows)
+    {
+        var designers = 0;
+        var backgroundJobs = 0;
+        var blocked = 0;
+        var hibernate = 0;
+        foreach (var row in scopedRows)
+        {
+            if (row.IsDesigner) designers++;
+            if (row.IsBackgroundJob) backgroundJobs++;
+            if (row.IsBlocked) blocked++;
+            if (row.IsHibernate) hibernate++;
+        }
+
+        if (DesignerCount != designers)
+        {
+            DesignerCount = designers;
+            OnPropertyChanged(nameof(DesignerCount));
+            OnPropertyChanged(nameof(DesignerFilterLabel));
+        }
+        if (BackgroundJobCount != backgroundJobs)
+        {
+            BackgroundJobCount = backgroundJobs;
+            OnPropertyChanged(nameof(BackgroundJobCount));
+            OnPropertyChanged(nameof(BackgroundJobFilterLabel));
+        }
+        if (BlockedCount != blocked)
+        {
+            BlockedCount = blocked;
+            OnPropertyChanged(nameof(BlockedCount));
+            OnPropertyChanged(nameof(BlockedFilterLabel));
+        }
+        if (HibernateCount != hibernate)
+        {
+            HibernateCount = hibernate;
+            OnPropertyChanged(nameof(HibernateCount));
+            OnPropertyChanged(nameof(HibernateFilterLabel));
+        }
     }
 
     private void UpdateStatusText()
@@ -565,7 +674,8 @@ public sealed partial class SessionsPageViewModel : ObservableObject
                 + progress;
     }
 
-    public void ShowError(string message) { MessageSeverity = InfoBarSeverity.Error; Message = message; }
+    public void ShowMessage(string message, InfoBarSeverity severity) { MessageSeverity = severity; Message = message; }
+    public void ShowError(string message) => ShowMessage(message, InfoBarSeverity.Error);
 
     private void Registry_ConnectionsChanged(object? sender, EventArgs e) => SynchronizeConnections();
 
@@ -607,7 +717,23 @@ public sealed partial class SessionsPageViewModel : ObservableObject
     }
 
     private void Scope_Changed(object? sender, EventArgs e) => RebuildSessions();
-    private void Scope_ConnectionChanged(object? sender, EventArgs e) => ScopeConnectionChanged?.Invoke(this, EventArgs.Empty);
+    private void Scope_ConnectionChanged(object? sender, EventArgs e)
+    {
+        DetailsSession = null;
+        ScopeConnectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    partial void OnFilterDesignerOnlyChanged(bool value) => OnQuickFilterChanged();
+    partial void OnFilterBackgroundJobsOnlyChanged(bool value) => OnQuickFilterChanged();
+    partial void OnFilterBlockedOnlyChanged(bool value) => OnQuickFilterChanged();
+    partial void OnFilterHibernateOnlyChanged(bool value) => OnQuickFilterChanged();
+
+    private void OnQuickFilterChanged()
+    {
+        if (updatingQuickFilters) return;
+        ClearQuickFiltersCommand.NotifyCanExecuteChanged();
+        RebuildSessions();
+    }
 
     partial void OnSelectedConnectionChanged(ServerConnectionItemViewModel? value)
     {
@@ -625,6 +751,7 @@ public sealed partial class SessionsPageViewModel : ObservableObject
         OnPropertyChanged(nameof(CanEdit));
         OnPropertyChanged(nameof(CanManageSelected));
         OnPropertyChanged(nameof(CanRemoveSelected));
+        OnPropertyChanged(nameof(CanTerminateDetailsSession));
         NotifyCommands();
     }
 

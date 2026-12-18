@@ -89,6 +89,13 @@
                     <AppBarButton Label="Лицензии" Click="OpenClusterLicenses_Click" IsEnabled="{Binding HasSelectedCluster}" ToolTipService.ToolTip="Лицензии кластера - открыть занятые лицензии выбранного кластера" AutomationProperties.AutomationId="OpenClusterLicenses">
                         <AppBarButton.Icon><ic:FluentIcon Icon="Key" IconSize="Size20" /></AppBarButton.Icon>
                     </AppBarButton>
+                    <AppBarSeparator />
+                    <AppBarButton Label="Колонки" ToolTipService.ToolTip="Выбрать видимые колонки таблицы кластеров" AutomationProperties.AutomationId="ClustersColumnsButton">
+                        <AppBarButton.Icon><ic:FluentIcon Icon="TableSettings" IconSize="Size20" /></AppBarButton.Icon>
+                        <AppBarButton.Flyout>
+                            <MenuFlyout Opening="ColumnsFlyout_Opening" />
+                        </AppBarButton.Flyout>
+                    </AppBarButton>
                 </CommandBar>
 
                 <InfoBar x:Name="MessageInfoBar" Margin="12,4,12,4" IsOpen="False" Message="{Binding Message}" Severity="{Binding MessageSeverity}" IsClosable="True" Closed="MessageInfoBar_Closed" Visibility="{Binding HasMessage, Converter={StaticResource BoolToVisibilityConverter}}" />
@@ -169,35 +176,50 @@
                             CopyToClipboard="Table_CopyToClipboard"
                             AutomationProperties.AutomationId="ClustersList">
                             <tv:TableView.Columns>
-                                <tv:TableViewTemplateColumn Header="Кластер" CanSort="True" SortMemberPath="NameText" ClipboardContentBinding="{Binding NameText}" Width="175" MinWidth="130">
+                                <tv:TableViewTemplateColumn Tag="name" Header="Кластер" CanSort="True" SortMemberPath="NameText" ClipboardContentBinding="{Binding NameText}" Width="178" MinWidth="130">
                                     <tv:TableViewTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding NameText}" Style="{StaticResource AdminConsoleTableCellStrongTextStyle}" ToolTipService.ToolTip="{Binding NameTooltip}" />
                                         </DataTemplate>
                                     </tv:TableViewTemplateColumn.CellTemplate>
                                 </tv:TableViewTemplateColumn>
-                                <tv:TableViewTextColumn Header="Адрес" Binding="{Binding AddressText}" SortMemberPath="AddressText" Width="152" MinWidth="120" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
-                                <tv:TableViewTemplateColumn Header="Сервер" CanSort="True" SortMemberPath="ServerCellText" ClipboardContentBinding="{Binding ServerCellText}" Width="156" MinWidth="120">
+                                <tv:TableViewTextColumn Tag="address" Header="Адрес" Binding="{Binding AddressText}" SortMemberPath="AddressText" Width="160" MinWidth="125" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
+                                <tv:TableViewTemplateColumn Tag="server" Header="Сервер" CanSort="True" SortMemberPath="ServerCellText" ClipboardContentBinding="{Binding ServerCellText}" Width="164" MinWidth="125">
                                     <tv:TableViewTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding ServerCellText}" Style="{StaticResource AdminConsoleTableCellTabularTextStyle}" ToolTipService.ToolTip="{Binding ServerDetails}" />
                                         </DataTemplate>
                                     </tv:TableViewTemplateColumn.CellTemplate>
                                 </tv:TableViewTemplateColumn>
-                                <tv:TableViewTextColumn Header="Платформа" Binding="{Binding PlatformText}" SortMemberPath="PlatformText" Width="106" MinWidth="95" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
-                                <tv:TableViewTextColumn Header="Балансировка" Binding="{Binding LoadBalancingText}" SortMemberPath="LoadBalancingText" Width="190" MinWidth="150" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
-                                <tv:TableViewTextColumn Header="Безопасность" Binding="{Binding SecurityLevelText}" SortMemberPath="SecurityLevelText" Width="148" MinWidth="120" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
-                                <tv:TableViewTextColumn Header="Отказоуст." Binding="{Binding FaultToleranceText}" SortMemberPath="FaultToleranceSort" Width="96" MinWidth="84" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
-                                <tv:TableViewTextColumn Header="Завершение" Binding="{Binding ExpirationTimeoutText}" SortMemberPath="ExpirationTimeoutSort" Width="105" MinWidth="88" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
-                                <tv:TableViewTextColumn Header="Лимит памяти" Binding="{Binding MaxMemoryText}" SortMemberPath="MaxMemorySort" Width="135" MinWidth="108" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
+                                <tv:TableViewTextColumn Tag="platform" Header="Платформа" Binding="{Binding PlatformText}" SortMemberPath="PlatformText" Width="120" MinWidth="108" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
+                                <tv:TableViewTextColumn Tag="loadBalancing" Header="Балансировка" Binding="{Binding LoadBalancingText}" SortMemberPath="LoadBalancingText" Width="194" MinWidth="150" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
+                                <tv:TableViewTextColumn Tag="security" Header="Безопасность" Binding="{Binding SecurityLevelText}" SortMemberPath="SecurityLevelText" Width="148" MinWidth="120" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
+                                <tv:TableViewTextColumn Tag="faultTolerance" Header="Отказоуст." Binding="{Binding FaultToleranceText}" SortMemberPath="FaultToleranceSort" Width="100" MinWidth="90" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
+                                <tv:TableViewTextColumn Tag="expirationTimeout" Header="Завершение" Binding="{Binding ExpirationTimeoutText}" SortMemberPath="ExpirationTimeoutSort" Width="110" MinWidth="98" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
+                                <tv:TableViewTextColumn Tag="maxMemory" Header="Лимит памяти" Binding="{Binding MaxMemoryText}" SortMemberPath="MaxMemorySort" Width="148" MinWidth="124" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
                             </tv:TableView.Columns>
                             <tv:TableView.RowContextFlyout>
                                 <MenuFlyout>
-                                    <MenuFlyoutItem Text="Базы кластера" Click="OpenClusterInfobases_Click" />
-                                    <MenuFlyoutItem Text="Сеансы кластера" Click="OpenClusterSessions_Click" />
-                                    <MenuFlyoutItem Text="Лицензии кластера" Click="OpenClusterLicenses_Click" />
+                                    <MenuFlyoutItem Text="Базы кластера" Click="OpenClusterInfobases_Click">
+                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Database" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem Text="Сеансы кластера" Click="OpenClusterSessions_Click">
+                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="People" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem Text="Лицензии кластера" Click="OpenClusterLicenses_Click">
+                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Key" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
                                     <MenuFlyoutSeparator />
-                                    <MenuFlyoutItem Text="Обновить состав кластера" Click="RefreshTopology_Click" />
+                                    <MenuFlyoutItem Text="Обновить состав кластера" Click="RefreshTopology_Click">
+                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="ArrowClockwise" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem x:Name="ContextCopyClusterAddressItem" Text="Копировать адрес кластера" Click="CopyClusterAddress_Click">
+                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Copy" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem Text="Копировать строку" Click="CopyClusterRow_Click">
+                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Copy" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
                                 </MenuFlyout>
                             </tv:TableView.RowContextFlyout>
                         </tv:TableView>
@@ -290,6 +312,7 @@
                                         HeaderGridLinesVisibility="Vertical"
                                         BorderThickness="0"
                                         ItemsSource="{Binding SelectedServers}"
+                                        RowContextFlyoutOpening="SubTable_RowContextFlyoutOpening"
                                         CopyToClipboard="Table_CopyToClipboard"
                                         AutomationProperties.AutomationId="ClusterServersList">
                                         <tv:TableView.Columns>
@@ -307,7 +330,7 @@
                                             <tv:TableViewTextColumn Header="Менеджеры сервисов" Binding="{Binding DedicateManagersText}" SortMemberPath="DedicateManagersText" Width="190" MinWidth="155" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
                                             <tv:TableViewTextColumn Header="ИБ / процесс" Binding="{Binding InfobasesLimitText}" SortMemberPath="InfobasesLimitSort" Width="120" MinWidth="102" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
                                             <tv:TableViewTextColumn Header="Соединения" Binding="{Binding ConnectionsLimitText}" SortMemberPath="ConnectionsLimitSort" Width="118" MinWidth="100" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
-                                            <tv:TableViewTemplateColumn Header="Лимит памяти" CanSort="True" SortMemberPath="MemoryLimitSort" ClipboardContentBinding="{Binding MemoryLimitText}" Width="135" MinWidth="105">
+                                            <tv:TableViewTemplateColumn Header="Лимит памяти" CanSort="True" SortMemberPath="MemoryLimitSort" ClipboardContentBinding="{Binding MemoryLimitText}" Width="146" MinWidth="122">
                                                 <tv:TableViewTemplateColumn.CellTemplate>
                                                     <DataTemplate>
                                                         <TextBlock Text="{Binding MemoryLimitText}" Style="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" ToolTipService.ToolTip="{Binding MemoryTooltip}" />
@@ -315,6 +338,13 @@
                                                 </tv:TableViewTemplateColumn.CellTemplate>
                                             </tv:TableViewTemplateColumn>
                                         </tv:TableView.Columns>
+                                        <tv:TableView.RowContextFlyout>
+                                            <MenuFlyout>
+                                                <MenuFlyoutItem Text="Копировать строку" Click="CopySubTableRow_Click">
+                                                    <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Copy" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                            </MenuFlyout>
+                                        </tv:TableView.RowContextFlyout>
                                     </tv:TableView>
                                     <TextBlock x:Name="ServersEmptyState" Text="{Binding ServersEmptyText}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
                                 </Grid>
@@ -339,6 +369,7 @@
                                         HeaderGridLinesVisibility="Vertical"
                                         BorderThickness="0"
                                         ItemsSource="{Binding SelectedManagers}"
+                                        RowContextFlyoutOpening="SubTable_RowContextFlyoutOpening"
                                         CopyToClipboard="Table_CopyToClipboard"
                                         AutomationProperties.AutomationId="ClusterManagersList">
                                         <tv:TableView.Columns>
@@ -361,6 +392,13 @@
                                                 </tv:TableViewTemplateColumn.CellTemplate>
                                             </tv:TableViewTemplateColumn>
                                         </tv:TableView.Columns>
+                                        <tv:TableView.RowContextFlyout>
+                                            <MenuFlyout>
+                                                <MenuFlyoutItem Text="Копировать строку" Click="CopySubTableRow_Click">
+                                                    <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Copy" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                            </MenuFlyout>
+                                        </tv:TableView.RowContextFlyout>
                                     </tv:TableView>
                                     <TextBlock x:Name="ManagersEmptyState" Text="{Binding ManagersEmptyText}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
                                 </Grid>
@@ -385,6 +423,7 @@
                                         HeaderGridLinesVisibility="Vertical"
                                         BorderThickness="0"
                                         ItemsSource="{Binding SelectedProcesses}"
+                                        RowContextFlyoutOpening="SubTable_RowContextFlyoutOpening"
                                         CopyToClipboard="Table_CopyToClipboard"
                                         AutomationProperties.AutomationId="ClusterProcessesList">
                                         <tv:TableView.Columns>
@@ -397,8 +436,20 @@
                                             </tv:TableViewTemplateColumn>
                                             <tv:TableViewTextColumn Header="Порт" Binding="{Binding PortText}" SortMemberPath="PortSort" Width="68" MinWidth="64" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
                                             <tv:TableViewTextColumn Header="PID" Binding="{Binding PidText}" SortMemberPath="PidSort" Width="70" MinWidth="64" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
-                                            <tv:TableViewTextColumn Header="Состояние" Binding="{Binding StateText}" SortMemberPath="StateText" Width="100" MinWidth="92" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
-                                            <tv:TableViewTextColumn Header="Использование" Binding="{Binding UseText}" SortMemberPath="UseText" Width="130" MinWidth="118" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
+                                            <tv:TableViewTemplateColumn Header="Состояние" CanSort="True" SortMemberPath="StateText" ClipboardContentBinding="{Binding StateText}" Width="110" MinWidth="98">
+                                                <tv:TableViewTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding StateText}" Style="{Binding StateTone, Converter={StaticResource TableCellToneToStyleConverter}}" />
+                                                    </DataTemplate>
+                                                </tv:TableViewTemplateColumn.CellTemplate>
+                                            </tv:TableViewTemplateColumn>
+                                            <tv:TableViewTemplateColumn Header="Использование" CanSort="True" SortMemberPath="UseText" ClipboardContentBinding="{Binding UseText}" Width="150" MinWidth="136">
+                                                <tv:TableViewTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding UseText}" Style="{Binding UseTone, Converter={StaticResource TableCellToneToStyleConverter}}" />
+                                                    </DataTemplate>
+                                                </tv:TableViewTemplateColumn.CellTemplate>
+                                            </tv:TableViewTemplateColumn>
                                             <tv:TableViewTextColumn Header="Резерв" Binding="{Binding ReserveText}" SortMemberPath="ReserveSort" Width="70" MinWidth="68" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
                                             <tv:TableViewTextColumn Header="Дост. произв." Binding="{Binding AvailablePerformanceText}" SortMemberPath="AvailablePerformanceSort" Width="118" MinWidth="108" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
                                             <tv:TableViewTextColumn Header="Ёмкость" Binding="{Binding CapacityText}" SortMemberPath="CapacitySort" Width="84" MinWidth="80" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
@@ -413,6 +464,13 @@
                                             </tv:TableViewTemplateColumn>
                                             <tv:TableViewTextColumn Header="Запущен" Binding="{Binding StartedAtText}" SortMemberPath="StartedAtSort" Width="154" MinWidth="140" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
                                         </tv:TableView.Columns>
+                                        <tv:TableView.RowContextFlyout>
+                                            <MenuFlyout>
+                                                <MenuFlyoutItem Text="Копировать строку" Click="CopySubTableRow_Click">
+                                                    <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Copy" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                            </MenuFlyout>
+                                        </tv:TableView.RowContextFlyout>
                                     </tv:TableView>
                                     <TextBlock x:Name="ProcessesEmptyState" Text="{Binding ProcessesEmptyText}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
                                 </Grid>

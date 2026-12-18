@@ -47,9 +47,9 @@ public sealed record ServerSessionRow(OneCServerConnectionProfile Profile, strin
     public string SessionId => Session.SessionId
         ?? (Session.Properties.TryGetValue("session-id", out var value) ? value : Session.Uuid);
     public long SessionIdNumber => long.TryParse(SessionId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var num) ? num : long.MaxValue;
-    public string UserName => Session.UserName ?? "—";
-    public string Host => Session.Host ?? "—";
-    public string ApplicationRaw => Session.Application ?? "—";
+    public string UserName => Session.UserName ?? "-";
+    public string Host => Session.Host ?? "-";
+    public string ApplicationRaw => Session.Application ?? "-";
     public string Application => Session.ApplicationDisplayName;
     public string ApplicationTooltip => string.IsNullOrWhiteSpace(Session.Application) || Application == ApplicationRaw
         ? Application
@@ -65,12 +65,28 @@ public sealed record ServerSessionRow(OneCServerConnectionProfile Profile, strin
     public DateTime LastActiveAtSort => ParseDateSort(Session.LastActiveAt);
 
     public long BlockedByDbmsValue => Session.BlockedByDbms ?? 0;
-    public string BlockedByDbmsText => Session.BlockedByDbms is > 0 ? Session.BlockedByDbms.Value.ToString(CultureInfo.InvariantCulture) : "—";
+    public bool IsBlockedByDbms => BlockedByDbmsValue > 0;
+    public string BlockedByDbmsText => IsBlockedByDbms ? Session.BlockedByDbms!.Value.ToString(CultureInfo.InvariantCulture) : "-";
     public long BlockedByLsValue => Session.BlockedByLs ?? 0;
-    public string BlockedByLsText => Session.BlockedByLs is > 0 ? Session.BlockedByLs.Value.ToString(CultureInfo.InvariantCulture) : "—";
+    public bool IsBlockedByLs => BlockedByLsValue > 0;
+    public string BlockedByLsText => IsBlockedByLs ? Session.BlockedByLs!.Value.ToString(CultureInfo.InvariantCulture) : "-";
+    public bool IsBlocked => IsBlockedByDbms || IsBlockedByLs;
 
-    public int HibernateSort => Session.Hibernate == true ? 1 : 0;
-    public string HibernateText => Session.Hibernate switch { true => "Да", false => "Нет", null => "—" };
+    public bool IsHibernate => Session.Hibernate == true;
+    public int HibernateSort => IsHibernate ? 1 : 0;
+    public string HibernateText => Session.Hibernate switch { true => "Да", false => "Нет", null => "-" };
+
+    public TableCellTone ApplicationTone => IsDesigner
+        ? TableCellTone.Accent
+        : IsBackgroundJob ? TableCellTone.Neutral : TableCellTone.Default;
+    public TableCellTone BlockedByDbmsTone => IsBlockedByDbms ? TableCellTone.Critical : TableCellTone.Neutral;
+    public TableCellTone BlockedByLsTone => IsBlockedByLs ? TableCellTone.Attention : TableCellTone.Neutral;
+    public TableCellTone HibernateTone => IsHibernate ? TableCellTone.Attention : TableCellTone.Neutral;
+
+    public bool CanOpenInfobase => Guid.TryParse(Session.InfobaseUuid, out var guid) && guid != Guid.Empty;
+    public string SessionUuidText => string.IsNullOrWhiteSpace(Session.Uuid) ? "-" : Session.Uuid;
+    public string ClusterDisplayText => string.IsNullOrWhiteSpace(ClusterName) ? "-" : ClusterName;
+    public string DetailsSubtitle => $"{InfobaseName} · сеанс {SessionId}";
 
     public long DurationCurrentValue => Session.DurationCurrent ?? -1;
     public string DurationCurrentText => FormatDurationMs(Session.DurationCurrent);
@@ -86,8 +102,24 @@ public sealed record ServerSessionRow(OneCServerConnectionProfile Profile, strin
 
     public long BytesAllValue => Session.BytesAll ?? -1;
     public string BytesAllText => FormatBytes(Session.BytesAll);
+    public string BytesLast5MinText => FormatBytes(Session.BytesLast5Min);
+    public string DurationCurrentDbmsText => FormatDurationMs(Session.DurationCurrentDbms);
+    public string DurationLast5MinText => FormatDurationMs(Session.DurationLast5Min);
+    public string DurationAllText => FormatDurationMs(Session.DurationAll);
+    public string CpuTimeLast5MinText => FormatDurationMs(Session.CpuTimeLast5Min);
+    public string CpuTimeAllText => FormatDurationMs(Session.CpuTimeAll);
+    public string MemoryLast5MinText => FormatSignedBytes(Session.MemoryLast5Min);
+    public string MemoryTotalText => FormatSignedBytes(Session.MemoryTotal);
+    public string LicenseSeriesText => string.IsNullOrWhiteSpace(Session.LicenseSeries) ? "-" : Session.LicenseSeries;
+    public string LicenseIssuedByText => Session.LicenseIssuedByServer switch { true => "Сервером", false => "Клиентом", null => "-" };
+    public string LicenseScopeText => Session.LicenseNet switch { true => "Сетевая", false => "Локальная", null => "-" };
+    public string LicenseFullPresentationText => !string.IsNullOrWhiteSpace(Session.LicenseFullPresentation)
+        ? Session.LicenseFullPresentation
+        : !string.IsNullOrWhiteSpace(Session.LicenseShortPresentation)
+            ? Session.LicenseShortPresentation
+            : "-";
 
-    public string ClientIpText => string.IsNullOrWhiteSpace(Session.ClientIp) ? "—" : Session.ClientIp;
+    public string ClientIpText => string.IsNullOrWhiteSpace(Session.ClientIp) ? "-" : Session.ClientIp;
     private string? ActiveProcessUuid => Session.ProcessUuid?.Trim() is { Length: > 0 } trimmed
         && !(Guid.TryParse(trimmed, out var guid) && guid == Guid.Empty)
         ? trimmed
@@ -95,7 +127,7 @@ public sealed record ServerSessionRow(OneCServerConnectionProfile Profile, strin
     public string RphostText => !string.IsNullOrWhiteSpace(Session.ProcessPresentation)
         ? Session.ProcessPresentation
         : ActiveProcessUuid is not { } uuid
-            ? "—"
+            ? "-"
             : uuid.Length > 8 ? uuid[..8] + "…" : uuid;
     public string RphostTooltip => !string.IsNullOrWhiteSpace(Session.ProcessPresentation)
         ? (ActiveProcessUuid is { } uuid ? $"{Session.ProcessPresentation}\nUUID: {uuid}" : Session.ProcessPresentation)
@@ -127,11 +159,32 @@ public sealed record ServerSessionRow(OneCServerConnectionProfile Profile, strin
     public OneCSessionTarget Target => new(Profile.Id, ClusterUuid, Session);
     public override string ToString() => ConfirmationText;
 
+    public string BuildSummaryText() => string.Join(Environment.NewLine,
+        $"Пользователь: {UserName}",
+        $"База: {InfobaseName}",
+        $"Приложение: {ApplicationTooltip}",
+        $"Компьютер: {Host}",
+        $"IP клиента: {ClientIpText}",
+        $"Сеанс: {SessionId} ({SessionUuidText})",
+        $"Сервер: {ServerText} ({ServerDetails})",
+        $"Кластер: {ClusterDisplayText}",
+        $"Начало: {StartedAt}",
+        $"Активность: {LastActiveAt}",
+        $"Спящий: {HibernateText}",
+        $"Блокировки: СУБД={BlockedByDbmsText}, 1С={BlockedByLsText}",
+        $"Вызов: {DurationTooltip}",
+        $"CPU: {CpuTimeTooltip}",
+        $"RAM: {MemoryTooltip}",
+        $"Обмен: всего {BytesAllText}, 5 мин {BytesLast5MinText}",
+        $"rphost: {RphostText}",
+        $"Лицензия: {LicenseTypeText} | серия: {LicenseSeriesText} | выдана: {LicenseIssuedByText} | область: {LicenseScopeText}",
+        $"Представление лицензии: {LicenseFullPresentationText}");
+
     private static string FormatDateWithSeconds(string? value)
     {
-        if (string.IsNullOrWhiteSpace(value)) return "—";
+        if (string.IsNullOrWhiteSpace(value)) return "-";
         if (TryParseDate(value, out var date))
-            return date.Year > 1 ? date.ToString("G") : "—";
+            return date.Year > 1 ? date.ToString("G") : "-";
         return value;
     }
 
@@ -145,9 +198,9 @@ public sealed record ServerSessionRow(OneCServerConnectionProfile Profile, strin
 
     public static string FormatDurationMs(long? milliseconds)
     {
-        if (milliseconds is null) return "—";
+        if (milliseconds is null) return "-";
         var ms = milliseconds.Value;
-        if (ms < 0) return "—";
+        if (ms < 0) return "-";
         if (ms < 1000) return $"{ms} мс";
         if (ms < 60_000) return $"{ms / 1000.0:0.##} с";
         var span = TimeSpan.FromMilliseconds(ms);
@@ -157,12 +210,12 @@ public sealed record ServerSessionRow(OneCServerConnectionProfile Profile, strin
     }
 
     public static string FormatBytes(long? bytes)
-        => bytes is null || bytes.Value < 0 ? "—" : FormatByteMagnitude(bytes.Value);
+        => bytes is null || bytes.Value < 0 ? "-" : FormatByteMagnitude(bytes.Value);
 
     // 1C rac session memory counters (memory-current, memory-last-5min, memory-total) can be negative net deltas.
     public static string FormatSignedBytes(long? bytes)
         => bytes is null
-            ? "—"
+            ? "-"
             : bytes.Value < 0
                 ? "-" + FormatByteMagnitude(Math.Abs((double)bytes.Value))
                 : FormatByteMagnitude(bytes.Value);
@@ -190,7 +243,7 @@ public sealed record ServerSessionRow(OneCServerConnectionProfile Profile, strin
         };
         if (core is null && !string.IsNullOrWhiteSpace(session.LicenseShortPresentation))
             return session.LicenseShortPresentation;
-        if (core is null) return "—";
+        if (core is null) return "-";
         return session.LicenseIssuedByServer == true ? $"{core} (серв.)" : core;
     }
 }

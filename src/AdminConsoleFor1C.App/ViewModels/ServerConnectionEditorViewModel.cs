@@ -142,7 +142,7 @@ public sealed partial class ServerConnectionEditorViewModel : ObservableObject
             foreach (var service in local.Where(s => s.Kind == OneCServiceKind.ServerAgent && s.ExecutablePath is not null && s.EffectiveAgentPort is not null))
             {
                 var dir = NormalizeDirectory(Path.GetDirectoryName(service.ExecutablePath));
-                LocalAgents.Add(new(service.DisplayName, service.EffectiveAgentPort!.Value, dir, service.Version ?? "—"));
+                LocalAgents.Add(new(service.DisplayName, service.EffectiveAgentPort!.Value, dir, service.Version ?? "-"));
             }
 
             RefreshVisiblePlatforms(selectFirstIfEmpty: true);

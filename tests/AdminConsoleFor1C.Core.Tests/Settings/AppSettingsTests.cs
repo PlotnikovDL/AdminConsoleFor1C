@@ -196,4 +196,44 @@ public sealed class AppSettingsTests
         Assert.Equal("1.2.0", ReleaseVersionParser.FormatShort(new Version(1, 2, 0, 0)));
         Assert.Equal("1.2.0.5", ReleaseVersionParser.FormatShort(new Version(1, 2, 0, 5)));
     }
+
+    [Fact]
+    public void NormalizeAndValueEqualsHandleTableVisibleColumns()
+    {
+        var raw = new AppSettings
+        {
+            TableVisibleColumns = new Dictionary<string, IReadOnlyList<string>>
+            {
+                ["  Sessions  "] = ["User", "user", "CPU", "", "bad\ncol", "  ram  "],
+                ["emptyTable"] = ["", "   "],
+                ["bad\tkey"] = ["a"],
+                ["Infobases"] = ["name", "platform"]
+            }
+        };
+
+        var normalized = raw.Normalize();
+        Assert.Equal(2, normalized.TableVisibleColumns.Count);
+        Assert.Equal(["CPU", "ram", "User"], normalized.TableVisibleColumns["sessions"]);
+        Assert.Equal(["name", "platform"], normalized.TableVisibleColumns["infobases"]);
+
+        var reordered = new AppSettings
+        {
+            TableVisibleColumns = new Dictionary<string, IReadOnlyList<string>>
+            {
+                ["INFOBASES"] = ["PLATFORM", "NAME"],
+                ["sessions"] = ["ram", "user", "cpu"]
+            }
+        };
+        var different = new AppSettings
+        {
+            TableVisibleColumns = new Dictionary<string, IReadOnlyList<string>>
+            {
+                ["sessions"] = ["user"]
+            }
+        };
+
+        Assert.True(normalized.ValueEquals(reordered));
+        Assert.False(normalized.ValueEquals(different));
+        Assert.False(normalized.ValueEquals(new AppSettings()));
+    }
 }

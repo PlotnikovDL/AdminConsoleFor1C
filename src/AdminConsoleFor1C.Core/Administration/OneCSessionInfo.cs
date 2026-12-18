@@ -73,11 +73,11 @@ public sealed record OneCSessionInfo
 
     public string UserText => string.IsNullOrWhiteSpace(UserName) ? "Пользователь" : UserName;
 
-    public string InfobaseText => string.IsNullOrWhiteSpace(InfobaseUuid) ? "—" : InfobaseUuid;
+    public string InfobaseText => string.IsNullOrWhiteSpace(InfobaseUuid) ? "-" : InfobaseUuid;
 
-    public string StartedAtText => string.IsNullOrWhiteSpace(StartedAt) ? "—" : StartedAt;
+    public string StartedAtText => string.IsNullOrWhiteSpace(StartedAt) ? "-" : StartedAt;
 
-    public string LastActiveAtText => string.IsNullOrWhiteSpace(LastActiveAt) ? "—" : LastActiveAt;
+    public string LastActiveAtText => string.IsNullOrWhiteSpace(LastActiveAt) ? "-" : LastActiveAt;
 
     public string ApplicationDisplayName => FormatApplicationName(Application);
 
@@ -96,13 +96,13 @@ public sealed record OneCSessionInfo
                 parts.Add(Application);
             }
 
-            return parts.Count == 0 ? "—" : string.Join(", ", parts);
+            return parts.Count == 0 ? "-" : string.Join(", ", parts);
         }
     }
 
     public static string FormatApplicationName(string? appId)
     {
-        if (string.IsNullOrWhiteSpace(appId)) return "—";
+        if (string.IsNullOrWhiteSpace(appId)) return "-";
         return appId.Trim() switch
         {
             "1CV8C" => "Тонкий клиент",

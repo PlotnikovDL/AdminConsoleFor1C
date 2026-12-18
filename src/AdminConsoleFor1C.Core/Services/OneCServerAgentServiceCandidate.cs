@@ -6,7 +6,7 @@ public sealed record OneCServerAgentServiceCandidate
 
     public string? Version { get; init; }
 
-    public string VersionText => string.IsNullOrWhiteSpace(Version) ? "—" : Version;
+    public string VersionText => string.IsNullOrWhiteSpace(Version) ? "-" : Version;
 
-    public string ExecutablePathText => string.IsNullOrWhiteSpace(ExecutablePath) ? "—" : ExecutablePath;
+    public string ExecutablePathText => string.IsNullOrWhiteSpace(ExecutablePath) ? "-" : ExecutablePath;
 }

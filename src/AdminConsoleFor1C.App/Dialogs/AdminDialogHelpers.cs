@@ -303,15 +303,47 @@ internal static class AdminDialogHelpers
         foreach (var rowIndex in rowIndices)
         {
             var item = table.Items[rowIndex];
-            lines.Add(string.Join('\t', columns.Select(c =>
-                c.ClipboardContentBinding is null ? string.Empty : SanitizeClipboardCell(c.GetClipboardContent(item)))));
+            lines.Add(FormatClipboardRow(columns, item));
         }
 
-        var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
-        package.SetText(string.Join("\r\n", lines));
-        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
-        return true;
+        return CopyText(string.Join("\r\n", lines));
     }
+
+    public static bool CopyTableViewItem(WinUI.TableView.TableView table, object item, bool includeHeaders = false)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(item);
+
+        var columns = table.Columns.VisibleColumns.ToArray();
+        if (columns.Length == 0) return false;
+
+        var lines = new List<string>(includeHeaders ? 2 : 1);
+        if (includeHeaders)
+            lines.Add(string.Join('\t', columns.Select(static c => SanitizeClipboardCell(c.Header))));
+        lines.Add(FormatClipboardRow(columns, item));
+        return CopyText(string.Join("\r\n", lines));
+    }
+
+    public static bool CopyText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        try
+        {
+            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            package.SetText(text);
+            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+            return true;
+        }
+        catch (COMException ex)
+        {
+            App.Logger.Warning("Clipboard", $"Failed to copy text to clipboard: {ex.Message}");
+            return false;
+        }
+    }
+
+    private static string FormatClipboardRow(WinUI.TableView.TableViewColumn[] columns, object item)
+        => string.Join('\t', columns.Select(c =>
+            c.ClipboardContentBinding is null ? string.Empty : SanitizeClipboardCell(c.GetClipboardContent(item))));
 
     private static string SanitizeClipboardCell(object? value)
         => value?.ToString()?.Replace('\t', ' ').Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ') ?? string.Empty;

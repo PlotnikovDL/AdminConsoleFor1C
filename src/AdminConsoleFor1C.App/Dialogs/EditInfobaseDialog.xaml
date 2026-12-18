@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentDialog
+    x:Class="AdminConsoleFor1C.App.Dialogs.EditInfobaseDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Параметры информационной базы"
+    PrimaryButtonText="Сохранить"
+    CloseButtonText="Отмена"
+    DefaultButton="Primary"
+    PrimaryButtonClick="Primary_Click"
+    Closing="Dialog_Closing"
+    Style="{StaticResource DefaultContentDialogStyle}">
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">760</x:Double>
+    </ContentDialog.Resources>
+    <ScrollViewer x:Name="FormScroll" VerticalScrollBarVisibility="Auto">
+        <StackPanel x:Name="DialogBody" Spacing="14" Padding="0,0,12,0">
+            <TextBlock
+                x:Name="TargetSubtitle"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextWrapping="Wrap"
+                IsTextSelectionEnabled="True" />
+
+            <InfoBar
+                x:Name="StatusInfoBar"
+                IsOpen="False"
+                IsClosable="False"
+                Title="Изменение параметров"
+                AutomationProperties.AutomationId="EditInfobaseStatus" />
+
+            <ContentControl
+                x:Name="FormHost"
+                IsTabStop="False"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Stretch">
+                <StackPanel Spacing="14">
+                    <Button
+                        x:Name="AuthButton"
+                        Content="Указать администратора ИБ…"
+                        Click="Auth_Click"
+                        Visibility="Collapsed"
+                        AutomationProperties.AutomationId="EditInfobaseAuthButton" />
+
+                    <Border
+                        x:Name="InlineAuthPanel"
+                        Style="{StaticResource AdminConsoleDetailCardBorderStyle}"
+                        Visibility="Collapsed">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Учётные данные администратора ИБ" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBox x:Name="InlineAuthUser" Header="Пользователь 1С" PlaceholderText="Имя администратора ИБ" />
+                            <PasswordBox x:Name="InlineAuthPassword" Header="Пароль" />
+                            <TextBlock
+                                Text="Хранятся только в памяти до закрытия приложения и не записываются на диск."
+                                Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                            <Button Content="Применить и скрыть" Click="InlineAuthApply_Click" />
+                        </StackPanel>
+                    </Border>
+
+                    <TextBox
+                        x:Name="DescriptionBox"
+                        Header="Описание"
+                        TextWrapping="Wrap"
+                        AutomationProperties.AutomationId="EditInfobaseDescription" />
+
+                    <ComboBox
+                        x:Name="LicenseDistributionBox"
+                        Header="Выдача лицензий сервером 1С:Предприятия"
+                        HorizontalAlignment="Stretch"
+                        AutomationProperties.AutomationId="EditInfobaseLicenseDistribution" />
+
+                    <Grid ColumnSpacing="14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ComboBox
+                            x:Name="DbmsBox"
+                            Header="Тип СУБД"
+                            HorizontalAlignment="Stretch"
+                            AutomationProperties.AutomationId="EditInfobaseDbms" />
+                        <TextBox
+                            x:Name="DbServerBox"
+                            Grid.Column="1"
+                            Header="Сервер баз данных"
+                            PlaceholderText="Имя или адрес сервера СУБД"
+                            AutomationProperties.AutomationId="EditInfobaseDbServer" />
+                    </Grid>
+
+                    <Grid ColumnSpacing="14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox
+                            x:Name="DbNameBox"
+                            Header="Имя базы данных в СУБД"
+                            AutomationProperties.AutomationId="EditInfobaseDbName" />
+                        <TextBox
+                            x:Name="DbUserBox"
+                            Grid.Column="1"
+                            Header="Пользователь СУБД"
+                            AutomationProperties.AutomationId="EditInfobaseDbUser" />
+                    </Grid>
+
+                    <StackPanel Spacing="8">
+                        <CheckBox
+                            x:Name="ChangePasswordCheck"
+                            Content="Изменить пароль СУБД"
+                            Checked="ChangePasswordCheck_Changed"
+                            Unchecked="ChangePasswordCheck_Changed"
+                            AutomationProperties.AutomationId="EditInfobaseChangeDbPassword" />
+                        <PasswordBox
+                            x:Name="DatabasePasswordBox"
+                            Header="Новый пароль пользователя СУБД"
+                            IsEnabled="False"
+                            PlaceholderText="Оставьте пустым, чтобы очистить пароль"
+                            AutomationProperties.AutomationId="EditInfobaseDbPassword" />
+                    </StackPanel>
+
+                    <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Защищённое соединение" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                            <TextBlock
+                                x:Name="SecurityLevelText"
+                                Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}"
+                                AutomationProperties.AutomationId="EditInfobaseSecurityLevel" />
+                            <TextBlock
+                                Text="Только для чтения: утилита rac infobase update не поддерживает изменение уровня безопасности. Чтобы сменить его, используйте перенос регистрации."
+                                Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}"
+                                Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ContentControl>
+
+            <ProgressBar x:Name="Progress" IsIndeterminate="True" Visibility="Collapsed" />
+        </StackPanel>
+    </ScrollViewer>
+</ContentDialog>

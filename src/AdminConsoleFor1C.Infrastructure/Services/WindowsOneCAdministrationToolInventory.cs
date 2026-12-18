@@ -54,7 +54,7 @@ public sealed class WindowsOneCAdministrationToolInventory : IOneCAdministration
         }
     }
 
-    private static IEnumerable<string> GetCandidateDirectories(
+    public static IEnumerable<string> GetCandidateDirectories(
         IReadOnlyCollection<string> knownExecutablePaths,
         IReadOnlyList<string> additionalDirectories)
     {

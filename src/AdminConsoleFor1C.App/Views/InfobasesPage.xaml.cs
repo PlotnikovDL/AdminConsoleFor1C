@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using AdminConsoleFor1C.App.Controls;
 using AdminConsoleFor1C.App.Dialogs;
 using AdminConsoleFor1C.App.ViewModels;
 using AdminConsoleFor1C.Application.Services;
@@ -12,11 +14,15 @@ namespace AdminConsoleFor1C.App.Views;
 
 public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
 {
+    private const string ColumnsTableKey = "infobases";
     private readonly InfobasesPageViewModel viewModel = App.Services.GetRequiredService<InfobasesPageViewModel>();
     private readonly IOneCServerSessionClient sessionClient = App.Services.GetRequiredService<IOneCServerSessionClient>();
+    private readonly IOneCClientExecutableResolver clientResolver = App.Services.GetRequiredService<IOneCClientExecutableResolver>();
     private readonly AppNavigationService navigationService = App.Services.GetRequiredService<AppNavigationService>();
     private readonly IAppSettingsStore settingsStore = App.Services.GetRequiredService<IAppSettingsStore>();
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(AppSettings.DefaultDataAutoRefreshSeconds) };
+    private readonly HashSet<string> defaultVisibleColumns;
+    private ScopeNavigationRequest? pendingSelectRequest;
     private bool dialogOpen;
     private bool isPageActive;
     private bool syncingSelection;
@@ -26,6 +32,7 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
     public InfobasesPage()
     {
         InitializeComponent();
+        defaultVisibleColumns = TableViewColumnChooser.CaptureDefaultVisibleKeys(InfobasesTable);
         DataContext = viewModel;
         ApplySettings(settingsStore.Current);
         Loaded += async (_, _) =>
@@ -42,6 +49,8 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
             SyncMessageInfoBar();
             await viewModel.ActivateAsync();
             if (!isPageActive || generation != activationGeneration) return;
+            if (!viewModel.IsUpdating)
+                pendingSelectRequest = null;
             SyncTableSelectionFromViewModel();
             SyncLockControlsFromDetails();
             timer.Start();
@@ -51,6 +60,7 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
         {
             isPageActive = false;
             activationGeneration++;
+            pendingSelectRequest = null;
             timer.Stop();
             settingsStore.SettingsChanged -= SettingsStore_SettingsChanged;
             viewModel.PropertyChanged -= ViewModel_Changed;
@@ -70,6 +80,8 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
         timer.Interval = TimeSpan.FromSeconds(seconds);
         if (AutoRefresh is not null)
             ToolTipService.SetToolTip(AutoRefresh, $"Обновлять выбранную область каждые {seconds} с, пока раздел открыт. При входе данные обновляются всегда.");
+        if (InfobasesTable is not null)
+            TableViewColumnChooser.Apply(InfobasesTable, settings, ColumnsTableKey, defaultVisibleColumns);
     }
 
     private void SettingsStore_SettingsChanged(object? sender, AppSettings settings)
@@ -80,7 +92,9 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
         base.OnNavigatedTo(e);
         if (e.Parameter is ScopeNavigationRequest request)
         {
+            pendingSelectRequest = !string.IsNullOrWhiteSpace(request.InfobaseUuid) ? request : null;
             viewModel.SelectScope(request.ServerId, request.ClusterUuid, request.InfobaseUuid);
+            TryApplyPendingSelection();
         }
     }
 
@@ -88,9 +102,26 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
 
     private void ViewModel_InfobasesRebuilt(object? sender, EventArgs e)
     {
+        TryApplyPendingSelection();
         SyncTableSelectionFromViewModel();
         syncingSelection = false;
         UpdateEmptyState();
+    }
+
+    private void TryApplyPendingSelection()
+    {
+        if (pendingSelectRequest is not { InfobaseUuid: { Length: > 0 } targetUuid } request)
+            return;
+        var targetCluster = string.IsNullOrWhiteSpace(request.ClusterUuid) ? null : request.ClusterUuid.Trim();
+        var trimmedUuid = targetUuid.Trim();
+        var match = viewModel.Infobases.FirstOrDefault(r =>
+            (request.ServerId is null || r.Profile.Id == request.ServerId)
+            && (targetCluster is null || ServerScopeFilterViewModel.UuidEquals(r.Cluster.Uuid, targetCluster))
+            && ServerScopeFilterViewModel.UuidEquals(r.Infobase.Uuid, trimmedUuid));
+        if (match is null)
+            return;
+        pendingSelectRequest = null;
+        viewModel.SelectedInfobase = match;
     }
 
     private void SyncTableSelectionFromViewModel()
@@ -115,6 +146,7 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
     private void InfobasesTable_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (syncingSelection) return;
+        pendingSelectRequest = null;
         viewModel.SelectedInfobase = InfobasesTable.SelectedItem as ServerInfobaseRow;
     }
 
@@ -130,8 +162,16 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
         if (!ReferenceEquals(viewModel.SelectedInfobase, row))
             viewModel.SelectedInfobase = row;
         var canMutate = viewModel.CanMutateSelectedInfobase;
+        ContextEditInfobaseItem.IsEnabled = canMutate;
+        ContextMigrateInfobaseItem.IsEnabled = viewModel.CanEdit;
         ContextPrepareUpdateItem.IsEnabled = canMutate;
         ContextDropInfobaseItem.IsEnabled = canMutate;
+    }
+
+    private void ColumnsFlyout_Opening(object? sender, object e)
+    {
+        if (sender is MenuFlyout flyout && InfobasesTable is not null)
+            TableViewColumnChooser.PopulateFlyout(flyout, InfobasesTable, settingsStore, ColumnsTableKey, defaultVisibleColumns);
     }
 
     private void InfobasesTable_CopyToClipboard(object? sender, WinUI.TableView.TableViewCopyToClipboardEventArgs e)
@@ -141,6 +181,8 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
     {
         if (e.PropertyName is null or nameof(InfobasesPageViewModel.EmptyStateText) or nameof(InfobasesPageViewModel.IsUpdating))
             UpdateEmptyState();
+        if (e.PropertyName is null or "" or nameof(InfobasesPageViewModel.IsUpdating) && !viewModel.IsUpdating)
+            pendingSelectRequest = null;
         if (e.PropertyName is null or nameof(InfobasesPageViewModel.SelectedInfobaseDetails))
             SyncLockControlsFromDetails();
         if (e.PropertyName is nameof(InfobasesPageViewModel.SelectedInfobase) && !syncingSelection)
@@ -272,6 +314,200 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
     {
         if (viewModel.SelectedInfobase is not { } row) return;
         navigationService.NavigateToSessions(row.Profile.Id, row.Cluster.Uuid, row.Infobase.Uuid);
+    }
+
+    private void CopyRow_Click(object sender, RoutedEventArgs e)
+    {
+        if (InfobasesTable is null || viewModel.SelectedInfobase is not { } row) return;
+        if (AdminDialogHelpers.CopyTableViewItem(InfobasesTable, row))
+            viewModel.ShowMessage($"Строка базы «{row.NameText}» скопирована в буфер обмена.", InfoBarSeverity.Informational);
+        else
+            viewModel.ShowMessage("Не удалось скопировать строку в буфер обмена.", InfoBarSeverity.Warning);
+    }
+
+    private void CopyConnectionString_Click(object sender, RoutedEventArgs e)
+    {
+        if (viewModel.SelectedInfobase is not { } row) return;
+        if (string.IsNullOrWhiteSpace(row.Infobase.Name))
+        {
+            viewModel.ShowMessage("Имя информационной базы не указано.", InfoBarSeverity.Warning);
+            return;
+        }
+        try
+        {
+            var connectionString = OneCInfobaseConnectionString.Format(
+                row.Profile, row.Cluster, row.Infobase.Name, Environment.MachineName);
+            if (AdminDialogHelpers.CopyText(connectionString))
+                viewModel.ShowMessage($"Строка подключения скопирована: {connectionString}", InfoBarSeverity.Success);
+            else
+                viewModel.ShowMessage("Не удалось скопировать строку подключения в буфер обмена.", InfoBarSeverity.Warning);
+        }
+        catch (ArgumentException ex)
+        {
+            viewModel.ShowMessage(ex.Message, InfoBarSeverity.Warning);
+        }
+    }
+
+    private async void LaunchThinClient_Click(object sender, RoutedEventArgs e)
+        => await LaunchSelectedInfobaseAsync(OneCClientLaunchMode.ThinClient);
+
+    private async void LaunchThickClient_Click(object sender, RoutedEventArgs e)
+        => await LaunchSelectedInfobaseAsync(OneCClientLaunchMode.ThickClient);
+
+    private async void LaunchDesigner_Click(object sender, RoutedEventArgs e)
+        => await LaunchSelectedInfobaseAsync(OneCClientLaunchMode.Designer);
+
+    private async Task LaunchSelectedInfobaseAsync(OneCClientLaunchMode mode)
+    {
+        if (viewModel.SelectedInfobase is not { } row) return;
+        if (string.IsNullOrWhiteSpace(row.Infobase.Name))
+        {
+            viewModel.ShowMessage("Имя информационной базы не указано.", InfoBarSeverity.Warning);
+            return;
+        }
+
+        IReadOnlyList<string> args;
+        try
+        {
+            args = OneCInfobaseConnectionString.BuildLaunchArguments(
+                mode, row.Profile, row.Cluster, row.Infobase.Name, Environment.MachineName);
+        }
+        catch (ArgumentException ex)
+        {
+            viewModel.ShowMessage(ex.Message, InfoBarSeverity.Warning);
+            return;
+        }
+
+        try
+        {
+            var resolution = await clientResolver.ResolveAsync(row.Profile.PlatformDirectory, row.Profile.PlatformVersion, mode);
+            if (!resolution.Found || string.IsNullOrWhiteSpace(resolution.ExecutablePath))
+            {
+                viewModel.ShowMessage(resolution.Message ?? "Не удалось найти клиент 1С:Предприятия.", InfoBarSeverity.Warning);
+                return;
+            }
+
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = resolution.ExecutablePath,
+                WorkingDirectory = Path.GetDirectoryName(resolution.ExecutablePath) ?? string.Empty,
+                UseShellExecute = false
+            };
+            foreach (var arg in args)
+                startInfo.ArgumentList.Add(arg);
+            using var _ = Process.Start(startInfo);
+
+            var modeLabel = OneCInfobaseConnectionString.GetModeDisplayName(mode);
+            if (resolution.MatchKind == OneCClientMatchKind.ReleaseFamily)
+            {
+                viewModel.ShowMessage(
+                    $"Запущен {modeLabel} версии {resolution.ResolvedVersion} вместо {row.Profile.PlatformVersion} для базы «{row.NameText}».",
+                    InfoBarSeverity.Warning);
+            }
+            else
+            {
+                var versionSuffix = string.IsNullOrWhiteSpace(resolution.ResolvedVersion) ? string.Empty : $" ({resolution.ResolvedVersion})";
+                viewModel.ShowMessage($"Запущен {modeLabel}{versionSuffix} для базы «{row.NameText}».", InfoBarSeverity.Informational);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            viewModel.ShowMessage($"Не удалось запустить 1С: {ex.Message}", InfoBarSeverity.Error);
+        }
+    }
+
+    private async Task<OneCInfobaseSummaryInfo?> EnsureDetailsLoadedForDialogAsync(ServerInfobaseRow row)
+    {
+        if (viewModel.SelectedInfobase?.InfobaseKey == row.InfobaseKey
+            && viewModel.SelectedInfobaseDetails is { HasDetailedInfo: true } current)
+        {
+            return current;
+        }
+
+        if (viewModel.SelectedInfobase?.InfobaseKey != row.InfobaseKey)
+            viewModel.SelectedInfobase = row;
+
+        await viewModel.LoadSelectedDetailsAsync(forceRefresh: false);
+
+        while (isPageActive
+            && XamlRoot is { } root
+            && viewModel.SelectedInfobase?.InfobaseKey == row.InfobaseKey
+            && viewModel.SelectedInfobaseDetails is null
+            && viewModel.IsDetailsAuthError)
+        {
+            var creds = await AdminDialogHelpers.PromptInfobaseCredentialsAsync(
+                root, row.NameText, viewModel.GetEffectiveCredentials(row)?.UserName);
+            if (creds is null || !isPageActive || viewModel.SelectedInfobase?.InfobaseKey != row.InfobaseKey)
+                return null;
+            viewModel.SetInfobaseCredentials(row.Profile.Id, row.Infobase.Uuid, creds.UserName, creds.Password);
+            await viewModel.LoadSelectedDetailsAsync(forceRefresh: true);
+        }
+
+        if (viewModel.SelectedInfobaseDetails is { } loaded
+            && viewModel.SelectedInfobase?.InfobaseKey == row.InfobaseKey)
+        {
+            return loaded;
+        }
+
+        if (isPageActive
+            && viewModel.SelectedInfobase?.InfobaseKey == row.InfobaseKey
+            && !string.IsNullOrWhiteSpace(viewModel.DetailsError))
+        {
+            viewModel.ShowMessage($"Не удалось загрузить параметры базы «{row.NameText}»: {viewModel.DetailsError}", InfoBarSeverity.Warning);
+        }
+        return null;
+    }
+
+    private async void EditInfobase_Click(object sender, RoutedEventArgs e)
+    {
+        if (dialogOpen || !viewModel.CanMutateSelectedInfobase || viewModel.SelectedInfobase is not { } row) return;
+        dialogOpen = true;
+        try
+        {
+            var details = await EnsureDetailsLoadedForDialogAsync(row);
+            if (!isPageActive || details is null || XamlRoot is null || !viewModel.CanMutateSelectedInfobase
+                || viewModel.SelectedInfobase is not { } currentRow || currentRow.InfobaseKey != row.InfobaseKey)
+            {
+                return;
+            }
+            var dialog = new EditInfobaseDialog(viewModel, currentRow, details, XamlRoot);
+            await dialog.ShowAsync();
+        }
+        finally { dialogOpen = false; }
+    }
+
+    private async void MigrateInfobase_Click(object sender, RoutedEventArgs e)
+    {
+        if (dialogOpen || !viewModel.CanEdit || viewModel.SelectedInfobase is not { } row) return;
+        dialogOpen = true;
+        try
+        {
+            var details = await EnsureDetailsLoadedForDialogAsync(row);
+            if (!isPageActive || details is null || XamlRoot is null || !viewModel.CanEdit
+                || viewModel.SelectedInfobase is not { } currentRow || currentRow.InfobaseKey != row.InfobaseKey)
+            {
+                return;
+            }
+            var dialog = new MigrateInfobaseDialog(viewModel, currentRow, details, XamlRoot);
+            await dialog.ShowAsync();
+            if (dialog.Result is { } result && (result.Created || result.ResultUncertain))
+            {
+                await viewModel.RefreshAsync();
+                if (dialog.TargetConnectionId is { } targetId
+                    && viewModel.Scope.RefreshServerId is { } scopeServerId
+                    && scopeServerId != targetId)
+                {
+                    await viewModel.RefreshServerAsync(targetId);
+                }
+                viewModel.ShowMessage(
+                    result.Message,
+                    result.IsWarning ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
+            }
+        }
+        finally { dialogOpen = false; }
     }
 
     private async void PrepareUpdate_Click(object sender, RoutedEventArgs e)

@@ -28,7 +28,7 @@ public sealed class ServerConnectionPresentationTests
     }
 
     [Theory]
-    [InlineData("Бухгалтерия — рабочий сервер", "localhost")]
+    [InlineData("Бухгалтерия - рабочий сервер", "localhost")]
     [InlineData("Этот компьютер · 8.3.27.2214", "remote-server")]
     [InlineData("localhost:1540", "localhost")]
     public void CustomOrDifferentTargetNamesArePreserved(string name, string host)

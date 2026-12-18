@@ -128,6 +128,15 @@ public partial class App : Microsoft.UI.Xaml.Application
             var settingsStore = sp.GetRequiredService<IAppSettingsStore>();
             return new WindowsOneCAdministrationToolInventory(() => settingsStore.Current.AdditionalPlatformDirectories);
         });
+        services.AddSingleton<IOneCClientExecutableResolver>(sp =>
+        {
+            var settingsStore = sp.GetRequiredService<IAppSettingsStore>();
+            return new OneCClientExecutableResolver(
+                sp.GetRequiredService<IOneCAdministrationToolInventory>(),
+                extraDirectoriesProvider: () => WindowsOneCAdministrationToolInventory.GetCandidateDirectories(
+                    [],
+                    settingsStore.Current.AdditionalPlatformDirectories));
+        });
         services.AddSingleton<IOneCServiceCandidateInventory>(sp =>
             new WindowsOneCServiceCandidateInventory(sp.GetRequiredService<IOneCAdministrationToolInventory>()));
         services.AddSingleton<IWindowsUserAccountInventory, WindowsUserAccountInventory>();

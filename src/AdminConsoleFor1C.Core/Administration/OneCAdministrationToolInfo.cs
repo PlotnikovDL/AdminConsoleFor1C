@@ -24,7 +24,7 @@ public sealed record OneCAdministrationToolInfo
         _ => "Инструмент"
     };
 
-    public string VersionText => string.IsNullOrWhiteSpace(Version) ? "—" : Version;
+    public string VersionText => string.IsNullOrWhiteSpace(Version) ? "-" : Version;
 
-    public string FilePathText => string.IsNullOrWhiteSpace(FilePath) ? "—" : FilePath;
+    public string FilePathText => string.IsNullOrWhiteSpace(FilePath) ? "-" : FilePath;
 }

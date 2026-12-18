@@ -55,14 +55,14 @@ public sealed record OneCServiceInfo
     };
 
     public string DisplayNameText => string.IsNullOrWhiteSpace(DisplayName)
-        ? "—"
+        ? "-"
         : DisplayName.Trim();
 
     public string WindowsServicesDisplayNameText => $"Службы Windows: {DisplayNameText}";
 
     public string TaskManagerServiceNameText => $"Диспетчер задач: {Name}";
 
-    public string ProcessIdText => ProcessId is null or 0 ? "—" : ProcessId.Value.ToString();
+    public string ProcessIdText => ProcessId is null or 0 ? "-" : ProcessId.Value.ToString();
 
     public string StateDisplayName => State switch
     {
@@ -73,7 +73,7 @@ public sealed record OneCServiceInfo
         "Stop Pending" => "Останавливается",
         "Continue Pending" => "Возобновляется",
         "Pause Pending" => "Приостанавливается",
-        _ => string.IsNullOrWhiteSpace(State) ? "—" : State
+        _ => string.IsNullOrWhiteSpace(State) ? "-" : State
     };
 
     private bool IsServerComponent => Kind is
@@ -90,20 +90,20 @@ public sealed record OneCServiceInfo
         "Disabled" => "Отключена",
         "Boot" => "При загрузке",
         "System" => "Системная",
-        _ => string.IsNullOrWhiteSpace(StartMode) ? "—" : StartMode
+        _ => string.IsNullOrWhiteSpace(StartMode) ? "-" : StartMode
     };
 
-    public string VersionText => string.IsNullOrWhiteSpace(Version) ? "—" : Version;
+    public string VersionText => string.IsNullOrWhiteSpace(Version) ? "-" : Version;
 
-    public string AgentPortText => EffectiveAgentPort?.ToString() ?? "—";
+    public string AgentPortText => EffectiveAgentPort?.ToString() ?? "-";
 
-    public string RegPortText => RegPort?.ToString() ?? "—";
+    public string RegPortText => RegPort?.ToString() ?? "-";
 
-    public string AdministrationServerPortText => AdministrationServerPort?.ToString() ?? "—";
+    public string AdministrationServerPortText => AdministrationServerPort?.ToString() ?? "-";
 
-    public string DebugServerPortText => DebugServerPort?.ToString() ?? "—";
+    public string DebugServerPortText => DebugServerPort?.ToString() ?? "-";
 
-    public string PortRangeText => string.IsNullOrWhiteSpace(PortRange) ? "—" : PortRange;
+    public string PortRangeText => string.IsNullOrWhiteSpace(PortRange) ? "-" : PortRange;
 
     public int? PrimaryPort => Kind switch
     {
@@ -113,13 +113,13 @@ public sealed record OneCServiceInfo
         _ => AgentPort ?? AdministrationServerPort ?? DebugServerPort
     };
 
-    public string DataDirectoryText => string.IsNullOrWhiteSpace(DataDirectory) ? "—" : DataDirectory;
+    public string DataDirectoryText => string.IsNullOrWhiteSpace(DataDirectory) ? "-" : DataDirectory;
 
-    public string AccountText => string.IsNullOrWhiteSpace(Account) ? "—" : Account;
+    public string AccountText => string.IsNullOrWhiteSpace(Account) ? "-" : Account;
 
-    public string ArgumentsText => string.IsNullOrWhiteSpace(Arguments) ? "—" : Arguments;
+    public string ArgumentsText => string.IsNullOrWhiteSpace(Arguments) ? "-" : Arguments;
 
-    public string ExecutablePathText => string.IsNullOrWhiteSpace(ExecutablePath) ? "—" : ExecutablePath;
+    public string ExecutablePathText => string.IsNullOrWhiteSpace(ExecutablePath) ? "-" : ExecutablePath;
 
     public string PortsText
     {
@@ -151,7 +151,7 @@ public sealed record OneCServiceInfo
                 ports.Add($"Процессы: {PortRange}");
             }
 
-            return ports.Count == 0 ? "—" : string.Join(Environment.NewLine, ports);
+            return ports.Count == 0 ? "-" : string.Join(Environment.NewLine, ports);
         }
     }
 }

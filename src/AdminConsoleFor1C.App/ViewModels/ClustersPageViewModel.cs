@@ -710,11 +710,13 @@ public sealed partial class ClustersPageViewModel : ObservableObject
                 + progress;
     }
 
-    public void ShowError(string message)
+    public void ShowMessage(string message, InfoBarSeverity severity)
     {
-        MessageSeverity = InfoBarSeverity.Error;
+        MessageSeverity = severity;
         Message = message;
     }
+
+    public void ShowError(string message) => ShowMessage(message, InfoBarSeverity.Error);
 
     partial void OnConnectionFilterChanged(ServerConnectionFilter? value)
     {
@@ -988,6 +990,10 @@ public sealed record ClusterProcessRow(OneCWorkingProcessInfo Process)
     public int PortSort => Process.Port ?? -1;
     public string PidText => Process.Pid?.ToString(CultureInfo.InvariantCulture) ?? "-";
     public int PidSort => Process.Pid ?? -1;
+    public bool IsNotRunning => Process.TurnedOn == false || Process.Running == false;
+    public bool IsUnused => Process.Use?.Trim().ToLowerInvariant() is "unused" or "not-used";
+    public TableCellTone StateTone => IsNotRunning ? TableCellTone.Critical : TableCellTone.Default;
+    public TableCellTone UseTone => IsUnused ? TableCellTone.Attention : TableCellTone.Default;
     public string StateText => Process.TurnedOn == false
         ? "Выключен"
         : Process.Running switch

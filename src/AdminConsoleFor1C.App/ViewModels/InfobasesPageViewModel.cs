@@ -111,6 +111,7 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
     public bool HasLoadedDetails => SelectedInfobaseDetails is not null;
     public bool HasDetailsError => !string.IsNullOrWhiteSpace(DetailsError);
     public bool IsDetailsAuthError => LooksLikeAuthError(DetailsError);
+    public string? LastActionError { get; private set; }
     public bool CanMutateSelectedInfobase => CanEdit && SelectedInfobase is { } row && GetMutationBlockedReason(row.Profile.Id) is null;
     public string? MutationBlockedHint => SelectedInfobase is { } row ? GetMutationBlockedReason(row.Profile.Id) : null;
     public bool HasMutationBlockedHint => !string.IsNullOrWhiteSpace(MutationBlockedHint);
@@ -326,6 +327,7 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
         {
             SelectedInfobaseDetails = cached;
             DetailsError = null;
+            ApplyDetailsToRow(row.Profile.Id, row.Cluster.Uuid, cached);
             return;
         }
 
@@ -345,6 +347,7 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
             detailsCache[cacheKey] = info;
             SelectedInfobaseDetails = info;
             DetailsError = null;
+            ApplyDetailsToRow(row.Profile.Id, row.Cluster.Uuid, info);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
@@ -367,13 +370,18 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
         ServerInfobaseRow row,
         OneCInfobaseUpdateOptions options,
         string successMessage,
-        OneCInfobaseCredentials? overrideCredentials = null)
+        OneCInfobaseCredentials? overrideCredentials = null,
+        string? databasePassword = null,
+        bool suppressErrorMessage = false)
     {
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(options);
+        LastActionError = null;
         if (GetMutationBlockedReason(row.Profile.Id) is { } reason)
         {
-            ShowMessage(reason, InfoBarSeverity.Warning);
+            LastActionError = reason;
+            if (!suppressErrorMessage)
+                ShowMessage(reason, InfoBarSeverity.Warning);
             return false;
         }
 
@@ -382,9 +390,11 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
         {
             var clusterPassword = registry.GetPassword(row.Profile.Id);
             var creds = overrideCredentials ?? GetEffectiveCredentials(row);
-            await client.UpdateAsync(row.Profile, row.Target, options, clusterPassword, creds);
-            detailsCache.Remove((row.Profile.Id, row.Infobase.Uuid.ToUpperInvariant()));
+            await client.UpdateAsync(row.Profile, row.Target, options, clusterPassword, creds, databasePassword);
+            var cacheKey = (row.Profile.Id, row.Infobase.Uuid.ToUpperInvariant());
+            detailsCache.Remove(cacheKey);
             snapshotCache?.Invalidate(row.Profile.Id);
+            ApplyLocalUpdateToRow(row, options);
             if (SelectedInfobase?.InfobaseKey == row.InfobaseKey)
                 await LoadSelectedDetailsAsync(forceRefresh: true);
             ShowMessage(successMessage, InfoBarSeverity.Success);
@@ -392,12 +402,302 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowMessage(ex.Message, InfoBarSeverity.Error);
+            LastActionError = ex.Message;
+            if (!suppressErrorMessage)
+                ShowMessage(ex.Message, InfoBarSeverity.Error);
             return false;
         }
         finally
         {
             IsInfobaseActionBusy = false;
+        }
+    }
+
+    public IReadOnlyList<InfobaseMigrationTarget> GetMigrationTargets()
+    {
+        var eligibleConnections = ServerConnectionPresentation.OrderForDisplay(
+            Connections.Where(c => c.IsConnected
+                && c.LocalService is null or { State: "Running" }
+                && string.IsNullOrWhiteSpace(c.Warning)
+                && snapshots.TryGetValue(c.Profile.Id, out var snapshot)
+                && snapshot.Profile == c.Profile),
+            static c => c.Profile,
+            static c => c.LocalService is not null || c.IsDiscovered,
+            Environment.MachineName);
+
+        var targets = new List<InfobaseMigrationTarget>();
+        foreach (var connection in eligibleConnections)
+        {
+            if (!snapshots.TryGetValue(connection.Profile.Id, out var snapshot))
+                continue;
+            foreach (var cluster in snapshot.Clusters
+                .Where(static c => string.IsNullOrWhiteSpace(c.DetailsMessage))
+                .OrderBy(static c => c.NameText, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(static c => c.Port ?? 0))
+            {
+                targets.Add(new InfobaseMigrationTarget(connection, cluster));
+            }
+        }
+        return targets;
+    }
+
+    public static bool IsSameClusterAndName(
+        ServerInfobaseRow source,
+        Guid targetConnectionId,
+        string? targetClusterUuid,
+        string? targetInfobaseName)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return source.Profile.Id == targetConnectionId
+            && SameId(source.Cluster.Uuid, targetClusterUuid)
+            && string.Equals(source.Infobase.Name?.Trim(), targetInfobaseName?.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    public async Task<InfobaseMigrationResult> MigrateInfobaseAsync(
+        ServerInfobaseRow source,
+        OneCServerConnectionProfile targetProfile,
+        OneCClusterInfo targetCluster,
+        OneCEmptyInfobaseOptions options,
+        string? databasePassword,
+        bool dropSourceRegistration,
+        OneCInfobaseCredentials? sourceInfobaseCredentials = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(targetProfile);
+        ArgumentNullException.ThrowIfNull(targetCluster);
+        ArgumentNullException.ThrowIfNull(options);
+
+        // Migration registers an existing database without creating or modifying it in DBMS.
+        var registerOptions = options with { CreateDatabase = false };
+        try
+        {
+            registerOptions.Validate();
+        }
+        catch (ArgumentException ex)
+        {
+            return new(false, false, false, null, ex.Message, false);
+        }
+
+        if (databasePassword is not null && databasePassword.Any(char.IsControl))
+            return new(false, false, false, null, "Пароль СУБД не должен содержать управляющие символы.", false);
+
+        if (!CanEdit)
+            return new(false, false, false, null, "Дождитесь завершения текущей операции.", false);
+
+        if (IsSameClusterAndName(source, targetProfile.Id, targetCluster.Uuid, registerOptions.Name))
+            return new(false, false, false, null, "Выберите другой кластер или укажите другое имя информационной базы.", false);
+
+        var targetConnection = Connections.FirstOrDefault(c => c.Profile.Id == targetProfile.Id);
+        if (targetConnection is not { IsConnected: true }
+            || targetConnection.Profile != targetProfile
+            || !snapshots.TryGetValue(targetProfile.Id, out var targetSnapshot)
+            || !targetSnapshot.Clusters.Any(c => SameId(c.Uuid, targetCluster.Uuid) && string.IsNullOrWhiteSpace(c.DetailsMessage)))
+        {
+            return new(false, false, false, null, "Целевой сервер или кластер не подключён. Обновите список и выберите цель заново.", false);
+        }
+
+        if (GetMutationBlockedReason(targetProfile.Id) is { } targetReason)
+            return new(false, false, false, null, $"Целевой сервер: {targetReason}", false);
+
+        if (dropSourceRegistration && GetMutationBlockedReason(source.Profile.Id) is { } sourceReason)
+            return new(false, false, false, null, $"Удаление исходной регистрации недоступно: {sourceReason}", false);
+
+        IsInfobaseActionBusy = true;
+        try
+        {
+            var targetClusterPassword = registry.GetPassword(targetProfile.Id);
+            string createdUuid;
+            try
+            {
+                createdUuid = await client.CreateAsync(
+                    targetProfile,
+                    new OneCInfobaseCreationTarget(targetProfile.Id, targetCluster),
+                    registerOptions,
+                    targetClusterPassword,
+                    databasePassword,
+                    cancellationToken);
+            }
+            catch (OneCInfobaseCreationUncertainException ex)
+            {
+                snapshotCache?.Invalidate(targetProfile.Id);
+                return new(false, false, true, null, ex.Message, true);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return new(false, false, false, null, ex.Message, false);
+            }
+
+            snapshotCache?.Invalidate(targetProfile.Id);
+            var targetAddress = targetCluster.AddressText == "-" ? targetProfile.EndpointAddress : targetCluster.AddressText;
+
+            if (!dropSourceRegistration)
+            {
+                return new(
+                    Created: true,
+                    SourceDropped: false,
+                    ResultUncertain: false,
+                    CreatedUuid: createdUuid,
+                    Message: $"Регистрация базы «{registerOptions.Name}» создана на {targetAddress} ({targetProfile.PlatformVersion}). Исходная регистрация и база данных в СУБД не изменены.",
+                    IsWarning: false);
+            }
+
+            try
+            {
+                var sourceClusterPassword = registry.GetPassword(source.Profile.Id);
+                var creds = sourceInfobaseCredentials ?? GetEffectiveCredentials(source);
+                // Strictly preserve DBMS data when removing the old registration after migration.
+                await client.DropAsync(
+                    source.Profile,
+                    source.Target,
+                    new OneCInfobaseDropOptions(DropDatabase: false, ClearDatabase: false),
+                    sourceClusterPassword,
+                    creds,
+                    cancellationToken);
+                RemoveInfobaseFromLocalState(source);
+                return new(
+                    Created: true,
+                    SourceDropped: true,
+                    ResultUncertain: false,
+                    CreatedUuid: createdUuid,
+                    Message: $"Регистрация базы «{registerOptions.Name}» перенесена на {targetAddress} ({targetProfile.PlatformVersion}). Исходная регистрация удалена, база данных в СУБД сохранена.",
+                    IsWarning: false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return new(
+                    Created: true,
+                    SourceDropped: false,
+                    ResultUncertain: false,
+                    CreatedUuid: createdUuid,
+                    Message: $"Регистрация базы «{registerOptions.Name}» создана на целевом сервере ({targetAddress}), но удалить исходную регистрацию «{source.NameText}» не удалось: {ex.Message}\n\nУдалите старую регистрацию вручную. База данных в СУБД сохранена.",
+                    IsWarning: true);
+            }
+        }
+        finally
+        {
+            IsInfobaseActionBusy = false;
+        }
+    }
+
+    private void RemoveInfobaseFromLocalState(ServerInfobaseRow row)
+    {
+        var cacheKey = (row.Profile.Id, row.Infobase.Uuid.ToUpperInvariant());
+        detailsCache.Remove(cacheKey);
+        sessionInfobaseCredentials.Remove(cacheKey);
+        snapshotCache?.Invalidate(row.Profile.Id);
+
+        if (snapshots.TryGetValue(row.Profile.Id, out var existingSnapshot))
+        {
+            var updatedClusters = existingSnapshot.Clusters.Select(c =>
+                SameId(c.Uuid, row.Cluster.Uuid)
+                    ? c with { Infobases = c.Infobases.Where(b => !SameId(b.Uuid, row.Infobase.Uuid)).ToArray() }
+                    : c).ToArray();
+            snapshots[row.Profile.Id] = existingSnapshot with { Clusters = updatedClusters };
+        }
+
+        if (SelectedInfobase?.InfobaseKey == row.InfobaseKey)
+        {
+            SelectedInfobase = null;
+            SelectedInfobaseDetails = null;
+            DetailsError = null;
+        }
+
+        RebuildServerFilters();
+    }
+
+    private void ApplyLocalUpdateToRow(ServerInfobaseRow row, OneCInfobaseUpdateOptions options)
+    {
+        var baseInfo = row.KnownDetails ?? row.Infobase;
+        var hasLockChange = options.SessionsDeny is not null || options.ScheduledJobsDeny is not null;
+        var updatedDescription = options.Description is not null
+            ? (string.IsNullOrWhiteSpace(options.Description) ? null : options.Description)
+            : row.Infobase.Description;
+        var updatedDetails = (row.KnownDetails is not null || hasLockChange || options.Description is not null)
+            ? baseInfo with
+            {
+                Description = updatedDescription,
+                SessionsDeny = options.SessionsDeny is { } sd ? (sd ? "on" : "off") : baseInfo.SessionsDeny,
+                ScheduledJobsDeny = options.ScheduledJobsDeny is { } jd ? (jd ? "on" : "off") : baseInfo.ScheduledJobsDeny,
+                LicenseDistribution = options.LicenseDistribution ?? baseInfo.LicenseDistribution,
+                Dbms = options.Dbms ?? baseInfo.Dbms,
+                DbServer = options.DbServer ?? baseInfo.DbServer,
+                DbName = options.DbName ?? baseInfo.DbName,
+                DbUser = options.DbUser is not null ? (string.IsNullOrWhiteSpace(options.DbUser) ? null : options.DbUser) : baseInfo.DbUser
+            }
+            : null;
+        if (updatedDetails is not null)
+            ApplyDetailsToRow(row.Profile.Id, row.Cluster.Uuid, updatedDetails);
+    }
+
+    private void ApplyDetailsToRow(Guid connectionId, string clusterUuid, OneCInfobaseSummaryInfo info)
+    {
+        if (snapshots.TryGetValue(connectionId, out var snapshot))
+        {
+            var snapshotChanged = false;
+            var updatedClusters = snapshot.Clusters.Select(c =>
+            {
+                if (!SameId(c.Uuid, clusterUuid)) return c;
+                var clusterChanged = false;
+                var updatedBases = c.Infobases.Select(b =>
+                {
+                    if (!SameId(b.Uuid, info.Uuid)) return b;
+                    if (string.Equals(b.Description, info.Description, StringComparison.Ordinal))
+                        return b;
+                    clusterChanged = true;
+                    return b with { Description = info.Description };
+                }).ToArray();
+                if (!clusterChanged) return c;
+                snapshotChanged = true;
+                return c with { Infobases = updatedBases };
+            }).ToArray();
+            if (snapshotChanged)
+                snapshots[connectionId] = snapshot with { Clusters = updatedClusters };
+        }
+
+        var index = -1;
+        for (var i = 0; i < Infobases.Count; i++)
+        {
+            var item = Infobases[i];
+            if (item.Profile.Id == connectionId && SameId(item.Cluster.Uuid, clusterUuid) && SameId(item.Infobase.Uuid, info.Uuid))
+            {
+                index = i;
+                break;
+            }
+        }
+        if (index < 0) return;
+
+        var existing = Infobases[index];
+        var nextInfobase = string.Equals(existing.Infobase.Description, info.Description, StringComparison.Ordinal)
+            ? existing.Infobase
+            : existing.Infobase with { Description = info.Description };
+        var nextKnown = info.HasDetailedInfo || info.SessionsDeny is not null || info.ScheduledJobsDeny is not null
+            ? info
+            : existing.KnownDetails;
+        if (ReferenceEquals(nextInfobase, existing.Infobase) && Equals(existing.KnownDetails, nextKnown))
+            return;
+
+        var updatedRow = existing with { Infobase = nextInfobase, KnownDetails = nextKnown };
+        var wasSelected = SelectedInfobase?.InfobaseKey == existing.InfobaseKey;
+        var previousRestoring = restoringSelection;
+        if (!previousRestoring)
+        {
+            restoringSelection = true;
+            InfobasesRebuilding?.Invoke(this, EventArgs.Empty);
+        }
+        try
+        {
+            Infobases[index] = updatedRow;
+            if (wasSelected)
+                SelectedInfobase = updatedRow;
+        }
+        finally
+        {
+            if (!previousRestoring)
+            {
+                restoringSelection = false;
+                InfobasesRebuilt?.Invoke(this, EventArgs.Empty);
+            }
         }
     }
 
@@ -420,28 +720,7 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
             var clusterPassword = registry.GetPassword(row.Profile.Id);
             var creds = overrideCredentials ?? GetEffectiveCredentials(row);
             await client.DropAsync(row.Profile, row.Target, options, clusterPassword, creds);
-            var cacheKey = (row.Profile.Id, row.Infobase.Uuid.ToUpperInvariant());
-            detailsCache.Remove(cacheKey);
-            sessionInfobaseCredentials.Remove(cacheKey);
-            snapshotCache?.Invalidate(row.Profile.Id);
-
-            if (snapshots.TryGetValue(row.Profile.Id, out var existingSnapshot))
-            {
-                var updatedClusters = existingSnapshot.Clusters.Select(c =>
-                    SameId(c.Uuid, row.Cluster.Uuid)
-                        ? c with { Infobases = c.Infobases.Where(b => !SameId(b.Uuid, row.Infobase.Uuid)).ToArray() }
-                        : c).ToArray();
-                snapshots[row.Profile.Id] = existingSnapshot with { Clusters = updatedClusters };
-            }
-
-            if (SelectedInfobase?.InfobaseKey == row.InfobaseKey)
-            {
-                SelectedInfobase = null;
-                SelectedInfobaseDetails = null;
-                DetailsError = null;
-            }
-
-            RebuildServerFilters();
+            RemoveInfobaseFromLocalState(row);
             var suffix = options.DropDatabase
                 ? " (включая базу данных в СУБД)"
                 : options.ClearDatabase ? " (с очисткой базы данных)" : " (база данных в СУБД сохранена)";
@@ -535,7 +814,11 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
     private IEnumerable<ServerInfobaseRow> ScopedRows()
         => ScopedClusters()
             .Where(x => Scope.MatchesCluster(x.Profile.Id, x.Cluster.Uuid))
-            .SelectMany(x => x.Cluster.Infobases.Select(infobase => new ServerInfobaseRow(x.Profile, x.Cluster, infobase)));
+            .SelectMany(x => x.Cluster.Infobases.Select(infobase =>
+            {
+                detailsCache.TryGetValue((x.Profile.Id, infobase.Uuid.ToUpperInvariant()), out var cachedDetails);
+                return new ServerInfobaseRow(x.Profile, x.Cluster, infobase, cachedDetails);
+            }));
 
     [RelayCommand(CanExecute = nameof(CanManageSelected))]
     private Task ConnectSelectedAsync() => ReadScopeAsync(SelectedServer?.Profile.Id);
@@ -545,6 +828,8 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
 
     [RelayCommand(CanExecute = nameof(CanEdit))]
     public Task RefreshAsync() => ReadScopeAsync(Scope.RefreshServerId);
+
+    public Task RefreshServerAsync(Guid serverId) => ReadScopeAsync(serverId);
 
     [RelayCommand(CanExecute = nameof(CanEdit))]
     private Task RefreshAllAsync() => ReadScopeAsync(null);
@@ -728,9 +1013,26 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
 
             if (previousKey is not null)
             {
-                var matching = Infobases.FirstOrDefault(r => r.InfobaseKey == previousKey);
-                if (matching is not null)
+                var matchingIndex = -1;
+                for (var i = 0; i < Infobases.Count; i++)
                 {
+                    if (Infobases[i].InfobaseKey == previousKey)
+                    {
+                        matchingIndex = i;
+                        break;
+                    }
+                }
+                if (matchingIndex >= 0)
+                {
+                    var matching = Infobases[matchingIndex];
+                    // Keep the row lock indicator aligned with the still-visible details pane after refresh clears detailsCache.
+                    if (matching.KnownDetails is null
+                        && SelectedInfobaseDetails is { } currentDetails
+                        && SameId(currentDetails.Uuid, matching.Infobase.Uuid))
+                    {
+                        matching = matching with { KnownDetails = currentDetails };
+                        Infobases[matchingIndex] = matching;
+                    }
                     SelectedInfobase = matching;
                 }
                 else
@@ -862,7 +1164,25 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
     }
 }
 
-public sealed record ServerInfobaseRow(OneCServerConnectionProfile Profile, OneCClusterInfo Cluster, OneCInfobaseSummaryInfo Infobase)
+public sealed record InfobaseMigrationTarget(ServerConnectionItemViewModel Server, OneCClusterInfo Cluster)
+{
+    public string DisplayText => $"{Server.Name} ({Server.Profile.PlatformVersion}) - {ServerDataScopePresentation.ClusterCaption(Cluster.NameText, Cluster.AddressText)}";
+    public override string ToString() => DisplayText;
+}
+
+public sealed record InfobaseMigrationResult(
+    bool Created,
+    bool SourceDropped,
+    bool ResultUncertain,
+    string? CreatedUuid,
+    string Message,
+    bool IsWarning);
+
+public sealed record ServerInfobaseRow(
+    OneCServerConnectionProfile Profile,
+    OneCClusterInfo Cluster,
+    OneCInfobaseSummaryInfo Infobase,
+    OneCInfobaseSummaryInfo? KnownDetails = null)
 {
     public string InfobaseKey => $"{Profile.Id:N}|{Cluster.Uuid.ToUpperInvariant()}|{Infobase.Uuid.ToUpperInvariant()}";
     public OneCInfobaseTarget Target => new(Profile.Id, Cluster.Uuid, Infobase.Uuid, Infobase.Name);
@@ -876,5 +1196,18 @@ public sealed record ServerInfobaseRow(OneCServerConnectionProfile Profile, OneC
     public string PlatformText => Profile.PlatformVersion;
     public string ClusterDisplayText => ServerDataScopePresentation.ClusterCaption(Cluster.NameText, Cluster.AddressText);
     public string ClusterText => $"{Cluster.NameText} · {Cluster.AddressText}";
+    public bool AreSessionsDeniedKnown => (KnownDetails ?? Infobase).AreSessionsDenied;
+    public bool AreScheduledJobsDeniedKnown => (KnownDetails ?? Infobase).AreScheduledJobsDenied;
+    public bool HasKnownLock => AreSessionsDeniedKnown || AreScheduledJobsDeniedKnown;
+    public TableCellTone LockIconTone => AreSessionsDeniedKnown
+        ? TableCellTone.Critical
+        : AreScheduledJobsDeniedKnown ? TableCellTone.Attention : TableCellTone.Default;
+    public string? LockStatusTooltip => (AreSessionsDeniedKnown, AreScheduledJobsDeniedKnown) switch
+    {
+        (true, true) => "Вход пользователей запрещён; регламентные задания заблокированы",
+        (true, false) => "Вход пользователей запрещён",
+        (false, true) => "Регламентные задания заблокированы",
+        _ => null
+    };
     public override string ToString() => $"{NameText} · {ServerText} · {ClusterText}";
 }

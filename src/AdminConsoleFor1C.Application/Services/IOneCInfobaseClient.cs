@@ -20,7 +20,7 @@ public interface IOneCInfobaseClient
         => throw new NotSupportedException("Чтение полных сведений об информационной базе не поддерживается.");
     Task UpdateAsync(OneCServerConnectionProfile profile, OneCInfobaseTarget target,
         OneCInfobaseUpdateOptions options, string? clusterPassword, OneCInfobaseCredentials? infobaseCredentials = null,
-        CancellationToken cancellationToken = default)
+        string? databasePassword = null, CancellationToken cancellationToken = default)
         => throw new NotSupportedException("Изменение параметров информационной базы не поддерживается.");
     Task DropAsync(OneCServerConnectionProfile profile, OneCInfobaseTarget target,
         OneCInfobaseDropOptions options, string? clusterPassword, OneCInfobaseCredentials? infobaseCredentials = null,
