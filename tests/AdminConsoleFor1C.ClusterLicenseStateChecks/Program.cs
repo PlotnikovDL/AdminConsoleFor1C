@@ -20,6 +20,11 @@ await RunAsync("Licenses SelectScope resets category and type filters and applie
 await RunAsync("Licenses summary stays scoped, duplicates get distinct keys, selection persists", LicensesSummaryDuplicatesAndSelectionAsync);
 await RunAsync("Licenses cancel before first response keeps honest empty state", LicensesCancelBeforeFirstResponseAsync);
 await RunAsync("OccupiedLicenseRow formats process local license accurately", OccupiedLicenseRowProcessLocalAsync);
+await RunAsync("Licenses default tab is Available with correlated developer and HASP rows", LicensesAvailableTabCorrelationAsync);
+await RunAsync("ShowOccupiedForSelected switches tab, filters by pool and clears cleanly", LicensesShowOccupiedFiltersByPoolAsync);
+await RunAsync("Available tab filters preserve scoped summary and selection across refresh", LicensesAvailableFiltersAndSelectionAsync);
+await RunAsync("Local inventory warnings surface and cancel keeps honest available empty state", LicensesLocalWarningsAndCancelAsync);
+await RunAsync("Available tab refresh and errors respect active source filter and HASP combined tooltip is honest", LicensesAvailableScopeRefreshAndHaspTooltipAsync);
 
 Console.WriteLine($"Total: {passed + failed}; passed: {passed}; failed: {failed}");
 if (failed > 0) Environment.Exit(1);
@@ -324,6 +329,267 @@ Task OccupiedLicenseRowProcessLocalAsync()
     return Task.CompletedTask;
 }
 
+async Task LicensesAvailableTabCorrelationAsync()
+{
+    var now = new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero);
+    var localProfile = Profile("localhost");
+    var remoteProfile = Profile("srv-linux.example");
+    Require(OneCSoftwareLicenseParser.TryParse(
+        @"C:\ProgramData\1C\licenses\dev-demo.lic",
+        """
+        Регистрационный номер: DEV-101
+        Тип лицензии: для разработчиков
+        Наименование продукта: 1С:Предприятие 8.3. Версия для разработчиков
+        Срок действия: 10.06.2026 12:00:00 (UTC)
+        Количество пользователей: 2
+        """,
+        out var devLic), "Test .lic must parse");
+
+    var localInv = new FakeLocalLicenseInventory
+    {
+        ReadOverride = _ => Task.FromResult(new OneCLocalLicenseInventorySnapshot(
+            [devLic!],
+            OneCHaspServiceState.Running,
+            true,
+            null,
+            [new OneCHaspDeviceInfo { HaspId = "88001", VendorId = "71393", Model = "Sentinel HL Pro", IsLocal = true }],
+            [new OneCHaspFeatureInfo { HaspId = "88001", FeatureId = "0", VendorId = "71393", CountMode = "Station", LoginLimit = -1, LoginCount = 0, IsPerpetual = true, IsLocal = true }],
+            [],
+            [],
+            now))
+    };
+
+    var (vm, client) = CreateLicenses([localProfile, remoteProfile], localInventory: localInv, machineName: "DEMO-PC", clock: () => now);
+    Require(vm.SelectedTab == OneCLicenseTab.Available, "Default tab must be Available");
+
+    client.ReadOverride = (p, _) =>
+    {
+        if (p.Id == localProfile.Id)
+        {
+            return Task.FromResult(new OneCServerLicensesSnapshot(
+                [new OneCClusterLicensesSnapshot(
+                    Cluster(Cluster1, "Local"),
+                    [new OneCOccupiedLicenseInfo { OwnerKind = OneCLicenseOwnerKind.Process, ProcessUuid = Process1, LicenseType = "soft", LicenseFile = "file://C:/ProgramData/1C/licenses/DEV-DEMO.LIC" }],
+                    [new OneCOccupiedLicenseInfo { OwnerKind = OneCLicenseOwnerKind.Session, SessionUuid = Session1, UserName = "u1", LicenseType = "soft", LicenseFile = "file://C:/ProgramData/1C/licenses/dev-demo.lic" }])],
+                now));
+        }
+        return Task.FromResult(new OneCServerLicensesSnapshot(
+            [new OneCClusterLicensesSnapshot(
+                Cluster(Cluster2, "Linux"),
+                [],
+                [new OneCOccupiedLicenseInfo { OwnerKind = OneCLicenseOwnerKind.Session, SessionUuid = Session1, UserName = "u2", LicenseType = "soft", LicenseFile = "file:///var/1C/licenses/prod-10.lic", MaxUsersAll = 10, Series = "REM-10" }])],
+            now));
+    };
+
+    await vm.ActivateAsync();
+    Require(vm.AvailableLicenses.Count == 3, $"Expected 3 pools, got {vm.AvailableLicenses.Count}");
+
+    var devRow = vm.AvailableLicenses.Single(r => r.SeriesText == "DEV-101");
+    Require(devRow.TotalText == "2", $"Expected TotalText 2, got '{devRow.TotalText}'");
+    Require(devRow.OccupiedText == "1 кл. (+1 серв.)", $"Expected '1 кл. (+1 серв.)', got '{devRow.OccupiedText}'");
+    Require(devRow.RemainingText == "1", $"Expected RemainingText 1, got '{devRow.RemainingText}'");
+    Require(devRow.ExpirationState == OneCLicenseExpirationState.ExpiringSoon, "Developer license must be ExpiringSoon");
+
+    var haspRow = vm.AvailableLicenses.Single(r => r.SeriesText == "88001");
+    Require(haspRow.TotalText == "1 ПК" && haspRow.RemainingText == "1 ПК", $"Expected 1 ПК, got '{haspRow.TotalText}' / '{haspRow.RemainingText}'");
+    Require(haspRow.HaspVendorText == "1С (71393)", $"Expected '1С (71393)', got '{haspRow.HaspVendorText}'");
+    Require(haspRow.ExpirationStatusText == "Бессрочная", $"Expected 'Бессрочная', got '{haspRow.ExpirationStatusText}'");
+
+    var remoteRow = vm.AvailableLicenses.Single(r => r.SeriesText == "REM-10");
+    Require(remoteRow.TotalText == "10" && remoteRow.OccupiedText == "1" && remoteRow.RemainingText == "9", "Remote pool counts mismatch");
+    Require(vm.AvailableSummary.TotalSeatsText == "12 (+1 ПК)", $"Unexpected summary total '{vm.AvailableSummary.TotalSeatsText}'");
+    Require(vm.AvailableSummary.RemainingSeatsText == "10 (+1 ПК)", $"Unexpected summary remaining '{vm.AvailableSummary.RemainingSeatsText}'");
+}
+
+async Task LicensesShowOccupiedFiltersByPoolAsync()
+{
+    var localProfile = Profile("localhost");
+    var localInv = new FakeLocalLicenseInventory
+    {
+        ReadOverride = _ => Task.FromResult(new OneCLocalLicenseInventorySnapshot(
+            [],
+            OneCHaspServiceState.Running,
+            true,
+            null,
+            [new OneCHaspDeviceInfo { HaspId = "99001", VendorId = "71393", Model = "Sentinel HL Pro", IsLocal = true }],
+            [new OneCHaspFeatureInfo { HaspId = "99001", FeatureId = "0", VendorId = "71393", CountMode = "Station", LoginLimit = -1, LoginCount = 0, IsPerpetual = true, IsLocal = true }],
+            [],
+            [],
+            DateTimeOffset.Now))
+    };
+
+    var (vm, client) = CreateLicenses([localProfile], localInventory: localInv, machineName: "DEMO-PC");
+    client.ReadOverride = (_, _) => Task.FromResult(new OneCServerLicensesSnapshot(
+        [new OneCClusterLicensesSnapshot(
+            Cluster(Cluster1, "Local"),
+            [],
+            [
+                // HASP matched by Net=false even though rac Series ("ORGL8") differs from HaspId ("99001").
+                new OneCOccupiedLicenseInfo { OwnerKind = OneCLicenseOwnerKind.Session, SessionUuid = Session1, UserName = "hasp-user", LicenseType = "HASP", Net = false, Series = "ORGL8" },
+                new OneCOccupiedLicenseInfo { OwnerKind = OneCLicenseOwnerKind.Session, SessionUuid = "77777777-7777-7777-7777-777777777777", UserName = "soft-user", LicenseType = "soft", Series = "SOFT-1" }
+            ])],
+        DateTimeOffset.Now));
+
+    await vm.ActivateAsync();
+    var haspRow = vm.AvailableLicenses.Single(r => r.SeriesText == "99001");
+    vm.SelectedAvailableLicense = haspRow;
+    Require(vm.ShowOccupiedForSelectedCommand.CanExecute(null), "ShowOccupiedForSelectedCommand must be enabled");
+
+    vm.ShowOccupiedForSelectedCommand.Execute(null);
+    Require(vm.SelectedTab == OneCLicenseTab.Occupied, "Command must switch to Occupied tab");
+    Require(vm.HasActivePoolFilter, "ActivePoolFilter must be set");
+    Require(vm.Licenses.Count == 1 && vm.Licenses[0].UserNameText == "hasp-user",
+        $"Expected only hasp-user in filtered Occupied tab, got {vm.Licenses.Count}");
+
+    vm.ClearPoolFilterCommand.Execute(null);
+    Require(!vm.HasActivePoolFilter && vm.Licenses.Count == 2, "Clearing pool filter must restore all occupied licenses");
+}
+
+async Task LicensesAvailableFiltersAndSelectionAsync()
+{
+    var localProfile = Profile("localhost");
+    var remoteProfile = Profile("srv-b.example");
+    Require(OneCSoftwareLicenseParser.TryParse(
+        @"C:\ProgramData\1C\licenses\a.lic",
+        "Регистрационный номер: LOC-A\nТип лицензии: клиентская\nНаименование продукта: Alpha\nКоличество пользователей: 5\n",
+        out var softLic), "Test .lic must parse");
+
+    var localInv = new FakeLocalLicenseInventory
+    {
+        ReadOverride = _ => Task.FromResult(OneCLocalLicenseInventorySnapshot.Empty with
+        {
+            SoftwareLicenses = [softLic!],
+            HaspServiceState = OneCHaspServiceState.Disabled,
+            HaspPnpDevices = [new OneCHaspPnpDeviceInfo { Name = "Sentinel HL Key", Status = "OK", Service = "akshhl", InstanceKey = "P1" }]
+        })
+    };
+
+    var (vm, client) = CreateLicenses([localProfile, remoteProfile], localInventory: localInv, machineName: "DEMO-PC");
+    client.ReadOverride = (p, _) => p.Id == remoteProfile.Id
+        ? Task.FromResult(new OneCServerLicensesSnapshot(
+            [new OneCClusterLicensesSnapshot(Cluster(Cluster1, "B"), [], [new OneCOccupiedLicenseInfo { OwnerKind = OneCLicenseOwnerKind.Session, SessionUuid = Session1, LicenseType = "soft", MaxUsersAll = 3, Series = "REM-B" }])],
+            DateTimeOffset.Now))
+        : Task.FromResult(new OneCServerLicensesSnapshot([], DateTimeOffset.Now));
+
+    await vm.ActivateAsync();
+    Require(vm.AvailableLicenses.Count == 3, "Expected 3 pools total");
+
+    vm.SelectedAvailableLicense = vm.AvailableLicenses.Single(r => r.SeriesText == "LOC-A");
+    vm.SelectedAvailableSource = vm.AvailableSourceOptions.Single(o => o.IsLocalOnly);
+    Require(vm.AvailableLicenses.Count == 2 && vm.AvailableSummary.SoftPoolCount == 1 && vm.AvailableSummary.HaspPoolCount == 1,
+        "Local source filter must scope both list and summary");
+
+    vm.AvailableSelectedType = vm.TypeOptions.Single(o => o.Value == OneCLicenseTypeFilter.Soft);
+    Require(vm.AvailableLicenses.Count == 1 && vm.AvailableSummary.HaspPoolCount == 1,
+        "Type filter must not narrow scoped AvailableSummary");
+
+    await vm.RefreshScopeCommand.ExecuteAsync(null);
+    Require(vm.SelectedAvailableLicense?.SeriesText == "LOC-A", "SelectedAvailableLicense must persist across refresh");
+
+    vm.ShowOccupiedForSelectedCommand.Execute(null);
+    Require(vm.Licenses.Count == 0 && vm.EmptyStateText.Contains("выбранной лицензии", StringComparison.OrdinalIgnoreCase),
+        $"Expected honest empty state for zero-occupied pool filter, got '{vm.EmptyStateText}'");
+}
+
+async Task LicensesLocalWarningsAndCancelAsync()
+{
+    var gate = new TaskCompletionSource<OneCLocalLicenseInventorySnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var localInv = new FakeLocalLicenseInventory { ReadOverride = ct => gate.Task.WaitAsync(ct) };
+    var (vm, _) = CreateLicenses([], localInventory: localInv);
+
+    var task = vm.ActivateAsync();
+    await WaitUntilAsync(() => vm.CanCancel);
+    vm.CancelRefreshCommand.Execute(null);
+    await task.WaitAsync(TimeSpan.FromSeconds(5));
+
+    Require(vm.AvailableEmptyStateText.Contains("отмен", StringComparison.OrdinalIgnoreCase),
+        $"Expected cancelled empty state, got '{vm.AvailableEmptyStateText}'");
+
+    localInv.ReadOverride = _ => Task.FromResult(OneCLocalLicenseInventorySnapshot.Empty with
+    {
+        HaspServiceState = OneCHaspServiceState.Disabled,
+        Warnings = ["Обнаружен USB-ключ HASP, но служба hasplms отключена."]
+    });
+    await vm.RefreshScopeCommand.ExecuteAsync(null);
+    Require(vm.HasLocalWarning && vm.LocalWarnings.Contains("отключена", StringComparison.OrdinalIgnoreCase),
+        "Local warning must surface on ViewModel");
+}
+
+async Task LicensesAvailableScopeRefreshAndHaspTooltipAsync()
+{
+    var localProfile = Profile("localhost");
+    var remoteProfile = Profile("srv-fail.example");
+    var netDev = new OneCHaspDeviceInfo { HaspId = "77001", VendorId = "71393", Model = "Sentinel HL Net", IsLocal = true };
+    var netFeat = new OneCHaspFeatureInfo { HaspId = "77001", FeatureId = "0", VendorId = "71393", AccessMode = "Net", CountMode = "Station", LoginLimit = 10, LoginCount = 0, IsPerpetual = true, IsLocal = true };
+
+    var failLocal = true;
+    var localInv = new FakeLocalLicenseInventory
+    {
+        ReadOverride = _ => failLocal
+            ? Task.FromException<OneCLocalLicenseInventorySnapshot>(new InvalidOperationException("boom"))
+            : Task.FromResult(OneCLocalLicenseInventorySnapshot.Empty with
+            {
+                HaspServiceState = OneCHaspServiceState.Running,
+                HaspAccReachable = true,
+                HaspDevices = [netDev],
+                HaspFeatures = [netFeat]
+            })
+    };
+
+    var queried = new List<Guid>();
+    var (vm, client) = CreateLicenses([localProfile, remoteProfile], localInventory: localInv, machineName: "DEMO-PC");
+    client.ReadOverride = (p, _) =>
+    {
+        queried.Add(p.Id);
+        if (p.Id == remoteProfile.Id)
+            return Task.FromException<OneCServerLicensesSnapshot>(new InvalidOperationException("unreachable"));
+        return Task.FromResult(new OneCServerLicensesSnapshot(
+            [new OneCClusterLicensesSnapshot(
+                Cluster(Cluster1, "Local"),
+                [new OneCOccupiedLicenseInfo { OwnerKind = OneCLicenseOwnerKind.Process, ProcessUuid = Process1, LicenseType = "HASP", Net = true, MaxUsersAll = 10 }],
+                [new OneCOccupiedLicenseInfo { OwnerKind = OneCLicenseOwnerKind.Session, SessionUuid = Session1, LicenseType = "HASP", Net = true, MaxUsersAll = 10 }])],
+            DateTimeOffset.Now));
+    };
+
+    await vm.ActivateAsync();
+    Require(vm.AvailableEmptyStateText.Contains("Не удалось", StringComparison.OrdinalIgnoreCase),
+        $"Expected error empty state after initial local failure, got '{vm.AvailableEmptyStateText}'");
+
+    // Simulate navigating from Clusters to remoteProfile (sets Scope to remoteProfile and switches to Occupied).
+    failLocal = false;
+    vm.SelectScope(remoteProfile.Id, null);
+    Require(vm.HasConnectionError, "Occupied tab scoped to failing remote server must report error");
+
+    // Switch back to Available with Local source filter: error banner hides remote error and RefreshScope queries ONLY local server.
+    vm.SelectedTab = OneCLicenseTab.Available;
+    vm.SelectedAvailableSource = vm.AvailableSourceOptions.Single(o => o.IsLocalOnly);
+    Require(!vm.HasConnectionError, "Available tab filtered to Local must not show remote server error");
+
+    queried.Clear();
+    await vm.RefreshScopeCommand.ExecuteAsync(null);
+    Require(queried.Count == 1 && queried[0] == localProfile.Id,
+        $"Expected RefreshScope on Local to query only localProfile, got {queried.Count}");
+
+    // Switch to All sources on Available tab: RefreshScope must query BOTH servers even though hidden Scope is remoteProfile.
+    vm.SelectedAvailableSource = LicenseSourceOption.All;
+    queried.Clear();
+    await vm.RefreshScopeCommand.ExecuteAsync(null);
+    Require(queried.Count == 2 && queried.Contains(localProfile.Id) && queried.Contains(remoteProfile.Id),
+        $"Expected RefreshScope on All to query both servers, got {queried.Count}");
+
+    // Combined local HASP pool subtracts both client and server (10 - 2 = 8); tooltip must NOT say only client seats count.
+    var haspRow = vm.AvailableLicenses.Single(r => r.SeriesText == "77001");
+    Require(haspRow.RemainingText == "8", $"Expected remaining 8, got '{haspRow.RemainingText}'");
+    Require(!haspRow.OccupiedTooltip.Contains("только клиентские", StringComparison.OrdinalIgnoreCase),
+        $"Combined HASP tooltip must not contradict remaining math: '{haspRow.OccupiedTooltip}'");
+
+    // ShowOccupiedForPool should rebuild the list only once.
+    var rebuilds = 0;
+    vm.LicensesRebuilt += (_, _) => rebuilds++;
+    vm.ShowOccupiedForPool(haspRow);
+    Require(rebuilds == 1, $"Expected single rebuild on ShowOccupiedForPool, got {rebuilds}");
+}
+
 static void Require(bool condition, string failure)
 {
     if (!condition) throw new InvalidOperationException(failure);
@@ -381,15 +647,18 @@ static (ClustersPageViewModel, FakeClusterClient) CreateClusters(
 
 static (LicensesPageViewModel, FakeLicenseClient) CreateLicenses(
     IReadOnlyList<OneCServerConnectionProfile> profiles,
-    IReadOnlyList<OneCServiceInfo>? services = null)
+    IReadOnlyList<OneCServiceInfo>? services = null,
+    IOneCLocalLicenseInventory? localInventory = null,
+    string? machineName = null,
+    Func<DateTimeOffset>? clock = null)
 {
     var client = new FakeLicenseClient();
     var registry = new ServerConnectionRegistry(
         new FakeStore(profiles),
-        new LocalServerConnectionCatalog(new FakeInventory { Services = services ?? [] }, Environment.MachineName),
+        new LocalServerConnectionCatalog(new FakeInventory { Services = services ?? [] }, machineName ?? Environment.MachineName),
         NullOneCCredentialStore.Instance,
         new OneCClusterSnapshotCache());
-    return (new LicensesPageViewModel(new OneCLicenseInventoryReader(client), registry), client);
+    return (new LicensesPageViewModel(new OneCLicenseInventoryReader(client), registry, localInventory, machineName, clock), client);
 }
 
 sealed class FakeClusterClient : IOneCClusterClient
@@ -428,4 +697,12 @@ sealed class FakeStore(IReadOnlyList<OneCServerConnectionProfile> profiles) : IO
         => Task.FromResult(profiles);
     public Task SaveAsync(IReadOnlyList<OneCServerConnectionProfile> value, CancellationToken cancellationToken = default)
         => Task.CompletedTask;
+}
+
+sealed class FakeLocalLicenseInventory : IOneCLocalLicenseInventory
+{
+    public Func<CancellationToken, Task<OneCLocalLicenseInventorySnapshot>>? ReadOverride { get; set; }
+
+    public Task<OneCLocalLicenseInventorySnapshot> ReadAsync(CancellationToken cancellationToken = default)
+        => ReadOverride?.Invoke(cancellationToken) ?? Task.FromResult(OneCLocalLicenseInventorySnapshot.Empty);
 }

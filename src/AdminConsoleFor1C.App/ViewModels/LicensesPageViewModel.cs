@@ -9,6 +9,12 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace AdminConsoleFor1C.App.ViewModels;
 
+public enum OneCLicenseTab
+{
+    Available = 0,
+    Occupied = 1
+}
+
 public sealed record LicenseCategoryOption(OneCLicenseCategoryFilter Value, string Label)
 {
     public override string ToString() => Label;
@@ -19,12 +25,32 @@ public sealed record LicenseTypeOption(OneCLicenseTypeFilter Value, string Label
     public override string ToString() => Label;
 }
 
+public sealed record LicenseSourceOption(string Key, string Label, bool IsAll, bool IsLocalOnly, Guid? ServerId, string? ExternalSourceLabel = null)
+{
+    public static LicenseSourceOption All { get; } = new("all", "Все источники", IsAll: true, IsLocalOnly: false, ServerId: null);
+    public static LicenseSourceOption Local { get; } = new("local", OneCLicensePoolBuilder.LocalSourceLabel, IsAll: false, IsLocalOnly: true, ServerId: null);
+
+    public override string ToString() => Label;
+}
+
+public sealed record ActiveLicensePoolFilter(string PoolKey, string DisplayTitle, IReadOnlySet<string> MatchedKeys);
+
 public sealed partial class LicensesPageViewModel : ObservableObject
 {
+    public const string OccupancyDisclaimerText =
+        "Занятость рассчитана по подключённым в консоли кластерам (файловые ИБ и неподключённые серверы не учитываются)";
+
     private readonly OneCLicenseInventoryReader reader;
     private readonly ServerConnectionRegistry registry;
+    private readonly IOneCLocalLicenseInventory localInventory;
+    private readonly string machineName;
+    private readonly Func<DateTimeOffset> clock;
     private readonly Dictionary<Guid, OneCLicenseServerInventory> snapshots = [];
     private readonly SemaphoreSlim operationGate = new(1, 1);
+    private OneCLocalLicenseInventorySnapshot localSnapshot = OneCLocalLicenseInventorySnapshot.Empty;
+    private string? localReadError;
+    private bool hasLoadedLocalInventory;
+    private bool lastLocalRefreshCancelled;
     private Task? loadTask;
     private Task? activationTask;
     private CancellationTokenSource? refreshCts;
@@ -34,15 +60,24 @@ public sealed partial class LicensesPageViewModel : ObservableObject
     private int pendingTotal;
     private int pendingCompleted;
     private int scopeTotalCount;
+    private int allOccupiedTotalCount;
+    private int availableScopeTotalCount;
+    private int allAvailableTotalCount;
 
     public LicensesPageViewModel(
         OneCLicenseInventoryReader reader,
-        ServerConnectionRegistry registry)
+        ServerConnectionRegistry registry,
+        IOneCLocalLicenseInventory? localInventory = null,
+        string? machineName = null,
+        Func<DateTimeOffset>? clock = null)
     {
         this.reader = reader ?? throw new ArgumentNullException(nameof(reader));
         this.registry = registry ?? throw new ArgumentNullException(nameof(registry));
+        this.localInventory = localInventory ?? NullOneCLocalLicenseInventory.Instance;
+        this.machineName = string.IsNullOrWhiteSpace(machineName) ? Environment.MachineName : machineName;
+        this.clock = clock ?? (() => DateTimeOffset.Now);
 
-        Scope = new("Общий список лицензий", "Пользователь, база, серия, файл, rmngr, PID");
+        Scope = new("Общий список лицензий", "Пользователь, база, серия, файл, rmngr, PID", this.machineName);
         Scope.CanEditScope = CanEdit;
         Scope.PropertyChanged += Scope_PropertyChanged;
         Scope.ScopeChanged += Scope_Changed;
@@ -61,6 +96,11 @@ public sealed partial class LicensesPageViewModel : ObservableObject
         ];
         SelectedCategory = CategoryOptions[0];
         SelectedType = TypeOptions[0];
+        AvailableSelectedType = TypeOptions[0];
+
+        AvailableSourceOptions.Add(LicenseSourceOption.All);
+        AvailableSourceOptions.Add(LicenseSourceOption.Local);
+        SelectedAvailableSource = LicenseSourceOption.All;
 
         this.registry.PropertyChanged += Registry_PropertyChanged;
         this.registry.ConnectionsChanged += Registry_ConnectionsChanged;
@@ -70,16 +110,26 @@ public sealed partial class LicensesPageViewModel : ObservableObject
 
     public event EventHandler? LicensesRebuilding;
     public event EventHandler? LicensesRebuilt;
+    public event EventHandler? AvailableLicensesRebuilding;
+    public event EventHandler? AvailableLicensesRebuilt;
 
     public ServerConnectionRegistry Registry => registry;
     public ServerScopeFilterViewModel Scope { get; }
     public IReadOnlyList<LicenseCategoryOption> CategoryOptions { get; }
     public IReadOnlyList<LicenseTypeOption> TypeOptions { get; }
+    public string OccupancyDisclaimer => OccupancyDisclaimerText;
 
     public ObservableCollection<ServerConnectionItemViewModel> Connections { get; } = [];
     public ObservableCollection<ServerConnectionFilter> ConnectionFilters => Scope.ConnectionFilters;
     public ObservableCollection<ServerClusterFilter> Clusters => Scope.Clusters;
     public ObservableCollection<OccupiedLicenseRow> Licenses { get; } = [];
+    public ObservableCollection<AvailableLicenseRow> AvailableLicenses { get; } = [];
+    public ObservableCollection<LicenseSourceOption> AvailableSourceOptions { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAvailableTabSelected))]
+    [NotifyPropertyChangedFor(nameof(IsOccupiedTabSelected))]
+    public partial OneCLicenseTab SelectedTab { get; set; } = OneCLicenseTab.Available;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanManageSelected))]
@@ -88,6 +138,10 @@ public sealed partial class LicensesPageViewModel : ObservableObject
 
     [ObservableProperty] public partial LicenseCategoryOption? SelectedCategory { get; set; }
     [ObservableProperty] public partial LicenseTypeOption? SelectedType { get; set; }
+    [ObservableProperty] public partial LicenseSourceOption? SelectedAvailableSource { get; set; }
+    [ObservableProperty] public partial LicenseTypeOption? AvailableSelectedType { get; set; }
+    [ObservableProperty] public partial string AvailableSearchText { get; set; } = string.Empty;
+
     [ObservableProperty] public partial bool IsAutoRefreshEnabled { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasMessage))] public partial string? Message { get; set; }
     [ObservableProperty] public partial InfoBarSeverity MessageSeverity { get; set; } = InfoBarSeverity.Informational;
@@ -97,7 +151,34 @@ public sealed partial class LicensesPageViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasSelectedLicense))]
     public partial OccupiedLicenseRow? SelectedLicense { get; set; }
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedAvailableLicense))]
+    [NotifyCanExecuteChangedFor(nameof(ShowOccupiedForSelectedCommand))]
+    public partial AvailableLicenseRow? SelectedAvailableLicense { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActivePoolFilter))]
+    [NotifyPropertyChangedFor(nameof(ActivePoolFilterMessage))]
+    [NotifyPropertyChangedFor(nameof(EmptyStateText))]
+    public partial ActiveLicensePoolFilter? ActivePoolFilter { get; set; }
+
     [ObservableProperty] public partial OneCLicenseSummary Summary { get; set; } = OneCLicenseSummary.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AvailableTotalTooltip))]
+    [NotifyPropertyChangedFor(nameof(AvailableOccupiedTooltip))]
+    [NotifyPropertyChangedFor(nameof(AvailableRemainingTooltip))]
+    [NotifyPropertyChangedFor(nameof(AvailableAttentionTooltip))]
+    public partial OneCAvailableLicenseSummary AvailableSummary { get; set; } = OneCAvailableLicenseSummary.Empty;
+
+    public bool IsAvailableTabSelected => SelectedTab == OneCLicenseTab.Available;
+    public bool IsOccupiedTabSelected => SelectedTab == OneCLicenseTab.Occupied;
+    public string AvailableTabText => hasLoadedLocalInventory || allAvailableTotalCount > 0
+        ? $"Доступные и остаток ({allAvailableTotalCount})"
+        : "Доступные и остаток";
+    public string OccupiedTabText => allOccupiedTotalCount > 0 || Connections.Any(static c => c.IsConnected)
+        ? $"Занятые ({allOccupiedTotalCount})"
+        : "Занятые";
 
     public bool IsBusy => isOperationBusy || registry.IsBusy;
     public bool IsLoaded => registry.IsLoaded;
@@ -109,11 +190,92 @@ public sealed partial class LicensesPageViewModel : ObservableObject
     public bool CanManageSelected => CanEdit && SelectedServer is not null;
     public bool CanRemoveSelected => CanManageSelected && SelectedServer is { IsDiscovered: false };
     public bool HasSelectedLicense => SelectedLicense is not null;
+    public bool HasSelectedAvailableLicense => SelectedAvailableLicense is not null;
+    public bool HasActivePoolFilter => ActivePoolFilter is not null;
+    public string ActivePoolFilterMessage => ActivePoolFilter is { } filter
+        ? $"Показаны занятые лицензии для пула «{filter.DisplayTitle}»."
+        : string.Empty;
 
-    private Guid? RefreshServerId => Scope.RefreshServerId;
+    public string AvailableTotalTooltip
+    {
+        get
+        {
+            var parts = new List<string> { $"Всего позиций: {AvailableSummary.PoolCount}" };
+            if (AvailableSummary.HasKnownSeats)
+                parts.Add($"Известных мест: {AvailableSummary.TotalKnownSeats}");
+            if (AvailableSummary.StationTotalCount > 0)
+                parts.Add($"Локальных ключей на станцию (1 ПК): {AvailableSummary.StationTotalCount}");
+            if (AvailableSummary.UnknownCapacityCount > 0)
+                parts.Add($"Без известной ёмкости: {AvailableSummary.UnknownCapacityCount}");
+            return string.Join("\n", parts);
+        }
+    }
+
+    public string AvailableOccupiedTooltip
+        => $"Занято по подключённым кластерам и данным HASP: {AvailableSummary.OccupiedTotalCount}.\nВключает серверные лицензии на комбинированных пулах (они не вычитаются из клиентского остатка).";
+
+    public string AvailableRemainingTooltip
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (AvailableSummary.HasKnownSeats)
+                parts.Add($"Свободных мест (с известной ёмкостью): {AvailableSummary.RemainingKnownSeats}");
+            if (AvailableSummary.StationTotalCount > 0)
+                parts.Add($"Свободных локальных ключей (1 ПК): {AvailableSummary.StationFreeCount} из {AvailableSummary.StationTotalCount}");
+            if (AvailableSummary.UnknownCapacityCount > 0)
+                parts.Add($"Позиций без известного остатка: {AvailableSummary.UnknownCapacityCount}");
+            return parts.Count > 0 ? string.Join("\n", parts) : "Остаток неизвестен.";
+        }
+    }
+
+    public string AvailableAttentionTooltip
+        => $"Истекли или неисправны: {AvailableSummary.ExpiredCount}\nИстекают в ближайшие {OneCLicensePoolBuilder.ExpiringSoonThresholdDays} дн. или требуют внимания: {AvailableSummary.ExpiringSoonCount}";
+
+    public IReadOnlyList<string> LocalWarningItems
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(localReadError))
+                return localSnapshot.Warnings;
+            var list = new List<string>(localSnapshot.Warnings.Count + 1) { localReadError };
+            list.AddRange(localSnapshot.Warnings);
+            return list;
+        }
+    }
+
+    public string LocalWarnings => string.Join("\n", LocalWarningItems);
+    public int LocalWarningCount => LocalWarningItems.Count;
+    public bool HasLocalWarning => LocalWarningItems.Count > 0;
+
+    private bool IsLocalConnection(ServerConnectionItemViewModel connection)
+        => connection.LocalService is not null
+            || connection.IsDiscovered
+            || ServerConnectionPresentation.IsLocalHost(connection.Profile.Host, machineName);
+
+    private Func<ServerConnectionItemViewModel, bool> BuildCurrentScopePredicate()
+    {
+        if (SelectedTab == OneCLicenseTab.Available)
+        {
+            var source = SelectedAvailableSource;
+            if (source is { IsLocalOnly: true })
+                return IsLocalConnection;
+            if (source?.ServerId is { } sourceServerId)
+                return c => c.Profile.Id == sourceServerId;
+            return static _ => true;
+        }
+
+        var occupiedServerId = Scope.RefreshServerId;
+        return occupiedServerId is { } id
+            ? c => c.Profile.Id == id
+            : static _ => true;
+    }
+
+    private IEnumerable<ServerConnectionItemViewModel> OccupiedScope
+        => Connections.Where(c => Scope.RefreshServerId is not { } id || c.Profile.Id == id);
 
     private IEnumerable<ServerConnectionItemViewModel> CurrentScope
-        => Connections.Where(c => RefreshServerId is not { } id || c.Profile.Id == id);
+        => Connections.Where(BuildCurrentScopePredicate());
 
     public string ConnectionErrors => string.Join("\n", CurrentScope
         .Where(c => !string.IsNullOrWhiteSpace(c.Error))
@@ -140,12 +302,20 @@ public sealed partial class LicensesPageViewModel : ObservableObject
             ? $"Показано занятых лицензий: {Licenses.Count}"
             : $"Показано занятых лицензий: {Licenses.Count} из {scopeTotalCount}";
 
+    public string AvailableListSummary => availableScopeTotalCount == 0
+        ? "Доступные лицензии не отображаются"
+        : AvailableLicenses.Count == availableScopeTotalCount
+            ? $"Показано лицензий и ключей: {AvailableLicenses.Count}"
+            : $"Показано лицензий и ключей: {AvailableLicenses.Count} из {availableScopeTotalCount}";
+
     public string EmptyStateText
     {
         get
         {
+            if (ActivePoolFilter is not null)
+                return "Для выбранной лицензии нет занятых сеансов или процессов. Сбросьте фильтр, чтобы увидеть все занятые лицензии.";
             if (Connections.Count == 0) return "Добавьте сервер, чтобы просматривать занятые лицензии.";
-            var scope = CurrentScope.ToArray();
+            var scope = OccupiedScope.ToArray();
             if (!scope.Any(c => c.IsMonitoring))
                 return "Нажмите «Обновить», чтобы получить занятые лицензии выбранной области.";
             if (scope.Any(c => c.IsMonitoring && !string.IsNullOrWhiteSpace(c.Error)))
@@ -158,6 +328,30 @@ public sealed partial class LicensesPageViewModel : ObservableObject
         }
     }
 
+    public string AvailableEmptyStateText
+    {
+        get
+        {
+            if (!hasLoadedLocalInventory)
+            {
+                if (lastLocalRefreshCancelled)
+                    return "Обновление отменено. Нажмите «Обновить», чтобы загрузить локальные и серверные лицензии.";
+                if (!string.IsNullOrWhiteSpace(localReadError))
+                    return "Не удалось проверить локальные лицензии. Подробности указаны в предупреждении выше.";
+                return "Нажмите «Обновить», чтобы проверить локальные файлы .lic, ключи HASP и подключённые серверы.";
+            }
+
+            if (availableScopeTotalCount == 0)
+            {
+                if (SelectedAvailableSource is { IsAll: false })
+                    return "Для выбранного источника лицензии не найдены.";
+                return "Локальные программные лицензии (.lic), ключи HASP и занятые пулы не найдены.";
+            }
+
+            return "Лицензии не найдены. Проверьте фильтры источника, типа и поиск.";
+        }
+    }
+
     public void SelectScope(Guid? serverId, string? clusterUuid = null)
     {
         restoringSelection = true;
@@ -165,12 +359,51 @@ public sealed partial class LicensesPageViewModel : ObservableObject
         {
             SelectedCategory = CategoryOptions[0];
             SelectedType = TypeOptions[0];
+            ActivePoolFilter = null;
+            if (serverId is not null || !string.IsNullOrWhiteSpace(clusterUuid))
+                SelectedTab = OneCLicenseTab.Occupied;
         }
         finally { restoringSelection = false; }
         Scope.SelectScope(serverId, clusterUuid, infobaseUuid: null);
     }
 
     public void SelectServer(Guid? id) => Scope.SelectServer(id);
+
+    [RelayCommand(CanExecute = nameof(HasSelectedAvailableLicense))]
+    private void ShowOccupiedForSelected()
+    {
+        if (SelectedAvailableLicense is { } row)
+            ShowOccupiedForPool(row);
+    }
+
+    public void ShowOccupiedForPool(AvailableLicenseRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+
+        var matchedSet = new HashSet<string>(row.Pool.MatchedOccupiedKeys, StringComparer.Ordinal);
+        var targetServerId = row.Pool.ServerId is { } id && !row.Pool.IsLocalSource ? id : (Guid?)null;
+
+        restoringSelection = true;
+        try
+        {
+            SelectedCategory = CategoryOptions[0];
+            SelectedType = TypeOptions[0];
+            ActivePoolFilter = new ActiveLicensePoolFilter(row.Pool.PoolKey, row.TitleText, matchedSet);
+            SelectedTab = OneCLicenseTab.Occupied;
+            Scope.SelectScope(targetServerId, clusterUuid: null, infobaseUuid: null);
+        }
+        finally { restoringSelection = false; }
+
+        RebuildLicenses();
+    }
+
+    [RelayCommand]
+    private void ClearPoolFilter()
+    {
+        if (ActivePoolFilter is null) return;
+        ActivePoolFilter = null;
+        RebuildLicenses();
+    }
 
     public Task ActivateAsync()
     {
@@ -189,7 +422,7 @@ public sealed partial class LicensesPageViewModel : ObservableObject
             await RefreshConnectionsAsync(() =>
             {
                 activationRequested = false;
-                return RefreshServerId;
+                return BuildCurrentScopePredicate();
             });
         }
         while (activationRequested);
@@ -227,10 +460,10 @@ public sealed partial class LicensesPageViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(CanEdit))]
-    private Task RefreshScopeAsync() => RefreshConnectionsAsync(() => RefreshServerId);
+    private Task RefreshScopeAsync() => RefreshConnectionsAsync(BuildCurrentScopePredicate);
 
     [RelayCommand(CanExecute = nameof(CanEdit))]
-    private Task RefreshAllAsync() => RefreshConnectionsAsync(() => null);
+    private Task RefreshAllAsync() => RefreshConnectionsAsync(static () => static _ => true);
 
     [RelayCommand(CanExecute = nameof(CanCancel))]
     private void CancelRefresh()
@@ -258,12 +491,41 @@ public sealed partial class LicensesPageViewModel : ObservableObject
         }
     }
 
-    private Task RefreshConnectionsAsync(Func<Guid?> getServerId)
+    private async Task<(OneCLocalLicenseInventorySnapshot? Snapshot, string? Error)> TryReadLocalInventoryAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var snapshot = await localInventory.ReadAsync(cancellationToken);
+            return (snapshot, null);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return (null, $"Не удалось проверить локальные лицензии: {ex.Message}");
+        }
+    }
+
+    private void ApplyLocalResult((OneCLocalLicenseInventorySnapshot? Snapshot, string? Error) result)
+    {
+        if (result.Snapshot is not null)
+        {
+            localSnapshot = result.Snapshot;
+            hasLoadedLocalInventory = true;
+        }
+        localReadError = result.Error;
+        lastLocalRefreshCancelled = false;
+    }
+
+    private Task RefreshConnectionsAsync(Func<Func<ServerConnectionItemViewModel, bool>> getScopePredicate)
     {
         return RunOperationAsync(async () =>
         {
             if (!IsLoaded) return;
             Message = null;
+            lastLocalRefreshCancelled = false;
             using var cts = new CancellationTokenSource();
             refreshCts = cts;
             OnPropertyChanged(nameof(CanCancel));
@@ -273,12 +535,17 @@ public sealed partial class LicensesPageViewModel : ObservableObject
             var previousMonitoring = new Dictionary<Guid, bool>();
             var completedIds = new HashSet<Guid>();
             ServerConnectionItemViewModel[] available = [];
+            var localApplied = false;
+            Task<(OneCLocalLicenseInventorySnapshot? Snapshot, string? Error)>? localTask = null;
+
             try
             {
-                var connectionId = getServerId();
+                localTask = TryReadLocalInventoryAsync(cts.Token);
+
+                var scopePredicate = getScopePredicate();
                 await registry.RefreshLocalConnectionsAsync(cts.Token);
                 SynchronizeConnections();
-                var connections = Connections.Where(c => connectionId is null || c.Profile.Id == connectionId).ToArray();
+                var connections = Connections.Where(scopePredicate).ToArray();
                 foreach (var connection in connections)
                 {
                     previousStatuses[connection.Profile.Id] = connection.Status;
@@ -298,27 +565,63 @@ public sealed partial class LicensesPageViewModel : ObservableObject
                     RebuildFilters();
 
                 var profiles = available.Select(c => c.Profile).ToArray();
-                await foreach (var result in reader.ReadEachAsync(profiles, id => registry.GetPassword(id), cts.Token))
+                if (profiles.Length > 0)
                 {
-                    pendingCompleted++;
-                    var current = Connections.FirstOrDefault(c => c.Profile == result.Profile);
-                    if (current is not null)
+                    await using var enumerator = reader.ReadEachAsync(profiles, id => registry.GetPassword(id), cts.Token)
+                        .GetAsyncEnumerator(cts.Token);
+                    var moveNextTask = enumerator.MoveNextAsync().AsTask();
+                    while (true)
                     {
-                        completedIds.Add(result.Profile.Id);
-                        if (result.Snapshot is not null && result.Error is null)
-                            ApplySnapshot(current, result);
-                        else
-                            SetFailure(current, result.Error ?? "Ошибка подключения");
+                        if (!localApplied)
+                        {
+                            var completed = await Task.WhenAny(localTask, moveNextTask);
+                            if (completed == localTask)
+                            {
+                                localApplied = true;
+                                ApplyLocalResult(await localTask);
+                                RebuildLicenses();
+                                continue;
+                            }
+                        }
+
+                        if (!await moveNextTask)
+                            break;
+
+                        var result = enumerator.Current;
+                        pendingCompleted++;
+                        var current = Connections.FirstOrDefault(c => c.Profile == result.Profile);
+                        if (current is not null)
+                        {
+                            completedIds.Add(result.Profile.Id);
+                            if (result.Snapshot is not null && result.Error is null)
+                                ApplySnapshot(current, result);
+                            else
+                                SetFailure(current, result.Error ?? "Ошибка подключения");
+                        }
+                        RebuildFilters();
+                        moveNextTask = enumerator.MoveNextAsync().AsTask();
                     }
-                    RebuildFilters();
                 }
 
-                if (available.Length == 0 && stopped.Length == 0)
+                if (!localApplied)
+                {
+                    ApplyLocalResult(await localTask);
+                    localApplied = true;
+                    RebuildLicenses();
+                }
+                else if (available.Length == 0 && stopped.Length == 0)
+                {
                     RebuildFilters();
+                }
             }
             catch (OperationCanceledException) when (cts.IsCancellationRequested)
             {
                 activationRequested = false;
+                if (!localApplied)
+                    lastLocalRefreshCancelled = true;
+                if (localTask is { IsCompleted: false })
+                    _ = localTask.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
+
                 foreach (var connection in available)
                 {
                     if (completedIds.Contains(connection.Profile.Id)) continue;
@@ -341,6 +644,8 @@ public sealed partial class LicensesPageViewModel : ObservableObject
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                if (localTask is { IsCompleted: false })
+                    _ = localTask.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
                 ShowError(ex.Message);
             }
             finally
@@ -431,43 +736,165 @@ public sealed partial class LicensesPageViewModel : ObservableObject
         return Connections.Any(c => c.Profile.Id == serverId && !c.IsConnected && !string.IsNullOrWhiteSpace(c.Error));
     }
 
-    private IEnumerable<OccupiedLicenseRow> ScopedRows()
+    private List<(OccupiedLicenseRow Row, OneCOccupiedLicenseRecord Record)> BuildAllOccupiedRows()
     {
-        var serverId = Scope.ConnectionFilter?.Id;
+        var items = new List<(OccupiedLicenseRow, OneCOccupiedLicenseRecord)>();
         foreach (var connection in Connections)
         {
-            if (serverId is { } id && connection.Profile.Id != id) continue;
             if (!connection.IsConnected || !snapshots.TryGetValue(connection.Profile.Id, out var inv) || inv.Snapshot is null)
                 continue;
+            var isLocal = IsLocalConnection(connection);
+            var serverLabel = ServerConnectionPresentation.FormatServerCellText(connection.Profile, machineName);
             foreach (var clusterSnapshot in inv.Snapshot.Clusters)
             {
-                if (!Scope.MatchesCluster(connection.Profile.Id, clusterSnapshot.Cluster.Uuid))
-                    continue;
                 var seenCounts = new Dictionary<string, int>(StringComparer.Ordinal);
                 foreach (var license in clusterSnapshot.SessionLicenses.Concat(clusterSnapshot.ProcessLicenses))
                 {
                     var baseKey = OccupiedLicenseRow.BuildBaseKey(connection.Profile.Id, clusterSnapshot.Cluster.Uuid, license);
                     seenCounts.TryGetValue(baseKey, out var occurrence);
                     seenCounts[baseKey] = occurrence + 1;
-                    yield return new OccupiedLicenseRow(connection.Profile, clusterSnapshot.Cluster, license, occurrence);
+                    var row = new OccupiedLicenseRow(connection.Profile, clusterSnapshot.Cluster, license, occurrence);
+                    var record = new OneCOccupiedLicenseRecord(
+                        row.LicenseKey,
+                        connection.Profile.Id,
+                        serverLabel,
+                        isLocal,
+                        clusterSnapshot.Cluster.NameText,
+                        license);
+                    items.Add((row, record));
                 }
             }
         }
+        return items;
+    }
+
+    private void RebuildAvailableSourceOptions(IReadOnlyList<OneCAvailableLicensePool> allPools)
+    {
+        var previousKey = SelectedAvailableSource?.Key ?? LicenseSourceOption.All.Key;
+        var next = new List<LicenseSourceOption>
+        {
+            LicenseSourceOption.All,
+            LicenseSourceOption.Local
+        };
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            LicenseSourceOption.All.Key,
+            LicenseSourceOption.Local.Key
+        };
+
+        foreach (var connection in ServerConnectionPresentation.OrderForDisplay(
+            Connections,
+            static c => c.Profile,
+            static c => c.LocalService is not null || c.IsDiscovered,
+            machineName))
+        {
+            if (IsLocalConnection(connection)) continue;
+
+            var key = $"srv:{connection.Profile.Id:N}";
+            if (seen.Add(key))
+            {
+                var label = ServerConnectionPresentation.FormatServerCellText(connection.Profile, machineName);
+                next.Add(new LicenseSourceOption(key, label, IsAll: false, IsLocalOnly: false, ServerId: connection.Profile.Id));
+            }
+        }
+
+        foreach (var pool in allPools)
+        {
+            if (pool.IsLocalSource) continue;
+            if (pool.ServerId is { } serverId)
+            {
+                var key = $"srv:{serverId:N}";
+                if (seen.Add(key))
+                    next.Add(new LicenseSourceOption(key, pool.SourceLabel, IsAll: false, IsLocalOnly: false, ServerId: serverId));
+            }
+            else
+            {
+                var key = $"ext:{pool.SourceLabel.ToLowerInvariant()}";
+                if (seen.Add(key))
+                    next.Add(new LicenseSourceOption(key, pool.SourceLabel, IsAll: false, IsLocalOnly: false, ServerId: null, ExternalSourceLabel: pool.SourceLabel));
+            }
+        }
+
+        var unchanged = next.Count == AvailableSourceOptions.Count
+            && next.Zip(AvailableSourceOptions).All(static p => p.First == p.Second);
+        if (!unchanged)
+        {
+            restoringSelection = true;
+            try
+            {
+                AvailableSourceOptions.Clear();
+                foreach (var opt in next)
+                    AvailableSourceOptions.Add(opt);
+                SelectedAvailableSource = AvailableSourceOptions.FirstOrDefault(o => o.Key == previousKey)
+                    ?? LicenseSourceOption.All;
+            }
+            finally { restoringSelection = false; }
+        }
+        else if (SelectedAvailableSource is null)
+        {
+            restoringSelection = true;
+            try { SelectedAvailableSource = AvailableSourceOptions[0]; }
+            finally { restoringSelection = false; }
+        }
+    }
+
+    private static bool MatchesSource(OneCAvailableLicensePool pool, LicenseSourceOption? source)
+    {
+        if (source is null || source.IsAll)
+            return true;
+        if (source.IsLocalOnly)
+            return pool.IsLocalSource;
+        if (source.ServerId is { } serverId)
+            return pool.ServerId == serverId;
+        if (!string.IsNullOrWhiteSpace(source.ExternalSourceLabel))
+            return !pool.IsLocalSource && string.Equals(pool.SourceLabel, source.ExternalSourceLabel, StringComparison.OrdinalIgnoreCase);
+        return true;
     }
 
     private void RebuildLicenses()
     {
-        var scoped = ScopedRows().ToArray();
+        var now = clock();
+        var allOccupied = BuildAllOccupiedRows();
+        allOccupiedTotalCount = allOccupied.Count;
+
+        // Build correlated available license pools using all occupied records across connected servers.
+        var allPools = OneCLicensePoolBuilder.Build(
+            hasLoadedLocalInventory ? localSnapshot : OneCLocalLicenseInventorySnapshot.Empty,
+            allOccupied.Select(static x => x.Record).ToArray());
+        allAvailableTotalCount = allPools.Count;
+
+        RebuildAvailableSourceOptions(allPools);
+
+        // Keep active pool filter synchronized with the latest matched occupied keys across refreshes.
+        if (ActivePoolFilter is { } currentPoolFilter)
+        {
+            var matchedPool = allPools.FirstOrDefault(p => string.Equals(p.PoolKey, currentPoolFilter.PoolKey, StringComparison.Ordinal));
+            var refreshedKeys = matchedPool is not null
+                ? new HashSet<string>(matchedPool.MatchedOccupiedKeys, StringComparer.Ordinal)
+                : new HashSet<string>(StringComparer.Ordinal);
+            if (!refreshedKeys.SetEquals(currentPoolFilter.MatchedKeys))
+                ActivePoolFilter = currentPoolFilter with { MatchedKeys = refreshedKeys };
+        }
+
+        // Occupied tab filtering
+        var serverId = Scope.ConnectionFilter?.Id;
+        var scoped = allOccupied
+            .Where(x => (serverId is not { } id || x.Row.Profile.Id == id)
+                && Scope.MatchesCluster(x.Row.Profile.Id, x.Row.Cluster.Uuid))
+            .Select(static x => x.Row)
+            .ToArray();
         scopeTotalCount = scoped.Length;
         Summary = OneCLicenseSummary.Compute(scoped.Select(static r => r.License));
 
         var category = SelectedCategory?.Value ?? OneCLicenseCategoryFilter.All;
         var type = SelectedType?.Value ?? OneCLicenseTypeFilter.All;
         var search = Scope.SearchText.Trim();
+        var poolFilter = ActivePoolFilter;
 
-        var filtered = scoped
+        var filteredOccupied = scoped
             .Where(r => r.License.MatchesCategory(category)
                 && r.License.MatchesType(type)
+                && (poolFilter is null || poolFilter.MatchedKeys.Contains(r.LicenseKey))
                 && (string.IsNullOrWhiteSpace(search)
                     || r.SearchBlob.Contains(search, StringComparison.CurrentCultureIgnoreCase)))
             .OrderBy(r => r.License.OwnerKind == OneCLicenseOwnerKind.Session ? 0 : 1)
@@ -476,27 +903,59 @@ public sealed partial class LicensesPageViewModel : ObservableObject
             .ThenBy(r => r.SeriesText, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-        var previousKey = SelectedLicense?.LicenseKey;
-        var nextSelected = previousKey is not null
-            ? filtered.FirstOrDefault(r => r.LicenseKey == previousKey)
+        var previousOccupiedKey = SelectedLicense?.LicenseKey;
+        var nextSelectedOccupied = previousOccupiedKey is not null
+            ? filteredOccupied.FirstOrDefault(r => r.LicenseKey == previousOccupiedKey)
+            : null;
+
+        // Available tab filtering
+        var sourceFilter = SelectedAvailableSource;
+        var scopedPools = allPools.Where(p => MatchesSource(p, sourceFilter)).ToArray();
+        availableScopeTotalCount = scopedPools.Length;
+        AvailableSummary = OneCAvailableLicenseSummary.Compute(scopedPools, now);
+
+        var availableType = AvailableSelectedType?.Value ?? OneCLicenseTypeFilter.All;
+        var availableSearch = AvailableSearchText.Trim();
+        var filteredAvailable = scopedPools
+            .Where(p => p.MatchesType(availableType))
+            .Select(p => new AvailableLicenseRow(p, OneCLicensePoolBuilder.EvaluateExpiration(p, now)))
+            .Where(r => string.IsNullOrWhiteSpace(availableSearch)
+                || r.SearchBlob.Contains(availableSearch, StringComparison.CurrentCultureIgnoreCase))
+            .ToArray();
+
+        var previousAvailableKey = SelectedAvailableLicense?.Pool.PoolKey;
+        var nextSelectedAvailable = previousAvailableKey is not null
+            ? filteredAvailable.FirstOrDefault(r => string.Equals(r.Pool.PoolKey, previousAvailableKey, StringComparison.Ordinal))
             : null;
 
         restoringSelection = true;
         LicensesRebuilding?.Invoke(this, EventArgs.Empty);
+        AvailableLicensesRebuilding?.Invoke(this, EventArgs.Empty);
         try
         {
             Licenses.Clear();
-            foreach (var row in filtered) Licenses.Add(row);
-            SelectedLicense = nextSelected;
+            foreach (var row in filteredOccupied) Licenses.Add(row);
+            SelectedLicense = nextSelectedOccupied;
+
+            AvailableLicenses.Clear();
+            foreach (var row in filteredAvailable) AvailableLicenses.Add(row);
+            SelectedAvailableLicense = nextSelectedAvailable;
         }
         finally
         {
+            AvailableLicensesRebuilt?.Invoke(this, EventArgs.Empty);
             LicensesRebuilt?.Invoke(this, EventArgs.Empty);
             restoringSelection = false;
         }
 
         UpdateStatusText();
+        OnPropertyChanged(nameof(AvailableTabText));
+        OnPropertyChanged(nameof(OccupiedTabText));
         OnPropertyChanged(nameof(ListSummary));
+        OnPropertyChanged(nameof(AvailableListSummary));
+        OnPropertyChanged(nameof(LocalWarnings));
+        OnPropertyChanged(nameof(LocalWarningCount));
+        OnPropertyChanged(nameof(HasLocalWarning));
         OnPropertyChanged(nameof(ConnectionErrors));
         OnPropertyChanged(nameof(ConnectionErrorCount));
         OnPropertyChanged(nameof(HasConnectionError));
@@ -505,23 +964,47 @@ public sealed partial class LicensesPageViewModel : ObservableObject
         OnPropertyChanged(nameof(ConnectionWarningCount));
         OnPropertyChanged(nameof(HasConnectionWarning));
         OnPropertyChanged(nameof(EmptyStateText));
+        OnPropertyChanged(nameof(AvailableEmptyStateText));
     }
 
     private void UpdateStatusText()
     {
         var errors = Connections.Count(c => c.IsMonitoring && !string.IsNullOrWhiteSpace(c.Error));
         var progress = pendingTotal > 0 ? $" · обновление {pendingCompleted} из {pendingTotal}…" : string.Empty;
-        Status = Connections.Count == 0
-            ? "Добавьте сервер для просмотра занятых лицензий"
-            : $"Серверов: {Connections.Count} · подключено: {Connections.Count(c => c.IsConnected)} · занято лицензий: {Summary.TotalCount}"
-                + (errors > 0 ? $" · с ошибками: {errors}" : string.Empty)
-                + progress;
+        if (!hasLoadedLocalInventory && Connections.Count == 0 && isOperationBusy)
+        {
+            Status = "Загрузка лицензий…";
+            return;
+        }
+
+        if (Connections.Count == 0)
+        {
+            Status = hasLoadedLocalInventory
+                ? $"Доступно лицензий и ключей: {allAvailableTotalCount} · серверы 1С не добавлены{progress}"
+                : "Добавьте сервер или нажмите «Обновить» для просмотра лицензий";
+            return;
+        }
+
+        Status = $"Доступно: {allAvailableTotalCount} · занято: {allOccupiedTotalCount} · серверов: {Connections.Count} (подключено: {Connections.Count(c => c.IsConnected)})"
+            + (errors > 0 ? $" · с ошибками: {errors}" : string.Empty)
+            + progress;
     }
 
     public void ShowError(string message)
     {
         MessageSeverity = InfoBarSeverity.Error;
         Message = message;
+    }
+
+    partial void OnSelectedTabChanged(OneCLicenseTab value)
+    {
+        OnPropertyChanged(nameof(ConnectionErrors));
+        OnPropertyChanged(nameof(ConnectionErrorCount));
+        OnPropertyChanged(nameof(HasConnectionError));
+        OnPropertyChanged(nameof(ConnectionErrorSeverity));
+        OnPropertyChanged(nameof(ConnectionWarnings));
+        OnPropertyChanged(nameof(ConnectionWarningCount));
+        OnPropertyChanged(nameof(HasConnectionWarning));
     }
 
     partial void OnSelectedCategoryChanged(LicenseCategoryOption? value)
@@ -534,13 +1017,31 @@ public sealed partial class LicensesPageViewModel : ObservableObject
         if (!restoringSelection) RebuildLicenses();
     }
 
+    partial void OnSelectedAvailableSourceChanged(LicenseSourceOption? value)
+    {
+        if (!restoringSelection) RebuildLicenses();
+    }
+
+    partial void OnAvailableSelectedTypeChanged(LicenseTypeOption? value)
+    {
+        if (!restoringSelection) RebuildLicenses();
+    }
+
+    partial void OnAvailableSearchTextChanged(string value)
+    {
+        if (!restoringSelection) RebuildLicenses();
+    }
+
     private void Scope_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(ServerScopeFilterViewModel.SelectedConnection))
             SelectedServer = Scope.SelectedConnection;
     }
 
-    private void Scope_Changed(object? sender, EventArgs e) => RebuildLicenses();
+    private void Scope_Changed(object? sender, EventArgs e)
+    {
+        if (!restoringSelection) RebuildLicenses();
+    }
 
     private void Registry_ConnectionsChanged(object? sender, EventArgs e) => SynchronizeConnections();
 
@@ -569,6 +1070,294 @@ public sealed partial class LicensesPageViewModel : ObservableObject
         RefreshAllCommand.NotifyCanExecuteChanged();
         CancelRefreshCommand.NotifyCanExecuteChanged();
     }
+}
+
+public sealed record AvailableLicenseRow(
+    OneCAvailableLicensePool Pool,
+    OneCLicenseExpirationResult Expiration)
+{
+    public string PoolKey => Pool.PoolKey;
+    public bool IsSoftwareLicense => Pool.SourceKind == OneCAvailableLicenseSourceKind.LocalSoftware;
+    public bool IsHaspAccLicense => Pool.SourceKind == OneCAvailableLicenseSourceKind.LocalHaspAcc;
+    public bool IsHaspPnpLicense => Pool.SourceKind == OneCAvailableLicenseSourceKind.LocalHaspPnp;
+    public bool IsRemoteRacLicense => Pool.SourceKind == OneCAvailableLicenseSourceKind.RemoteRac;
+    public bool HasDetailsNote => !string.IsNullOrWhiteSpace(Pool.DetailsNote);
+    public bool HasOccupied => Pool.RacOccupiedTotal > 0;
+    public string DetailsNoteText => Pool.DetailsNote ?? string.Empty;
+    public string ShowOccupiedButtonText => Pool.RacOccupiedTotal > 0
+        ? $"Показать занятые ({Pool.RacOccupiedTotal})"
+        : "Показать занятые";
+
+    public string TotalText => Pool.IsStationLicense
+        ? "1 ПК"
+        : Pool.TotalCount is > 0 and var total
+            ? total.ToString(CultureInfo.InvariantCulture)
+            : "-";
+
+    public int TotalSort => Pool.IsStationLicense ? 1 : Pool.TotalCount ?? -1;
+
+    public string TotalTooltip => Pool.IsStationLicense
+        ? "1 ПК - локальный ключ на рабочую станцию"
+        : Pool.TotalCount is > 0 and var total
+            ? $"Всего мест: {total}"
+            : "Ёмкость неизвестна";
+
+    public string OccupiedText
+    {
+        get
+        {
+            if (IsHaspAccLicense || IsHaspPnpLicense)
+            {
+                if (Pool.ClientOccupiedCount > 0 && Pool.ServerOccupiedCount > 0)
+                {
+                    var breakdown = $"{Pool.ClientOccupiedCount} кл. (+{Pool.ServerOccupiedCount} серв.)";
+                    return Pool.HaspLoginCount is { } logc && logc > Pool.RacOccupiedTotal
+                        ? $"{Pool.EffectiveOccupiedCount} ({breakdown})"
+                        : breakdown;
+                }
+                return Pool.EffectiveOccupiedCount.ToString(CultureInfo.InvariantCulture);
+            }
+
+            if (Pool.Category == OneCLicensePoolCategory.Server)
+            {
+                return Pool.ClientOccupiedCount > 0
+                    ? $"{Pool.ServerOccupiedCount} серв. (+{Pool.ClientOccupiedCount} кл.)"
+                    : Pool.ServerOccupiedCount.ToString(CultureInfo.InvariantCulture);
+            }
+
+            return Pool.ServerOccupiedCount > 0
+                ? $"{Pool.ClientOccupiedCount} кл. (+{Pool.ServerOccupiedCount} серв.)"
+                : Pool.ClientOccupiedCount.ToString(CultureInfo.InvariantCulture);
+        }
+    }
+
+    public int OccupiedSort
+    {
+        get
+        {
+            if (IsHaspAccLicense || IsHaspPnpLicense)
+                return Pool.EffectiveOccupiedCount * 1000 + Pool.RacOccupiedTotal;
+            var secondary = Pool.Category == OneCLicensePoolCategory.Server
+                ? Pool.ClientOccupiedCount
+                : Pool.ServerOccupiedCount;
+            return Pool.EffectiveOccupiedCount * 1000 + secondary;
+        }
+    }
+
+    public string OccupiedTooltip
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (IsHaspAccLicense && Pool.HaspLoginCount is { } logc)
+                parts.Add($"По данным hasplms (logc): {logc}");
+            parts.Add($"Клиентских (rac): {Pool.ClientOccupiedCount}");
+            parts.Add($"Серверных (rac): {Pool.ServerOccupiedCount}");
+            if (!IsHaspAccLicense && !IsHaspPnpLicense
+                && (Pool.IsDeveloperLicense || Pool.Category == OneCLicensePoolCategory.Combined))
+                parts.Add("Для остатка учитываются только клиентские места.");
+            return string.Join("\n", parts);
+        }
+    }
+
+    public string OccupiedDetailText
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (IsHaspAccLicense && Pool.HaspLoginCount is { } logc)
+                parts.Add($"hasplms: {logc}");
+            parts.Add($"кл.: {Pool.ClientOccupiedCount}");
+            parts.Add($"серв.: {Pool.ServerOccupiedCount}");
+            return $"{OccupiedText} ({string.Join(", ", parts)})";
+        }
+    }
+
+    public string RemainingText => Pool.IsStationLicense
+        ? ((Pool.RemainingCount ?? 0) > 0 ? "1 ПК" : "0")
+        : Pool.RemainingCount is { } rem
+            ? rem.ToString(CultureInfo.InvariantCulture)
+            : "-";
+
+    public int RemainingSort => Pool.RemainingCount ?? -1;
+
+    public string RemainingTooltip => Pool.IsStationLicense
+        ? ((Pool.RemainingCount ?? 0) > 0
+            ? "Свободен (локальный ключ на 1 ПК)"
+            : "Занят (локальный ключ на 1 ПК)")
+        : Pool.RemainingCount is { } rem
+            ? $"Осталось мест: {rem}"
+            : "Остаток неизвестен";
+
+    public string LicenseKindText => Pool.LicenseKind switch
+    {
+        OneCLicenseKind.Soft => "Программная",
+        OneCLicenseKind.Hasp => "Аппаратная HASP",
+        OneCLicenseKind.Other => "Другая",
+        _ => "-"
+    };
+
+    public string CategoryText
+    {
+        get
+        {
+            if (IsHaspAccLicense || IsHaspPnpLicense)
+            {
+                var baseText = string.IsNullOrWhiteSpace(Pool.CategoryRaw) ? "Ключ HASP" : Pool.CategoryRaw;
+                var usage = Pool.Category switch
+                {
+                    OneCLicensePoolCategory.Client => "клиентская",
+                    OneCLicensePoolCategory.Server => "серверная",
+                    OneCLicensePoolCategory.Combined => "комбинированная",
+                    _ => null
+                };
+                return usage is not null ? $"{baseText} · {usage}" : baseText;
+            }
+
+            if (Pool.IsDeveloperLicense)
+                return "Для разработчиков";
+
+            return Pool.Category switch
+            {
+                OneCLicensePoolCategory.Client => "Клиентская",
+                OneCLicensePoolCategory.Server => "Серверная",
+                OneCLicensePoolCategory.Combined => "Комбинированная",
+                _ => string.IsNullOrWhiteSpace(Pool.CategoryRaw) ? "-" : Pool.CategoryRaw
+            };
+        }
+    }
+
+    public string CategoryDetailText => Pool.IsDeveloperLicense
+        ? "Комбинированная (для разработчиков)"
+        : CategoryText;
+
+    public string SourceText => Pool.SourceLabel;
+
+    public string SourceTooltip => Pool.SourceKind switch
+    {
+        OneCAvailableLicenseSourceKind.LocalSoftware => $"Локальный файл .lic ({Pool.SourceLabel})",
+        OneCAvailableLicenseSourceKind.LocalHaspAcc => $"Sentinel Admin Control Center ({Pool.SourceLabel})",
+        OneCAvailableLicenseSourceKind.LocalHaspPnp => "Локальное USB-устройство (Windows PnP)",
+        OneCAvailableLicenseSourceKind.RemoteRac => $"Восстановлено по занятым лицензиям rac ({Pool.SourceLabel})",
+        _ => Pool.SourceLabel
+    };
+
+    public OneCLicenseExpirationState ExpirationState => Expiration.State;
+
+    public string ExpirationStatusText => Expiration.Text;
+
+    public string ExpirationStatusTooltip
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(Pool.ExpiresAtRaw) && Pool.ExpiresAtRaw != Expiration.Text)
+                return $"{Expiration.Text}\nИсходное значение: {Pool.ExpiresAtRaw}";
+            return Expiration.Text;
+        }
+    }
+
+    public int ExpirationSort => Expiration.State switch
+    {
+        OneCLicenseExpirationState.Expired => 0,
+        OneCLicenseExpirationState.ExpiringSoon => 1 + (Expiration.DaysRemaining ?? 0),
+        OneCLicenseExpirationState.Valid => 10000 + (Expiration.DaysRemaining ?? 0),
+        OneCLicenseExpirationState.Perpetual => int.MaxValue - 1,
+        _ => int.MaxValue
+    };
+
+    public string TitleText => Pool.Title;
+    public string SeriesText => string.IsNullOrWhiteSpace(Pool.Series) ? "-" : Pool.Series;
+
+    // Software license details
+    public string SoftProductNameText => OrDash(Pool.SoftwareDetails?.ProductName);
+    public string SoftLicenseTypeText => OrDash(Pool.SoftwareDetails?.LicenseType);
+    public string SoftRegNumberText => OrDash(Pool.SoftwareDetails?.RegistrationNumber);
+    public string SoftProductNumberText => OrDash(Pool.SoftwareDetails?.ProductNumber);
+    public string SoftManufactureDateText => Pool.SoftwareDetails?.ManufactureDate is { } d
+        ? d.ToLocalTime().ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)
+        : OrDash(Pool.SoftwareDetails?.ManufactureDateRaw);
+    public string SoftExpirationRawText => !string.IsNullOrWhiteSpace(Pool.SoftwareDetails?.ExpiresAtRaw)
+        ? $"{ExpirationStatusText} ({Pool.SoftwareDetails.ExpiresAtRaw})"
+        : ExpirationStatusText;
+    public string SoftUsersCountText => Pool.SoftwareDetails?.UsersCount?.ToString(CultureInfo.InvariantCulture) ?? "-";
+    public string SoftPinCodesText => Pool.SoftwareDetails?.PinCodesInGroup?.ToString(CultureInfo.InvariantCulture) ?? "-";
+    public string SoftBindingText => OrDash(Pool.SoftwareDetails?.Binding);
+    public string SoftFilePathText => OrDash(Pool.SoftwareDetails?.FilePath);
+
+    // HASP ACC details
+    public string HaspModelText => OrDash(Pool.HaspDevice?.Model);
+    public string HaspVendorText => Pool.HaspDevice is { } dev
+        ? SentinelLdkJsonParser.FormatVendor(dev.VendorId, dev.VendorName)
+        : "-";
+    public string HaspIdText => OrDash(Pool.HaspDevice?.HaspId);
+    public string HaspFeatureIdText => OrDash(Pool.HaspFeature?.FeatureId);
+    public string HaspLocationText => Pool.HaspDevice is { IsLocal: true }
+        ? "Локальный (Local)"
+        : OrDash(Pool.HaspDevice?.Location);
+    public string HaspAccessModeText
+    {
+        get
+        {
+            var acc = Pool.HaspFeature?.AccessMode;
+            var cnt = Pool.HaspFeature?.CountMode;
+            if (!string.IsNullOrWhiteSpace(acc) && !string.IsNullOrWhiteSpace(cnt))
+                return $"{acc} / {cnt}";
+            return OrDash(acc ?? cnt);
+        }
+    }
+    public string HaspFirmwareText => OrDash(Pool.HaspDevice?.FirmwareVersion);
+    public string HaspHardwareVersionText => OrDash(Pool.HaspDevice?.HardwareVersion);
+    public string HaspConfigurationText => OrDash(Pool.HaspDevice?.Configuration);
+    public string HaspLicenseText => OrDash(Pool.HaspFeature?.LicenseText);
+    public string HaspRacSeriesText => OrDash(Pool.RacSeries);
+    public bool HasHaspRacSeries => !string.IsNullOrWhiteSpace(Pool.RacSeries)
+        && !string.Equals(Pool.RacSeries, Pool.HaspDevice?.HaspId, StringComparison.OrdinalIgnoreCase);
+
+    // HASP PnP details
+    public string PnpDeviceNameText => OrDash(Pool.HaspPnpDevice?.Name);
+    public string PnpManufacturerText => OrDash(Pool.HaspPnpDevice?.Manufacturer);
+    public string PnpDriverText => OrDash(Pool.HaspPnpDevice?.Service);
+    public string PnpStatusText => OrDash(Pool.HaspPnpDevice?.Status);
+    public string HaspServiceStateText => Pool.HaspServiceState switch
+    {
+        OneCHaspServiceState.Running => "Работает (Running)",
+        OneCHaspServiceState.Stopped => "Остановлена (Stopped)",
+        OneCHaspServiceState.Disabled => "Отключена (Disabled)",
+        OneCHaspServiceState.NotInstalled => "Не установлена",
+        _ => "Неизвестно"
+    };
+
+    // Remote RAC details
+    public string RacFullPresentationText => OrDash(Pool.RacFullPresentation);
+    public string RacLicenseFileText => OrDash(Pool.RacLicenseFile);
+    public string RacNetText => Pool.RacNet switch
+    {
+        true => "Сетевая",
+        false => "Локальная",
+        null => "-"
+    };
+    public string RacRmngrText => OrDash(Pool.RacRmngr);
+
+    public string SearchBlob => string.Join(' ',
+        TitleText,
+        SeriesText,
+        LicenseKindText,
+        CategoryText,
+        SourceText,
+        ExpirationStatusText,
+        Pool.SoftwareDetails?.FileName ?? string.Empty,
+        Pool.SoftwareDetails?.ProductNumber ?? string.Empty,
+        Pool.SoftwareDetails?.Binding ?? string.Empty,
+        Pool.HaspDevice?.VendorId ?? string.Empty,
+        Pool.HaspDevice?.HaspName ?? string.Empty,
+        Pool.HaspDevice?.Configuration ?? string.Empty,
+        Pool.RacFullPresentation ?? string.Empty,
+        Pool.RacLicenseFile ?? string.Empty,
+        Pool.RacSeries ?? string.Empty,
+        Pool.RacRmngr ?? string.Empty);
+
+    private static string OrDash(string? value)
+        => string.IsNullOrWhiteSpace(value) ? "-" : value.Trim();
 }
 
 public sealed record OccupiedLicenseRow(

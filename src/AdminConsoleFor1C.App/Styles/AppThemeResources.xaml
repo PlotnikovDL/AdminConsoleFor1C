@@ -107,6 +107,50 @@
     </Style>
 
     <Style
+        x:Key="AdminConsoleTableCellStatusNeutralTextBlockStyle"
+        BasedOn="{StaticResource AdminConsoleTableCellTabularTextStyle}"
+        TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleTableCellStatusAttentionTextBlockStyle"
+        BasedOn="{StaticResource AdminConsoleTableCellTabularTextStyle}"
+        TargetType="TextBlock">
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCautionBrush}" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleTableCellStatusCriticalTextBlockStyle"
+        BasedOn="{StaticResource AdminConsoleTableCellTabularTextStyle}"
+        TargetType="TextBlock">
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleSummaryMetricValueTextBlockStyle"
+        BasedOn="{StaticResource SubtitleTextBlockStyle}"
+        TargetType="TextBlock">
+        <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleSummaryMetricValueAttentionTextBlockStyle"
+        BasedOn="{StaticResource AdminConsoleSummaryMetricValueTextBlockStyle}"
+        TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCautionBrush}" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleSummaryMetricValueCriticalTextBlockStyle"
+        BasedOn="{StaticResource AdminConsoleSummaryMetricValueTextBlockStyle}"
+        TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+    </Style>
+
+    <Style
         x:Key="AdminConsoleDetailLabelTextBlockStyle"
         BasedOn="{StaticResource CaptionTextBlockStyle}"
         TargetType="TextBlock">

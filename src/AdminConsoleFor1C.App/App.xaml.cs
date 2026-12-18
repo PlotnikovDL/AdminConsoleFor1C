@@ -142,6 +142,13 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<IOneCServerSessionClient, RacServerSessionClient>();
         services.AddSingleton<IOneCClusterClient, RacClusterClient>();
         services.AddSingleton<IOneCLicenseClient, RacLicenseClient>();
+        services.AddSingleton<IOneCLocalLicenseInventory>(sp =>
+        {
+            var settingsStore = sp.GetRequiredService<IAppSettingsStore>();
+            return new WindowsLocalLicenseInventory(
+                () => settingsStore.Current.AdditionalPlatformDirectories,
+                static warning => Logger.Warning("LocalLicenseInventory", warning));
+        });
         services.AddSingleton<IOneCServerConnectionTester, RacServerConnectionTester>();
         services.AddSingleton<OneCInfobaseInventoryReader>();
         services.AddSingleton<OneCServerSessionInventoryReader>();
@@ -163,7 +170,10 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<ClustersPageViewModel>();
         services.AddSingleton<InfobasesPageViewModel>();
         services.AddSingleton<SessionsPageViewModel>();
-        services.AddSingleton<LicensesPageViewModel>();
+        services.AddSingleton<LicensesPageViewModel>(sp => new LicensesPageViewModel(
+            sp.GetRequiredService<OneCLicenseInventoryReader>(),
+            sp.GetRequiredService<ServerConnectionRegistry>(),
+            sp.GetRequiredService<IOneCLocalLicenseInventory>()));
         services.AddTransient<AgentsPageViewModel>();
         services.AddTransient<ProcessesPageViewModel>();
         services.AddTransient<SettingsPageViewModel>();

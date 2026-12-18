@@ -19,10 +19,13 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
     private bool dialogOpen;
     private bool isPageActive;
     private bool syncingSelection;
+    private bool syncingAvailableSelection;
+    private bool syncingTab;
     private int activationGeneration;
     private int? summaryColumns;
     private bool? summaryCompact;
     private int? filterMode;
+    private int? availableFilterMode;
 
     public LicensesPage()
     {
@@ -40,14 +43,21 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
             viewModel.PropertyChanged += ViewModel_Changed;
             viewModel.LicensesRebuilding += ViewModel_LicensesRebuilding;
             viewModel.LicensesRebuilt += ViewModel_LicensesRebuilt;
+            viewModel.AvailableLicensesRebuilding += ViewModel_AvailableLicensesRebuilding;
+            viewModel.AvailableLicensesRebuilt += ViewModel_AvailableLicensesRebuilt;
+            SyncTabSelectorFromViewModel();
             SyncMessageInfoBar();
+            SyncPoolFilterInfoBar();
             UpdateResponsiveLayout(SummaryHost.ActualWidth);
             SyncTableSelectionFromViewModel();
+            SyncAvailableTableSelectionFromViewModel();
             UpdateEmptyState();
             UpdateWorkspaceHeight();
             await viewModel.ActivateAsync();
             if (!isPageActive || generation != activationGeneration) return;
             SyncTableSelectionFromViewModel();
+            SyncAvailableTableSelectionFromViewModel();
+            SyncPoolFilterInfoBar();
             UpdateEmptyState();
             timer.Start();
         };
@@ -60,6 +70,8 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
             viewModel.PropertyChanged -= ViewModel_Changed;
             viewModel.LicensesRebuilding -= ViewModel_LicensesRebuilding;
             viewModel.LicensesRebuilt -= ViewModel_LicensesRebuilt;
+            viewModel.AvailableLicensesRebuilding -= ViewModel_AvailableLicensesRebuilding;
+            viewModel.AvailableLicensesRebuilt -= ViewModel_AvailableLicensesRebuilt;
         };
         timer.Tick += async (_, _) =>
         {
@@ -80,11 +92,35 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
         var seconds = settings.DataAutoRefreshIntervalSeconds;
         timer.Interval = TimeSpan.FromSeconds(seconds);
         if (AutoRefresh is not null)
-            ToolTipService.SetToolTip(AutoRefresh, $"Обновлять занятые лицензии каждые {seconds} с, пока раздел открыт");
+            ToolTipService.SetToolTip(AutoRefresh, $"Обновлять лицензии каждые {seconds} с, пока раздел открыт");
     }
 
     private void SettingsStore_SettingsChanged(object? sender, AppSettings settings)
         => DispatcherQueue?.TryEnqueue(() => ApplySettings(settings));
+
+    private void LicenseTabSelector_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (syncingTab) return;
+        var tag = sender.SelectedItem?.Tag as string;
+        var next = string.Equals(tag, "occupied", StringComparison.OrdinalIgnoreCase)
+            ? OneCLicenseTab.Occupied
+            : OneCLicenseTab.Available;
+        if (viewModel.SelectedTab != next)
+            viewModel.SelectedTab = next;
+        SyncPoolFilterInfoBar();
+        UpdateEmptyState();
+        UpdateWorkspaceHeight();
+    }
+
+    private void SyncTabSelectorFromViewModel()
+    {
+        if (LicenseTabSelector is null || AvailableTab is null || OccupiedTab is null) return;
+        var desired = viewModel.SelectedTab == OneCLicenseTab.Occupied ? OccupiedTab : AvailableTab;
+        if (ReferenceEquals(LicenseTabSelector.SelectedItem, desired)) return;
+        syncingTab = true;
+        try { LicenseTabSelector.SelectedItem = desired; }
+        finally { syncingTab = false; }
+    }
 
     private void ControlsHost_SizeChanged(object sender, SizeChangedEventArgs e)
     {
@@ -105,7 +141,7 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
         if (WorkspaceScroll is null || WorkspaceContentGrid is null || WorkspaceHeaderStack is null) return;
         var viewport = WorkspaceScroll.ViewportHeight > 0 ? WorkspaceScroll.ViewportHeight : WorkspaceScroll.ActualHeight;
         if (viewport <= 0 || !double.IsFinite(viewport)) return;
-        var footerHeight = WorkspaceFooter is { ActualHeight: > 0 } ? WorkspaceFooter.ActualHeight : 38d;
+        var footerHeight = WorkspaceFooter is { ActualHeight: > 0 } ? WorkspaceFooter.ActualHeight : 54d;
         var target = Math.Max(viewport, WorkspaceHeaderStack.ActualHeight + footerHeight + 240d);
         if (double.IsNaN(WorkspaceContentGrid.Height) || Math.Abs(WorkspaceContentGrid.Height - target) >= 1d)
             WorkspaceContentGrid.Height = target;
@@ -113,47 +149,83 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
 
     private void UpdateResponsiveLayout(double containerWidth)
     {
-        if (SummaryGrid is null || FiltersGrid is null || containerWidth <= 0) return;
+        if (SummaryGrid is null || FiltersGrid is null || AvailableSummaryGrid is null || AvailableFiltersGrid is null || containerWidth <= 0) return;
         var width = Math.Max(0, Math.Min(1320, containerWidth - 32));
         SummaryGrid.Width = width;
         FiltersGrid.Width = width;
+        AvailableSummaryGrid.Width = width;
+        AvailableFiltersGrid.Width = width;
 
-        if (DetailsPane is not null)
-        {
-            var desiredPaneWidth = containerWidth < 860
-                ? Math.Max(280d, Math.Min(320d, Math.Floor(containerWidth * 0.44)))
-                : 360d;
-            if (Math.Abs(DetailsPane.Width - desiredPaneWidth) >= 1d)
-                DetailsPane.Width = desiredPaneWidth;
-        }
+        var desiredPaneWidth = containerWidth < 860
+            ? Math.Max(280d, Math.Min(320d, Math.Floor(containerWidth * 0.44)))
+            : 360d;
+        if (DetailsPane is not null && Math.Abs(DetailsPane.Width - desiredPaneWidth) >= 1d)
+            DetailsPane.Width = desiredPaneWidth;
+        if (AvailableDetailsPane is not null && Math.Abs(AvailableDetailsPane.Width - desiredPaneWidth) >= 1d)
+            AvailableDetailsPane.Width = desiredPaneWidth;
 
         var cols = width < 480 ? 2 : width < 680 ? 3 : 6;
         var compact = width < 860;
-        Border[] cards = [SummaryCardTotal, SummaryCardClient, SummaryCardServer, SummaryCardSoft, SummaryCardHasp, SummaryCardIssued];
+        Border[] occupiedCards = [SummaryCardTotal, SummaryCardClient, SummaryCardServer, SummaryCardSoft, SummaryCardHasp, SummaryCardIssued];
+        Border[] availableCards = [AvailCardTotal, AvailCardOccupied, AvailCardRemaining, AvailCardSoft, AvailCardHasp, AvailCardAttention];
+
         if (summaryCompact != compact)
         {
             summaryCompact = compact;
-            SummaryGrid.ColumnSpacing = compact ? 6 : 10;
+            var spacing = compact ? 6d : 10d;
             var padding = compact ? new Thickness(8, 6, 8, 6) : new Thickness(12, 8, 12, 8);
-            foreach (var card in cards)
-                card.Padding = padding;
+            SummaryGrid.ColumnSpacing = spacing;
+            AvailableSummaryGrid.ColumnSpacing = spacing;
+            foreach (var card in occupiedCards) card.Padding = padding;
+            foreach (var card in availableCards) card.Padding = padding;
         }
         if (summaryColumns != cols)
         {
             summaryColumns = cols;
-            SummaryGrid.RowDefinitions.Clear();
-            for (var r = 0; r < 6 / cols; r++)
-                SummaryGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var span = 6 / cols;
-            for (var i = 0; i < cards.Length; i++)
+            ApplySummaryCardLayout(SummaryGrid, occupiedCards, cols);
+            ApplySummaryCardLayout(AvailableSummaryGrid, availableCards, cols);
+        }
+
+        // Available tab filters: 0 = 3 cols (wide), 1 = 2 rows (2 + 1), 2 = 1 col (narrow)
+        var availMode = width < 520 ? 2 : width < 760 ? 1 : 0;
+        if (availableFilterMode != availMode)
+        {
+            availableFilterMode = availMode;
+            AvailableFiltersGrid.ColumnDefinitions.Clear();
+            AvailableFiltersGrid.RowDefinitions.Clear();
+            if (availMode == 0)
             {
-                Grid.SetRow(cards[i], i / cols);
-                Grid.SetColumn(cards[i], (i % cols) * span);
-                Grid.SetColumnSpan(cards[i], span);
+                AvailableFiltersGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.2, GridUnitType.Star) });
+                AvailableFiltersGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.0, GridUnitType.Star) });
+                AvailableFiltersGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2.4, GridUnitType.Star) });
+                AvailableFiltersGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                Place(AvailableSourceFilter, 0, 0, 1);
+                Place(AvailableTypeFilter, 0, 1, 1);
+                Place(AvailableSearchBox, 0, 2, 1);
+            }
+            else if (availMode == 1)
+            {
+                AvailableFiltersGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                AvailableFiltersGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                AvailableFiltersGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                AvailableFiltersGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                Place(AvailableSourceFilter, 0, 0, 1);
+                Place(AvailableTypeFilter, 0, 1, 1);
+                Place(AvailableSearchBox, 1, 0, 2);
+            }
+            else
+            {
+                AvailableFiltersGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                FrameworkElement[] items = [AvailableSourceFilter, AvailableTypeFilter, AvailableSearchBox];
+                for (var i = 0; i < items.Length; i++)
+                {
+                    AvailableFiltersGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                    Place(items[i], i, 0, 1);
+                }
             }
         }
 
-        // 0 = 5 cols (wide), 1 = 2 rows (3 + 2), 2 = 1 col (narrow)
+        // Occupied tab filters: 0 = 5 cols (wide), 1 = 2 rows (3 + 2), 2 = 1 col (narrow)
         var mode = width < 580 ? 2 : width < 900 ? 1 : 0;
         if (filterMode != mode)
         {
@@ -168,11 +240,7 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
                 FiltersGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 FrameworkElement[] items = [ServerFilter, ClusterFilter, CategoryFilter, TypeFilter, SearchBox];
                 for (var i = 0; i < items.Length; i++)
-                {
-                    Grid.SetRow(items[i], 0);
-                    Grid.SetColumn(items[i], i);
-                    Grid.SetColumnSpan(items[i], 1);
-                }
+                    Place(items[i], 0, i, 1);
             }
             else if (mode == 1)
             {
@@ -199,6 +267,16 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
         }
     }
 
+    private static void ApplySummaryCardLayout(Grid grid, Border[] cards, int cols)
+    {
+        grid.RowDefinitions.Clear();
+        for (var r = 0; r < 6 / cols; r++)
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var span = 6 / cols;
+        for (var i = 0; i < cards.Length; i++)
+            Place(cards[i], i / cols, (i % cols) * span, span);
+    }
+
     private static void Place(FrameworkElement element, int row, int column, int columnSpan)
     {
         Grid.SetRow(element, row);
@@ -212,6 +290,15 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
     {
         SyncTableSelectionFromViewModel();
         syncingSelection = false;
+        UpdateEmptyState();
+    }
+
+    private void ViewModel_AvailableLicensesRebuilding(object? sender, EventArgs e) => syncingAvailableSelection = true;
+
+    private void ViewModel_AvailableLicensesRebuilt(object? sender, EventArgs e)
+    {
+        SyncAvailableTableSelectionFromViewModel();
+        syncingAvailableSelection = false;
         UpdateEmptyState();
     }
 
@@ -231,23 +318,63 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
         finally { syncingSelection = previous; }
     }
 
+    private void SyncAvailableTableSelectionFromViewModel()
+    {
+        if (AvailableLicensesTable is null) return;
+        var previous = syncingAvailableSelection;
+        syncingAvailableSelection = true;
+        try
+        {
+            var desired = viewModel.SelectedAvailableLicense is { } row
+                ? viewModel.AvailableLicenses.FirstOrDefault(r => r.PoolKey == row.PoolKey)
+                : null;
+            if (!Equals(AvailableLicensesTable.SelectedItem, desired))
+                AvailableLicensesTable.SelectedItem = desired;
+        }
+        finally { syncingAvailableSelection = previous; }
+    }
+
     private void LicensesTable_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (syncingSelection) return;
         viewModel.SelectedLicense = LicensesTable.SelectedItem as OccupiedLicenseRow;
     }
 
+    private void AvailableLicensesTable_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (syncingAvailableSelection) return;
+        viewModel.SelectedAvailableLicense = AvailableLicensesTable.SelectedItem as AvailableLicenseRow;
+    }
+
     private void LicensesTable_CopyToClipboard(object? sender, WinUI.TableView.TableViewCopyToClipboardEventArgs e)
         => AdminDialogHelpers.HandleTableViewCopy(LicensesTable, e);
+
+    private void AvailableLicensesTable_CopyToClipboard(object? sender, WinUI.TableView.TableViewCopyToClipboardEventArgs e)
+        => AdminDialogHelpers.HandleTableViewCopy(AvailableLicensesTable, e);
 
     private void ViewModel_Changed(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is null or nameof(LicensesPageViewModel.HasMessage))
             SyncMessageInfoBar();
+        if (e.PropertyName is null or nameof(LicensesPageViewModel.HasActivePoolFilter) or nameof(LicensesPageViewModel.SelectedTab))
+            SyncPoolFilterInfoBar();
+        if (e.PropertyName is null or nameof(LicensesPageViewModel.SelectedTab))
+        {
+            SyncTabSelectorFromViewModel();
+            UpdateEmptyState();
+            UpdateWorkspaceHeight();
+        }
         if (e.PropertyName is nameof(LicensesPageViewModel.SelectedLicense) && !syncingSelection)
             SyncTableSelectionFromViewModel();
-        if (e.PropertyName is null or nameof(LicensesPageViewModel.IsBusy) or nameof(LicensesPageViewModel.EmptyStateText))
+        if (e.PropertyName is nameof(LicensesPageViewModel.SelectedAvailableLicense) && !syncingAvailableSelection)
+            SyncAvailableTableSelectionFromViewModel();
+        if (e.PropertyName is null
+            or nameof(LicensesPageViewModel.IsBusy)
+            or nameof(LicensesPageViewModel.EmptyStateText)
+            or nameof(LicensesPageViewModel.AvailableEmptyStateText))
+        {
             UpdateEmptyState();
+        }
     }
 
     private void SyncMessageInfoBar()
@@ -256,22 +383,50 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
             MessageInfoBar.IsOpen = viewModel.HasMessage;
     }
 
+    private void SyncPoolFilterInfoBar()
+    {
+        if (ActivePoolFilterInfoBar is null) return;
+        var shouldShow = viewModel.IsOccupiedTabSelected && viewModel.HasActivePoolFilter;
+        ActivePoolFilterInfoBar.Visibility = shouldShow ? Visibility.Visible : Visibility.Collapsed;
+        if (ActivePoolFilterInfoBar.IsOpen != shouldShow)
+            ActivePoolFilterInfoBar.IsOpen = shouldShow;
+    }
+
     private void UpdateEmptyState()
     {
-        if (EmptyState is null) return;
-        var visible = viewModel.Licenses.Count == 0 && !viewModel.IsBusy;
-        EmptyState.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        if (visible)
-            EmptyState.Text = viewModel.EmptyStateText;
+        if (EmptyState is not null)
+        {
+            var visible = viewModel.Licenses.Count == 0 && !viewModel.IsBusy;
+            EmptyState.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            if (visible)
+                EmptyState.Text = viewModel.EmptyStateText;
+        }
+
+        if (AvailableEmptyState is not null)
+        {
+            var visible = viewModel.AvailableLicenses.Count == 0 && !viewModel.IsBusy;
+            AvailableEmptyState.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            if (visible)
+                AvailableEmptyState.Text = viewModel.AvailableEmptyStateText;
+        }
     }
 
     private void CloseDetails_Click(object sender, RoutedEventArgs e)
         => viewModel.SelectedLicense = null;
 
+    private void CloseAvailableDetails_Click(object sender, RoutedEventArgs e)
+        => viewModel.SelectedAvailableLicense = null;
+
     private void MessageInfoBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
     {
         if (args.Reason == InfoBarCloseReason.CloseButton)
             viewModel.Message = null;
+    }
+
+    private void ActivePoolFilterInfoBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
+    {
+        if (args.Reason == InfoBarCloseReason.CloseButton && viewModel.HasActivePoolFilter)
+            viewModel.ClearPoolFilterCommand.Execute(null);
     }
 
     private async void AddServer_Click(object sender, RoutedEventArgs e) => await EditServerAsync(null);
@@ -294,7 +449,10 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
             {
                 if (dialog.SavedConnectionId is { } savedId)
                     viewModel.SelectServer(savedId);
-                await viewModel.RefreshScopeCommand.ExecuteAsync(null);
+                if (viewModel.IsAvailableTabSelected && viewModel.SelectedAvailableSource is { IsAll: false })
+                    await viewModel.RefreshAllCommand.ExecuteAsync(null);
+                else
+                    await viewModel.RefreshScopeCommand.ExecuteAsync(null);
             }
         }
         finally { dialogOpen = false; }
@@ -332,9 +490,10 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
 
     public bool TryFocusSearch()
     {
-        if (SearchBox is null || !SearchBox.IsEnabled) return false;
-        var focused = SearchBox.Focus(FocusState.Keyboard);
-        SearchBox.SelectAll();
+        var box = viewModel.IsAvailableTabSelected ? AvailableSearchBox : SearchBox;
+        if (box is null || !box.IsEnabled) return false;
+        var focused = box.Focus(FocusState.Keyboard);
+        box.SelectAll();
         return focused;
     }
 
@@ -345,6 +504,22 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
             viewModel.CancelRefreshCommand.Execute(null);
             return true;
         }
+
+        if (viewModel.IsAvailableTabSelected)
+        {
+            if (viewModel.HasSelectedAvailableLicense)
+            {
+                viewModel.SelectedAvailableLicense = null;
+                return true;
+            }
+            if (AvailableSearchBox is not null && !string.IsNullOrEmpty(AvailableSearchBox.Text))
+            {
+                AvailableSearchBox.Text = string.Empty;
+                return true;
+            }
+            return false;
+        }
+
         if (viewModel.HasSelectedLicense)
         {
             viewModel.SelectedLicense = null;
@@ -355,11 +530,19 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
             SearchBox.Text = string.Empty;
             return true;
         }
+        if (viewModel.HasActivePoolFilter)
+        {
+            viewModel.ClearPoolFilterCommand.Execute(null);
+            return true;
+        }
         return false;
     }
 
     public bool TryHandleDelete() => false;
 
     public bool TryHandleCopy(bool includeHeaders)
-        => LicensesTable is not null && AdminDialogHelpers.CopyTableViewSelection(LicensesTable, includeHeaders);
+    {
+        var table = viewModel.IsAvailableTabSelected ? AvailableLicensesTable : LicensesTable;
+        return table is not null && AdminDialogHelpers.CopyTableViewSelection(table, includeHeaders);
+    }
 }
