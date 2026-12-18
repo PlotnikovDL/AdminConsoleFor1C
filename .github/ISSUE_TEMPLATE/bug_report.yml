@@ -1,0 +1,40 @@
+name: Сообщить об ошибке
+description: Описать сбой, некорректную работу или неточность в интерфейсе
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Не прикладывайте пароли, токены, файлы `.lic`, реальные серийные номера
+        и конфиденциальные данные клиентов. По вопросам безопасности см. `SECURITY.md`.
+  - type: input
+    id: app-version
+    attributes:
+      label: Версия приложения
+      placeholder: например, 1.4.0 (установщик / portable / WinGet)
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Версия Windows и платформы 1С
+      placeholder: например, Windows 11 24H2, 1С 8.3.27.2214 (LocalManaged / RemoteServer Linux)
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Что произошло
+      description: Кратко опишите ошибку и шаги для воспроизведения.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ожидаемое поведение
+      description: Как приложение должно было сработать.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Логи или текст ошибки (без секретов)
+      description: Логи находятся в `%LocalAppData%\AdminConsoleFor1C\Logs`. Перед вставкой проверьте, что нет приватных данных.

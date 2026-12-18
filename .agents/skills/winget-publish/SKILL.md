@@ -25,7 +25,7 @@ description: >-
    - Проверить наличие предыдущего открытого PR для более старой версии (`gh pr list --repo microsoft/winget-pkgs --author <owner> --state open`), чтобы указать его как `Supersedes #<old>`.
 
 2. **Сформировать и проверить манифесты.**
-   - Сгенерировать 3 YAML-файла (`<id>.yaml`, `<id>.installer.yaml`, `<id>.locale.<locale>.yaml`) в UTF-8 без BOM (в `AdminConsoleFor1C` - через `scripts/New-WinGetManifest.ps1`).
+   - Сгенерировать 4 YAML-файла (`<id>.yaml`, `<id>.installer.yaml`, `<id>.locale.ru-RU.yaml`, `<id>.locale.en-US.yaml`) в UTF-8 без BOM (в `AdminConsoleFor1C` скрипт `scripts/New-WinGetManifest.ps1` обрабатывает все `*.yaml.template` из `packaging/winget/`).
    - Выполнить `winget validate --manifest <каталог>` и убедиться в коде возврата `0`.
 
 3. **Синхронизировать форк и получить базу `master`.**

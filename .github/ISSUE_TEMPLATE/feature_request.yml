@@ -1,0 +1,21 @@
+name: Предложить улучшение
+description: Предложить новую функцию или изменение существующего поведения
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Какую задачу нужно решить
+      description: Опишите сценарий администрирования 1С и чего сейчас не хватает.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Предлагаемое решение
+      description: Как вы видите работу функции в интерфейсе.
+  - type: textarea
+    id: context
+    attributes:
+      label: Дополнительный контекст
+      description: Версии 1С (8.3 / 8.5), Windows / Linux, примеры команд `rac` или альтернативы, которыми пользуетесь сейчас.
