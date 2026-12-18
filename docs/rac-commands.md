@@ -11,6 +11,7 @@
 - Два режима RAS: `LocalManaged` (локальный `ras.exe` в пуле с TTL 3 минуты через `PooledRasSessionFactory`) и `RemoteServer` (прямое обращение `rac.exe` к уже запущенному `host:1545` без локального `ras.exe`).
 - Проверка версии RAS (`rac agent version`): возвращает версию самого `ras`, а не `ragent`; команда появилась в 1С `8.3.16` (на неизвестную подкоманду реальный `rac.exe` завершается с кодом `0` и печатает справку в `stdout`). `RacAgentVersionValidator` запускает `rac agent version` только в режиме `RemoteServer` для платформ `>= 8.3.16`. В режиме `LocalManaged` (версии локальных `rac.exe` и `ras.exe` уже проверены через `FileVersionInfo` в `TemporaryRasSessionFactory.GetPlatformVersion`, а несовпадение с удалённым `ragent` отклоняется на первой рабочей команде, например `cluster list`) и для платформ `< 8.3.16` (включая `RemoteServer`) проверка пропускается - это убирает лишний запуск `rac.exe` на каждом запросе, но в `RemoteServer` для `< 8.3.16` не позволяет заранее проверить расхождение патча удалённого `ras`. Когда проверка выполняется (`RemoteServer`, `>= 8.3.16`), при совпадении `major.minor.release` и расхождении 4-й цифры патча чтение выполняется с предупреждением, а для мутаций (`infobase create`, `infobase update`, `infobase drop`, `session terminate`) требуется строгое совпадение всех четырёх цифр.
 - Формат вывода `rac`: блоки `ключ : значение`, разделённые пустой строкой; строковые значения могут быть в двойных кавычках и содержать переносы строк (обрабатывается в `OneCRacOutputParser.ParseObjects`).
+- Команда `ras cluster --port` не имеет флага для указания bind-адреса.
 - При запуске локального `ras.exe` в `LocalManaged` (`TemporaryRasSessionFactory.BuildRasArguments`) нельзя передавать флаги `--monitor-*` (`--monitor-port`, `--monitor-address`, `--monitor-base`): флаг `--monitor-port` появился в 1С `8.3.25` (HTTP-шлюз OpenMetrics) и не даёт запуститься более ранним `ras.exe` (например, `8.3.15`-`8.3.24`). Без флагов `--monitor-*` `ras.exe` (`8.3.25+`) не запускает шлюз мониторинга и не занимает порт `1555`.
 
 ## Команды
@@ -36,6 +37,7 @@
 - Краткий список ИБ: `rac <ras> infobase summary list --cluster=<cluster-uuid>`
 - Полные сведения об ИБ: `rac <ras> infobase info --cluster=<cluster-uuid> --infobase=<infobase-uuid>` (таймаут 6 с)
   - Поля ответа: `infobase`, `name`, `descr`, `dbms`, `db-server`, `db-name`, `db-user`, `security-level`, `license-distribution`, `sessions-deny`, `scheduled-jobs-deny`, `locale`, `date-offset`.
+  - В платформе 8.3 поля `date-offset` и `locale` могут отсутствовать в ответе.
 - Создание или регистрация ИБ (таймаут 2 мин):
   ```text
   rac <ras> infobase create --cluster=<cluster-uuid> [--create-database] \
@@ -64,6 +66,8 @@
   - `rac <ras> session list --cluster=<cluster-uuid>`
   - `rac <ras> session list --cluster=<cluster-uuid> --infobase=<infobase-uuid>`
   - Замечание: при запросе по конкретной ИБ поле `infobase` в ответе может отсутствовать - в таком случае подставляется известный `infobaseUuid`.
+  - **Важно:** `rac session list --licenses` возвращает только срез полей лицензии и опускает `infobase`, `session-id`, метки времени, блокировки, CPU/RAM/длительность, `client-ip` и `process`. Нельзя заменять им `session list` - нужно объединять результаты обеих команд по UUID без учёта регистра (запрос `--licenses` выполнять в режиме best-effort).
+  - Особенности полей: счётчик называется `cpu-time-total` (поля `cpu-time-all` нет); `memory-last-5min` может быть отрицательным (дельта со знаком); даты и время могут требовать разбора с учётом культуры `ru-RU`.
 - Сведения о конкретном сеансе (актуально, для перепроверки перед завершением):
   - `rac <ras> session info --cluster=<cluster-uuid> --session=<session-uuid>`
 - Завершение сеанса (таймаут 30 с):
@@ -83,3 +87,8 @@
     - Команда `session list --licenses` опускает `session-id`, `infobase` и `client-ip`, поэтому при наличии занятых клиентских лицензий `RacLicenseClient` дополнительно читает `session list` и `infobase summary list` для обогащения сведений о владельце и базе. На пустых кластерах без клиентских лицензий эти дополнительные запросы не выполняются.
     - При получении лицензии на стороне клиента (`issued-by-server : no`) `rmngr-address` пуст, а `rmngr-port` равен `0` (трактуется как отсутствие порта).
     - Парсер поддерживает как одноблочный формат (`session`/`process` и поля лицензии в одном блоке), так и несколько блоков лицензий подряд для одного владельца (последующие блоки без повторения `session`/`process`).
+
+### Локальные лицензии (`.lic` и Sentinel LDK ACC)
+
+- Sentinel LDK ACC (`http://127.0.0.1:1947`): страницы `/_int_/tab_dev.html` и `/_int_/tab_feat.html` возвращают псевдо-JSON с комментариями `/* ... */` и завершающими итоговыми объектами без поля `haspid` (`tab_sess.html` возвращает `404`). Отфильтровывать `DEMOMA` (`vid == "37515"`, `typ == "placeholder"`). Vendor ID 1С - `71393`. Локальный `Sentinel HL Pro` отдаёт `logl == -1`, `cnt == "Station"`, `acc == "Loc"`.
+- Файлы `.lic` (`ProgramData\1C\licenses`, `1cv8\conf`) - обычный текст UTF-8 формата «ключ - значение» (например, `Регистрационный номер`, `Тип лицензии`, `Наименование продукта`, `Дата производства`, `Срок действия`, `Количество пользователей`, `Привязка`). Нельзя сохранять в логах и сообщениях об ошибках PIN-коды, цифровые подписи и полные пути к `.lic` (учитывать, что `ex.Message` может содержать полный путь к файлу).

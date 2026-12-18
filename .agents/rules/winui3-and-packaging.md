@@ -1,0 +1,33 @@
+---
+trigger: model_decision
+description: Особенности WinUI 3, WinUI.TableView, смены темы, InfoBar, повышенного worker, Win32-служб и упаковки Inno Setup в AdminConsoleFor1C. Применять при правке XAML, диалогов, таблиц, ElevatedWorker, csproj/slnx и установщика.
+---
+
+# Подводные камни WinUI 3 и упаковки
+
+Ниже собраны только неочевидные ограничения, которые не продублированы в `docs/ui-guidelines.md` и `docs/technology-stack.md`.
+
+## `WinUI.TableView` (1.4.1)
+
+- `TableViewTemplateColumn` создаётся с `CanSort = false` - задавать `CanSort="True"` явно.
+- Встроенный `GetCellsContent` пропускает колонки, не унаследованные от `TableViewBoundColumn`, при `Ctrl+C` - обрабатывать `CopyToClipboard` через `column.GetClipboardContent(item)`.
+- Внешний флажок «Выбрать все» дублирует встроенный угловой флажок заголовка (скрывать встроенный или использовать один) и требует перехвата `KeyDown` для `Ctrl+C` / `Ctrl+Shift+C`, когда фокус на нём.
+
+## Тема оформления и стандартные контролы
+
+- `ContentDialog` размещается в `PopupRoot` вне `RootGrid` - при переключении `RootGrid.RequestedTheme` явно копировать `RequestedTheme` из `XamlRoot.Content` в каждый диалог.
+- На XAML-наследниках `ContentDialog` указывать `Style="{StaticResource DefaultContentDialogStyle}"` для скруглённых углов и корректного тёмного затемнения фона.
+- В конвертерах значений не вызывать `Application.Current.Resources.TryGetValue(...)` для кистей темы (значение фиксируется по теме ОС) - привязывать `Style` с `{ThemeResource}`.
+- Нажатие встроенной кнопки закрытия `InfoBar` записывает локальное `IsOpen = false` и навсегда перебивает `OneWay`-привязку (панель больше не открывается). Ставить `IsClosable="False"` либо синхронизировать `IsOpen` императивно через `Loaded`/`PropertyChanged` и событие `Closed` (`InfoBarCloseReason.CloseButton`).
+- Прямое присваивание `ToggleButton.IsChecked` в обработчике клика аналогично перебивает `OneWay`-привязку.
+
+## Повышение прав, завершение работы, Win32 и сборка
+
+- `ProcessStartInfo.EnvironmentVariables` выбрасывает `InvalidOperationException` при `UseShellExecute = true` (`runas`), а UAC создаёт новый блок окружения - не передавать `DOTNET_ROOT` и другие переменные через `runas`.
+- Результаты повышенного worker передавать через защищённый именованный канал с проверкой PID, а не через `--result`-файлы в доступном пользователю `%LocalAppData%`.
+- NativeAOT несовместим с повышенным worker, пока он использует `System.Management` (WMI/COM) и рефлексивный `System.Text.Json`.
+- `<SatelliteResourceLanguages>` не удаляет нативные папки `.mui` Windows App SDK - чистить их отдельным post-publish target.
+- При удалении или переименовании файлов/локалей между версиями обновлять секцию `[InstallDelete]` в `packaging/AdminConsoleFor1C.iss` (`Type: files` и `dirifempty` для удалённых папок локалей), иначе обновление Inno Setup оставит старые файлы на диске.
+- Не ждать синхронно `async`-закрытие канала внутри `Window.Closed` на `DispatcherQueue` UI без `ConfigureAwait(false)` и `Task.Run(...).Wait(timeout)` (риск взаимной блокировки).
+- Win32 `ChangeServiceConfigW`: для gMSA (`DOMAIN\svc$`) передавать `lpPassword = null`, для встроенных учётных записей (`LocalSystem`, `NetworkService`, `LocalService`) - пустую строку `""`.
+- Вспомогательные `AnyCPU`-проекты, собираемые из `Platform=x64`, подключать через `ProjectReference` с `ReferenceOutputAssembly="false" SetPlatform="Platform=AnyCPU"`, а не через `<MSBuild>` в `AfterTargets="Build"` (избегает двойной сборки и `MSB4126`).
