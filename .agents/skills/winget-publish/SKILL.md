@@ -26,6 +26,7 @@ description: >-
 
 2. **Сформировать и проверить манифесты.**
    - Сгенерировать 4 YAML-файла (`<id>.yaml`, `<id>.installer.yaml`, `<id>.locale.ru-RU.yaml`, `<id>.locale.en-US.yaml`) в UTF-8 без BOM (в `AdminConsoleFor1C` скрипт `scripts/New-WinGetManifest.ps1` обрабатывает все `*.yaml.template` из `packaging/winget/`).
+   - В `locale.*.yaml.template` строки с `: ` внутри (например, `ShortDescription`) обязательно заключать в двойные кавычки (иначе `winget validate` падает с `mapping values are not allowed in this context`); у дополнительной локали `locale.en-US.yaml.template` указывать `ManifestType: locale` (не `defaultLocale`).
    - Выполнить `winget validate --manifest <каталог>` и убедиться в коде возврата `0`.
 
 3. **Синхронизировать форк и получить базу `master`.**
