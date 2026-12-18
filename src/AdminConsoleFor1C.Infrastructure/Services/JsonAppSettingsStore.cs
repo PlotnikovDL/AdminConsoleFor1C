@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -248,7 +249,9 @@ public sealed class JsonAppSettingsStore : IAppSettingsStore
             RasPoolIdleTtlMinutes = ReadInt(root, "rasPoolIdleTtlMinutes", defaults.RasPoolIdleTtlMinutes, warnings),
             AdditionalPlatformDirectories = ReadStringList(root, "additionalPlatformDirectories", warnings),
             LastSectionTag = ReadOptionalString(root, "lastSectionTag", warnings),
-            WindowPlacement = ReadWindowPlacement(root, "windowPlacement", warnings)
+            WindowPlacement = ReadWindowPlacement(root, "windowPlacement", warnings),
+            AutoCheckUpdatesOnStartup = ReadBool(root, "autoCheckUpdatesOnStartup", defaults.AutoCheckUpdatesOnStartup, warnings),
+            LastUpdateCheckUtc = ReadOptionalDateTimeOffset(root, "lastUpdateCheckUtc", warnings)
         };
     }
 
@@ -293,6 +296,29 @@ public sealed class JsonAppSettingsStore : IAppSettingsStore
 
         warnings.Add(name);
         return fallback;
+    }
+
+    private static bool ReadBool(JsonElement root, string name, bool fallback, List<string> warnings)
+    {
+        if (!TryGetPropertyIgnoreCase(root, name, out var el) || el.ValueKind == JsonValueKind.Null)
+            return fallback;
+        if (el.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            return el.GetBoolean();
+
+        warnings.Add(name);
+        return fallback;
+    }
+
+    private static DateTimeOffset? ReadOptionalDateTimeOffset(JsonElement root, string name, List<string> warnings)
+    {
+        if (!TryGetPropertyIgnoreCase(root, name, out var el) || el.ValueKind == JsonValueKind.Null)
+            return null;
+        if (el.ValueKind == JsonValueKind.String
+            && DateTimeOffset.TryParse(el.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
+            return parsed.ToUniversalTime();
+
+        warnings.Add(name);
+        return null;
     }
 
     private static string? ReadOptionalString(JsonElement root, string name, List<string> warnings)

@@ -15,6 +15,7 @@
         IsBackButtonVisible="Collapsed"
         IsSettingsVisible="False"
         PaneDisplayMode="Auto"
+        DisplayModeChanged="RootNavigation_DisplayModeChanged"
         SelectionChanged="RootNavigation_SelectionChanged">
         <NavigationView.MenuItems>
             <NavigationViewItem
@@ -101,9 +102,44 @@
                         IconSize="Size20"
                         IconVariant="Regular" />
                 </NavigationViewItem.Icon>
+                <NavigationViewItem.InfoBadge>
+                    <InfoBadge
+                        x:Name="SettingsUpdateBadge"
+                        Visibility="Collapsed" />
+                </NavigationViewItem.InfoBadge>
             </NavigationViewItem>
         </NavigationView.FooterMenuItems>
 
-        <Frame x:Name="ContentFrame" />
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <InfoBar
+                x:Name="UpdateInfoBar"
+                Margin="12,8,12,0"
+                AutomationProperties.AutomationId="AppUpdateInfoBar"
+                Closed="UpdateInfoBar_Closed"
+                IsClosable="True"
+                IsOpen="False"
+                Visibility="Collapsed">
+                <InfoBar.ActionButton>
+                    <Button
+                        x:Name="UpdateInfoBarActionButton"
+                        AutomationProperties.AutomationId="UpdateBannerActionButton"
+                        Click="UpdateInfoBarAction_Click" />
+                </InfoBar.ActionButton>
+                <InfoBar.Content>
+                    <ProgressBar
+                        x:Name="UpdateInfoBarProgressBar"
+                        Margin="0,0,16,12"
+                        Maximum="100"
+                        Visibility="Collapsed" />
+                </InfoBar.Content>
+            </InfoBar>
+
+            <Frame x:Name="ContentFrame" Grid.Row="1" />
+        </Grid>
     </NavigationView>
 </Page>

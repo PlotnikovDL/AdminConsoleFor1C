@@ -1,7 +1,12 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using AdminConsoleFor1C.App.ViewModels;
+using AdminConsoleFor1C.Application.Services;
 using AdminConsoleFor1C.Core.Administration;
+using AdminConsoleFor1C.Core.Settings;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 
 namespace AdminConsoleFor1C.App.Dialogs;
 
@@ -149,6 +154,99 @@ internal static class AdminDialogHelpers
         return await dialog.ShowAsync() == ContentDialogResult.Primary
             ? reasonBox.Text
             : null;
+    }
+
+    private static bool installUpdateDialogOpen;
+
+    public static bool HasOpenContentDialog(XamlRoot? xamlRoot)
+    {
+        if (xamlRoot is null)
+            return false;
+        return VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot)
+            .Any(static popup => popup.Child is ContentDialog);
+    }
+
+    public static async Task<bool> TryConfirmAndInstallUpdateAsync(
+        XamlRoot? xamlRoot,
+        AppUpdateCoordinator coordinator,
+        bool automaticPrompt)
+    {
+        if (xamlRoot is null || coordinator.PreparedUpdate is not { } prepared || coordinator.IsBusy)
+            return false;
+
+        // Avoid throwing COMException or interrupting the user if another ContentDialog is open.
+        if (installUpdateDialogOpen || HasOpenContentDialog(xamlRoot))
+            return false;
+
+        installUpdateDialogOpen = true;
+        try
+        {
+            var version = ReleaseVersionParser.FormatShort(prepared.Release.Version);
+            var details = prepared.InstallKind == AppInstallKind.Installer
+                ? $"Обновление {version} загружено и проверено по SHA-256.\n\nПриложение закроется, запустится установщик Windows (может потребоваться подтверждение UAC), после чего консоль откроется снова.\n\nНастройки, подключения и пароли сохранятся."
+                : $"Обновление {version} загружено и проверено по SHA-256.\n\nПриложение закроется, обновит файлы в каталоге «{prepared.TargetDirectory}» и запустится снова. При ошибке прежние файлы будут восстановлены автоматически.\n\nНастройки, подключения и пароли сохранятся.";
+
+            var dialog = new ContentDialog
+            {
+                XamlRoot = xamlRoot,
+                RequestedTheme = ResolveTheme(xamlRoot),
+                Title = $"Установить обновление {version}?",
+                Content = new TextBlock { Text = details, TextWrapping = TextWrapping.Wrap, MaxWidth = 480 },
+                PrimaryButtonText = "Установить и перезапустить",
+                CloseButtonText = automaticPrompt ? "Позже" : "Отмена",
+                DefaultButton = ContentDialogButton.Primary
+            };
+
+            ContentDialogResult result;
+            try
+            {
+                result = await dialog.ShowAsync();
+            }
+            catch (Exception ex) when (ex is COMException or InvalidOperationException)
+            {
+                App.Logger.Warning("AppUpdate", $"Failed to display update confirmation dialog: {ex.Message}");
+                return false;
+            }
+
+            if (result != ContentDialogResult.Primary)
+                return false;
+        }
+        finally
+        {
+            installUpdateDialogOpen = false;
+        }
+
+        var launchResult = await coordinator.LaunchPreparedUpdateAsync(relaunch: true);
+        if (launchResult.Status == AppUpdateLaunchStatus.Launched)
+        {
+            App.RequestShutdown();
+            return true;
+        }
+
+        return false;
+    }
+
+    public static bool TryOpenHttpsUrl(string? url, out string? errorMessage)
+    {
+        errorMessage = null;
+        if (string.IsNullOrWhiteSpace(url)
+            || !Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            errorMessage = "Некорректная ссылка для открытия.";
+            return false;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = uri.AbsoluteUri, UseShellExecute = true });
+            return true;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Не удалось открыть ссылку: {ex.Message}";
+            return false;
+        }
     }
 
     public static async Task<bool> ConfirmActionAsync(

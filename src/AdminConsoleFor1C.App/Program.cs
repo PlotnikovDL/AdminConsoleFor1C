@@ -15,6 +15,12 @@ public static class Program
             return Task.Run(() => ElevatedWorkerCommandRunner.RunAsync(workerArgs)).GetAwaiter().GetResult();
         }
 
+        if (args.Length > 0 && string.Equals(args[0], PortableUpdateApplier.ModeArgument, StringComparison.Ordinal))
+        {
+            var updateArgs = args.Length == 1 ? [] : args[1..];
+            return Task.Run(() => PortableUpdateApplier.RunAsync(updateArgs)).GetAwaiter().GetResult();
+        }
+
         StartWinUiApplication();
         return 0;
     }

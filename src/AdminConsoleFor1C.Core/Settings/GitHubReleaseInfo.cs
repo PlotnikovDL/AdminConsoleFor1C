@@ -8,12 +8,22 @@ public enum GitHubReleaseCheckStatus
     Error
 }
 
+public sealed record GitHubReleaseAsset(
+    string Name,
+    string DownloadUrl,
+    long SizeBytes,
+    string? DigestSha256 = null);
+
 public sealed record GitHubReleaseInfo(
     string TagName,
     Version Version,
     string ReleaseUrl,
     string? DisplayName,
-    DateTimeOffset? PublishedAtUtc);
+    DateTimeOffset? PublishedAtUtc,
+    IReadOnlyList<GitHubReleaseAsset>? Assets = null)
+{
+    public IReadOnlyList<GitHubReleaseAsset> ReleaseAssets => Assets ?? [];
+}
 
 public sealed record GitHubReleaseCheckResult(
     GitHubReleaseCheckStatus Status,

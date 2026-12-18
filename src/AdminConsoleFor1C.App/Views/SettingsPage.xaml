@@ -319,7 +319,7 @@
                     </controls:SettingsCard>
 
                     <controls:SettingsCard
-                        Description="Восстанавливает тему, интервалы, таймауты и список дополнительных каталогов. Подключения и пароли не затрагиваются."
+                        Description="Восстанавливает тему, интервалы, таймауты, проверку обновлений и список дополнительных каталогов. Подключения и пароли не затрагиваются."
                         Header="Сбросить настройки">
                         <controls:SettingsCard.HeaderIcon>
                             <ic:FluentIcon Icon="ArrowReset" IconSize="Size20" IconVariant="Regular" />
@@ -349,23 +349,51 @@
                             Typography.NumeralAlignment="Tabular" />
                         <controls:SettingsExpander.Items>
                             <controls:SettingsCard
+                                Description="Проверять новые релизы на GitHub в фоне при запуске (не чаще раза в 4 часа). Отключите в закрытой сети."
+                                Header="Автоматическая проверка обновлений">
+                                <ToggleSwitch
+                                    AutomationProperties.AutomationId="SettingsAutoCheckUpdatesToggle"
+                                    IsOn="{Binding AutoCheckUpdatesOnStartup, Mode=TwoWay}"
+                                    OffContent="Выкл"
+                                    OnContent="Вкл" />
+                            </controls:SettingsCard>
+
+                            <controls:SettingsCard
                                 Description="{Binding UpdateStatusText}"
-                                Header="Проверка релизов GitHub">
+                                Header="Обновление приложения">
                                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                     <ProgressRing
                                         Width="18"
                                         Height="18"
                                         IsActive="{Binding IsCheckingUpdates}"
-                                        Visibility="{Binding UpdateProgressVisibility}" />
+                                        Visibility="{Binding UpdateCheckProgressVisibility}" />
+                                    <ProgressBar
+                                        Width="120"
+                                        IsIndeterminate="{Binding IsUpdateProgressIndeterminate}"
+                                        Maximum="100"
+                                        Value="{Binding UpdateProgressPercent}"
+                                        Visibility="{Binding UpdateDownloadProgressVisibility}" />
                                     <HyperlinkButton
                                         Click="OpenReleaseLink_Click"
                                         Content="{Binding UpdateReleaseLinkText}"
                                         Padding="4,2"
                                         Visibility="{Binding UpdateReleaseLinkVisibility}" />
                                     <Button
+                                        AutomationProperties.AutomationId="SettingsInstallUpdateButton"
+                                        Click="InstallUpdate_Click"
+                                        Content="{Binding InstallUpdateButtonText}"
+                                        Style="{StaticResource AccentButtonStyle}"
+                                        Visibility="{Binding InstallUpdateButtonVisibility}" />
+                                    <Button
+                                        AutomationProperties.AutomationId="SettingsCancelUpdateButton"
+                                        Command="{Binding CancelUpdateCommand}"
+                                        Content="Отмена"
+                                        Visibility="{Binding CancelUpdateButtonVisibility}" />
+                                    <Button
                                         AutomationProperties.AutomationId="SettingsCheckUpdatesButton"
                                         Command="{Binding CheckUpdatesCommand}"
-                                        Content="Проверить обновления" />
+                                        Content="{Binding CheckUpdatesButtonText}"
+                                        Visibility="{Binding CheckUpdatesButtonVisibility}" />
                                 </StackPanel>
                             </controls:SettingsCard>
 

@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
+using AdminConsoleFor1C.App.Dialogs;
 using AdminConsoleFor1C.Application.Services;
 using AdminConsoleFor1C.Core.Settings;
 using AdminConsoleFor1C.Infrastructure.Services;
@@ -19,20 +21,37 @@ public sealed record PlatformDirectoryItemViewModel(string Path, bool Exists)
 public sealed partial class SettingsPageViewModel : ObservableObject
 {
     private readonly IAppSettingsStore settingsStore;
-    private readonly IGitHubReleaseChecker releaseChecker;
+    private readonly AppUpdateCoordinator updateCoordinator;
     private readonly RollingFileLogger logger;
-    private CancellationTokenSource? updateCheckCts;
     private bool suppressPersist;
+    private bool attached;
 
     public SettingsPageViewModel(
         IAppSettingsStore settingsStore,
-        IGitHubReleaseChecker releaseChecker,
+        AppUpdateCoordinator updateCoordinator,
         RollingFileLogger logger)
     {
         this.settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
-        this.releaseChecker = releaseChecker ?? throw new ArgumentNullException(nameof(releaseChecker));
+        this.updateCoordinator = updateCoordinator ?? throw new ArgumentNullException(nameof(updateCoordinator));
         this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
         SyncFromStore();
+    }
+
+    internal AppUpdateCoordinator UpdateCoordinator => updateCoordinator;
+
+    public void Attach()
+    {
+        if (attached) return;
+        attached = true;
+        updateCoordinator.PropertyChanged += UpdateCoordinator_PropertyChanged;
+        NotifyUpdatePropertiesChanged();
+    }
+
+    public void Detach()
+    {
+        if (!attached) return;
+        attached = false;
+        updateCoordinator.PropertyChanged -= UpdateCoordinator_PropertyChanged;
     }
 
     public IReadOnlyList<string> ThemeOptions { get; } =
@@ -48,7 +67,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject
     public string SettingsFilePath => settingsStore.SettingsFilePath;
     public string SettingsDirectoryPath => Path.GetDirectoryName(settingsStore.SettingsFilePath) ?? settingsStore.SettingsFilePath;
     public string VersionText => $"Версия {ApplicationVersion.DisplayVersion}";
-    public string AboutDescription => "Службы, процессы, информационные базы и сеансы 1С · Лицензия MIT";
+    public string AboutDescription => "Службы, процессы, кластеры, информационные базы, сеансы и лицензии 1С · Лицензия MIT";
 
     [ObservableProperty]
     public partial int SelectedThemeIndex { get; set; }
@@ -91,20 +110,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject
     public partial InfoBarSeverity StatusSeverity { get; set; } = InfoBarSeverity.Informational;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanCheckUpdates))]
-    [NotifyPropertyChangedFor(nameof(UpdateProgressVisibility))]
-    public partial bool IsCheckingUpdates { get; set; }
-
-    [ObservableProperty]
-    public partial string UpdateStatusText { get; set; } = "Проверка выполняется только по запросу. Приложение не обращается к GitHub автоматически.";
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasUpdateReleaseLink))]
-    [NotifyPropertyChangedFor(nameof(UpdateReleaseLinkVisibility))]
-    public partial string? UpdateReleaseUrl { get; set; }
-
-    [ObservableProperty]
-    public partial string UpdateReleaseLinkText { get; set; } = "Открыть релиз";
+    public partial bool AutoCheckUpdatesOnStartup { get; set; } = true;
 
     public bool HasLoadWarning => !string.IsNullOrWhiteSpace(LoadWarningText);
     public Visibility LoadWarningVisibility => HasLoadWarning ? Visibility.Visible : Visibility.Collapsed;
@@ -116,10 +122,32 @@ public sealed partial class SettingsPageViewModel : ObservableObject
     public Visibility AdditionalDirectoriesVisibility => HasAdditionalDirectories ? Visibility.Visible : Visibility.Collapsed;
     public Visibility EmptyDirectoriesVisibility => HasAdditionalDirectories ? Visibility.Collapsed : Visibility.Visible;
 
-    public bool CanCheckUpdates => !IsCheckingUpdates;
-    public Visibility UpdateProgressVisibility => IsCheckingUpdates ? Visibility.Visible : Visibility.Collapsed;
-    public bool HasUpdateReleaseLink => !string.IsNullOrWhiteSpace(UpdateReleaseUrl);
+    public bool IsCheckingUpdates => updateCoordinator.IsChecking;
+    public bool CanCheckUpdates => updateCoordinator.CanCheckUpdates;
+    public bool CanCancelUpdate => updateCoordinator.CanCancel;
+    public string UpdateStatusText => updateCoordinator.StatusText;
+    public string? UpdateReleaseUrl => updateCoordinator.ReleaseUrl;
+    public string UpdateReleaseLinkText => updateCoordinator.ReleaseLinkText;
+    public bool HasUpdateReleaseLink => updateCoordinator.HasReleaseLink;
+    public double UpdateProgressPercent => updateCoordinator.ProgressPercent;
+    public bool IsUpdateProgressIndeterminate => (updateCoordinator.IsDownloadingOrPreparing || updateCoordinator.Stage == AppUpdateStage.Launching)
+        && (updateCoordinator.Stage == AppUpdateStage.Launching || updateCoordinator.IsProgressIndeterminate);
+    public bool ShowInstallUpdateButton => !updateCoordinator.IsBusy
+        && (updateCoordinator.CanInstallPreparedUpdate || updateCoordinator.CanDownloadAndInstall || updateCoordinator.CanRetryDownload);
+    public string InstallUpdateButtonText => updateCoordinator.CanInstallPreparedUpdate
+        ? "Установить и перезапустить"
+        : updateCoordinator.CanRetryDownload
+            ? "Повторить загрузку"
+            : "Скачать и установить";
+    public string CheckUpdatesButtonText => ShowInstallUpdateButton ? "Проверить" : "Проверить обновления";
+    public Visibility UpdateCheckProgressVisibility => updateCoordinator.IsChecking ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility UpdateDownloadProgressVisibility => (updateCoordinator.IsDownloadingOrPreparing || updateCoordinator.Stage == AppUpdateStage.Launching)
+        ? Visibility.Visible
+        : Visibility.Collapsed;
     public Visibility UpdateReleaseLinkVisibility => HasUpdateReleaseLink ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility InstallUpdateButtonVisibility => ShowInstallUpdateButton ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility CancelUpdateButtonVisibility => updateCoordinator.CanCancel ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility CheckUpdatesButtonVisibility => !updateCoordinator.IsBusy ? Visibility.Visible : Visibility.Collapsed;
 
     public string TimeoutsSummaryText =>
         $"Запуск RAS: {RasStartupTimeoutSeconds} с · rac: {RacCommandTimeoutSeconds} с · создание ИБ: {RacCreateInfobaseTimeoutSeconds} с · пул: {RasPoolIdleTtlMinutes} мин";
@@ -146,6 +174,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject
             RacCommandTimeoutSeconds = current.RacCommandTimeoutSeconds;
             RacCreateInfobaseTimeoutSeconds = current.RacCreateInfobaseTimeoutSeconds;
             RasPoolIdleTtlMinutes = current.RasPoolIdleTtlMinutes;
+            AutoCheckUpdatesOnStartup = current.AutoCheckUpdatesOnStartup;
             LoadWarningText = settingsStore.LastLoadWarning;
             RebuildDirectories(current.AdditionalPlatformDirectories);
         }
@@ -153,6 +182,8 @@ public sealed partial class SettingsPageViewModel : ObservableObject
         {
             suppressPersist = false;
         }
+        updateCoordinator.RefreshIdleStatus();
+        NotifyUpdatePropertiesChanged();
     }
 
     public void RefreshDirectoryStatus()
@@ -170,6 +201,13 @@ public sealed partial class SettingsPageViewModel : ObservableObject
             _ => AppThemePreference.System
         };
         PersistUpdate(s => s with { Theme = theme });
+    }
+
+    partial void OnAutoCheckUpdatesOnStartupChanged(bool value)
+    {
+        if (suppressPersist) return;
+        PersistUpdate(s => s with { AutoCheckUpdatesOnStartup = value });
+        updateCoordinator.RefreshIdleStatus();
     }
 
     public int ApplyDataAutoRefresh(double rawValue)
@@ -306,64 +344,65 @@ public sealed partial class SettingsPageViewModel : ObservableObject
 
     public void OpenExternalUrl(string? url)
     {
-        if (string.IsNullOrWhiteSpace(url)
-            || !Uri.TryCreate(url, UriKind.Absolute, out var uri)
-            || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
-        {
-            ShowStatus("Некорректная ссылка для открытия.", InfoBarSeverity.Warning);
-            return;
-        }
-        OpenShellTarget(uri.AbsoluteUri, "ссылку");
+        if (!AdminDialogHelpers.TryOpenHttpsUrl(url, out var error))
+            ShowStatus(error ?? "Некорректная ссылка для открытия.", InfoBarSeverity.Warning);
     }
 
     [RelayCommand(CanExecute = nameof(CanCheckUpdates))]
-    public async Task CheckUpdatesAsync()
-    {
-        CancelUpdateCheck();
-        var cts = new CancellationTokenSource();
-        updateCheckCts = cts;
-        IsCheckingUpdates = true;
-        UpdateReleaseUrl = null;
-        UpdateStatusText = "Проверка последнего релиза на GitHub…";
-        CheckUpdatesCommand.NotifyCanExecuteChanged();
+    public Task CheckUpdatesAsync()
+        => updateCoordinator.CheckForUpdatesAsync(isAutomatic: false);
 
-        try
+    public Task DownloadUpdateAsync()
+        => updateCoordinator.DownloadAndPrepareAsync();
+
+    [RelayCommand(CanExecute = nameof(CanCancelUpdate))]
+    public void CancelUpdate()
+        => updateCoordinator.CancelActiveOperation();
+
+    public bool CancelUpdateOperation()
+        => updateCoordinator.CancelActiveOperation();
+
+    private void UpdateCoordinator_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
         {
-            var result = await releaseChecker.CheckLatestAsync(ApplicationVersion.CurrentVersion, cts.Token);
-            if (cts.IsCancellationRequested) return;
-            UpdateStatusText = result.Message;
-            if (result.IsUpdateAvailable && result.LatestRelease is { } release)
-            {
-                UpdateReleaseUrl = release.ReleaseUrl;
-                UpdateReleaseLinkText = $"Открыть релиз {release.TagName}";
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            UpdateStatusText = "Проверка обновлений отменена.";
-        }
-        catch (Exception ex)
-        {
-            logger.Warning("Settings", $"Release check failed: {ex.Message}");
-            UpdateStatusText = $"Не удалось проверить обновления: {ex.Message}";
-        }
-        finally
-        {
-            if (ReferenceEquals(updateCheckCts, cts))
-                updateCheckCts = null;
-            cts.Dispose();
-            IsCheckingUpdates = false;
-            CheckUpdatesCommand.NotifyCanExecuteChanged();
+            case nameof(AppUpdateCoordinator.StatusText):
+                OnPropertyChanged(nameof(UpdateStatusText));
+                break;
+            case nameof(AppUpdateCoordinator.ProgressPercent):
+                OnPropertyChanged(nameof(UpdateProgressPercent));
+                break;
+            case nameof(AppUpdateCoordinator.IsProgressIndeterminate):
+                OnPropertyChanged(nameof(IsUpdateProgressIndeterminate));
+                break;
+            case null or "" or nameof(AppUpdateCoordinator.Stage) or nameof(AppUpdateCoordinator.AvailableRelease) or nameof(AppUpdateCoordinator.PreparedUpdate):
+                NotifyUpdatePropertiesChanged();
+                break;
         }
     }
 
-    public bool CancelUpdateCheck()
+    private void NotifyUpdatePropertiesChanged()
     {
-        var cts = updateCheckCts;
-        if (cts is null || cts.IsCancellationRequested) return false;
-        try { cts.Cancel(); }
-        catch (ObjectDisposedException) { }
-        return true;
+        OnPropertyChanged(nameof(IsCheckingUpdates));
+        OnPropertyChanged(nameof(CanCheckUpdates));
+        OnPropertyChanged(nameof(CanCancelUpdate));
+        OnPropertyChanged(nameof(UpdateStatusText));
+        OnPropertyChanged(nameof(UpdateReleaseUrl));
+        OnPropertyChanged(nameof(UpdateReleaseLinkText));
+        OnPropertyChanged(nameof(HasUpdateReleaseLink));
+        OnPropertyChanged(nameof(UpdateProgressPercent));
+        OnPropertyChanged(nameof(IsUpdateProgressIndeterminate));
+        OnPropertyChanged(nameof(ShowInstallUpdateButton));
+        OnPropertyChanged(nameof(InstallUpdateButtonText));
+        OnPropertyChanged(nameof(CheckUpdatesButtonText));
+        OnPropertyChanged(nameof(UpdateCheckProgressVisibility));
+        OnPropertyChanged(nameof(UpdateDownloadProgressVisibility));
+        OnPropertyChanged(nameof(UpdateReleaseLinkVisibility));
+        OnPropertyChanged(nameof(InstallUpdateButtonVisibility));
+        OnPropertyChanged(nameof(CancelUpdateButtonVisibility));
+        OnPropertyChanged(nameof(CheckUpdatesButtonVisibility));
+        CheckUpdatesCommand.NotifyCanExecuteChanged();
+        CancelUpdateCommand.NotifyCanExecuteChanged();
     }
 
     public void ShowStatus(string message, InfoBarSeverity severity)

@@ -65,12 +65,17 @@ public sealed record AppSettings
     public IReadOnlyList<string> AdditionalPlatformDirectories { get; init; } = [];
     public string? LastSectionTag { get; init; }
     public WindowPlacementSettings? WindowPlacement { get; init; }
+    public bool AutoCheckUpdatesOnStartup { get; init; } = true;
+    public DateTimeOffset? LastUpdateCheckUtc { get; init; }
 
     public AppSettings Normalize()
     {
         var normalizedDirectories = NormalizeDirectories(AdditionalPlatformDirectories);
         var normalizedTag = string.IsNullOrWhiteSpace(LastSectionTag) ? null : LastSectionTag.Trim().ToLowerInvariant();
         var normalizedPlacement = NormalizePlacement(WindowPlacement);
+        DateTimeOffset? normalizedLastCheck = LastUpdateCheckUtc is { } checkedAt
+            ? checkedAt.ToUniversalTime()
+            : null;
 
         return new AppSettings
         {
@@ -89,7 +94,9 @@ public sealed record AppSettings
                 RasPoolIdleTtlMinutes, MinRasPoolIdleTtlMinutes, MaxRasPoolIdleTtlMinutes, DefaultRasPoolIdleTtlMinutes),
             AdditionalPlatformDirectories = normalizedDirectories,
             LastSectionTag = normalizedTag,
-            WindowPlacement = normalizedPlacement
+            WindowPlacement = normalizedPlacement,
+            AutoCheckUpdatesOnStartup = AutoCheckUpdatesOnStartup,
+            LastUpdateCheckUtc = normalizedLastCheck
         };
     }
 
@@ -105,6 +112,8 @@ public sealed record AppSettings
             && RacCommandTimeoutSeconds == other.RacCommandTimeoutSeconds
             && RacCreateInfobaseTimeoutSeconds == other.RacCreateInfobaseTimeoutSeconds
             && RasPoolIdleTtlMinutes == other.RasPoolIdleTtlMinutes
+            && AutoCheckUpdatesOnStartup == other.AutoCheckUpdatesOnStartup
+            && LastUpdateCheckUtc == other.LastUpdateCheckUtc
             && string.Equals(LastSectionTag, other.LastSectionTag, StringComparison.OrdinalIgnoreCase)
             && Equals(WindowPlacement, other.WindowPlacement)
             && AdditionalPlatformDirectories.SequenceEqual(other.AdditionalPlatformDirectories, StringComparer.OrdinalIgnoreCase);

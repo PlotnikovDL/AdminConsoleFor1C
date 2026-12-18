@@ -263,12 +263,18 @@ Name: "{autodesktop}\{#DisplayName}"; Filename: "{app}\AdminConsoleFor1C.App.exe
 
 [Run]
 Filename: "{app}\AdminConsoleFor1C.App.exe"; Description: "{cm:LaunchProgram,{#DisplayName}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{app}\AdminConsoleFor1C.App.exe"; Flags: nowait runasoriginaluser; Check: ShouldLaunchAfterSilentUpdate
 
 [CustomMessages]
 russian.NewerVersion=Уже установлена более новая версия. Установка предыдущей версии отменена.
 english.NewerVersion=A newer version is already installed. Downgrade was cancelled.
 
 [Code]
+function ShouldLaunchAfterSilentUpdate(): Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:LAUNCHAFTERUPDATE|0}') = '1');
+end;
+
 function InitializeSetup(): Boolean;
 var
   InstalledVersion: String;

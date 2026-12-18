@@ -22,6 +22,7 @@ public sealed partial class SettingsPage : Page, ISectionShortcutHandler
         {
             viewModel.PropertyChanged -= ViewModel_PropertyChanged;
             viewModel.PropertyChanged += ViewModel_PropertyChanged;
+            viewModel.Attach();
             viewModel.SyncFromStore();
             SyncNumberBoxes();
             SyncInfoBars();
@@ -29,7 +30,7 @@ public sealed partial class SettingsPage : Page, ISectionShortcutHandler
         Unloaded += (_, _) =>
         {
             viewModel.PropertyChanged -= ViewModel_PropertyChanged;
-            viewModel.CancelUpdateCheck();
+            viewModel.Detach();
         };
     }
 
@@ -148,7 +149,7 @@ public sealed partial class SettingsPage : Page, ISectionShortcutHandler
             var confirmed = await AdminDialogHelpers.ConfirmActionAsync(
                 XamlRoot,
                 "Сбросить настройки?",
-                "Тема оформления, интервалы автообновления, таймауты и список дополнительных каталогов 1cv8 будут возвращены к значениям по умолчанию.\n\nСохранённые подключения и пароли не будут изменены.",
+                "Тема оформления, интервалы автообновления, таймауты, проверка обновлений и список дополнительных каталогов 1cv8 будут возвращены к значениям по умолчанию.\n\nСохранённые подключения и пароли не будут изменены.",
                 "Сбросить");
             if (confirmed)
             {
@@ -172,6 +173,35 @@ public sealed partial class SettingsPage : Page, ISectionShortcutHandler
     {
         if (args.Reason == InfoBarCloseReason.CloseButton)
             viewModel.ClearStatus();
+    }
+
+    private async void InstallUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var coordinator = viewModel.UpdateCoordinator;
+            if (coordinator.CanInstallPreparedUpdate)
+            {
+                if (dialogOpen) return;
+                dialogOpen = true;
+                try
+                {
+                    await AdminDialogHelpers.TryConfirmAndInstallUpdateAsync(XamlRoot, coordinator, automaticPrompt: false);
+                }
+                finally
+                {
+                    dialogOpen = false;
+                }
+                return;
+            }
+
+            if (coordinator.CanDownloadAndInstall || coordinator.CanRetryDownload)
+                await viewModel.DownloadUpdateAsync();
+        }
+        catch (Exception ex)
+        {
+            App.Logger.Error("SettingsPage", "Failed to handle install update click.", ex);
+        }
     }
 
     private void OpenReleaseLink_Click(object sender, RoutedEventArgs e)
@@ -199,7 +229,7 @@ public sealed partial class SettingsPage : Page, ISectionShortcutHandler
 
     public bool TryHandleEscape()
     {
-        if (viewModel.CancelUpdateCheck()) return true;
+        if (viewModel.CancelUpdateOperation()) return true;
         if (viewModel.HasStatusMessage)
         {
             viewModel.ClearStatus();

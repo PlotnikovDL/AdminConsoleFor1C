@@ -110,7 +110,8 @@ public sealed class GitHubReleaseChecker : IGitHubReleaseChecker
                     "Ответ GitHub содержит некорректную ссылку на релиз.");
             }
 
-            var release = new GitHubReleaseInfo(tagName, latestVersion, releaseUri.AbsoluteUri, name, publishedAt);
+            var assets = ParseAssets(root, allowedReleaseUrlPrefix);
+            var release = new GitHubReleaseInfo(tagName, latestVersion, releaseUri.AbsoluteUri, name, publishedAt, assets);
             var latestLabel = ReleaseVersionParser.FormatShort(latestVersion);
             var dateSuffix = publishedAt is { } dt ? $" от {dt.ToLocalTime():dd.MM.yyyy}" : string.Empty;
 
@@ -157,6 +158,65 @@ public sealed class GitHubReleaseChecker : IGitHubReleaseChecker
                 GitHubReleaseCheckStatus.Error,
                 "Не удалось разобрать ответ GitHub API.");
         }
+    }
+
+    private static IReadOnlyList<GitHubReleaseAsset> ParseAssets(JsonElement root, string allowedPrefix)
+    {
+        if (!root.TryGetProperty("assets", out var assetsEl) || assetsEl.ValueKind != JsonValueKind.Array)
+            return [];
+
+        var downloadPrefix = allowedPrefix.TrimEnd('/') + "/releases/download/";
+        var result = new List<GitHubReleaseAsset>();
+        foreach (var item in assetsEl.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object)
+                continue;
+
+            if (item.TryGetProperty("state", out var stateEl)
+                && stateEl.ValueKind == JsonValueKind.String
+                && !string.Equals(stateEl.GetString(), "uploaded", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var name = item.TryGetProperty("name", out var nameEl) && nameEl.ValueKind == JsonValueKind.String
+                ? nameEl.GetString()?.Trim()
+                : null;
+            var downloadUrl = item.TryGetProperty("browser_download_url", out var urlEl) && urlEl.ValueKind == JsonValueKind.String
+                ? urlEl.GetString()?.Trim()
+                : null;
+            if (string.IsNullOrWhiteSpace(name)
+                || name.Contains('/')
+                || name.Contains('\\')
+                || string.IsNullOrWhiteSpace(downloadUrl)
+                || !Uri.TryCreate(downloadUrl, UriKind.Absolute, out var uri)
+                || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+                || !uri.AbsoluteUri.StartsWith(downloadPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            long size = 0;
+            if (item.TryGetProperty("size", out var sizeEl)
+                && sizeEl.ValueKind == JsonValueKind.Number
+                && sizeEl.TryGetInt64(out var parsedSize)
+                && parsedSize > 0)
+            {
+                size = parsedSize;
+            }
+
+            string? digest = null;
+            if (item.TryGetProperty("digest", out var digestEl)
+                && digestEl.ValueKind == JsonValueKind.String
+                && Sha256ChecksumParser.TryParseDigest(digestEl.GetString(), out var parsedDigest))
+            {
+                digest = parsedDigest;
+            }
+
+            result.Add(new GitHubReleaseAsset(name, uri.AbsoluteUri, size, digest));
+        }
+
+        return result;
     }
 
     private static HttpClient CreateDefaultHttpClient()

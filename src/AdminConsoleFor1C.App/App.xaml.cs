@@ -26,6 +26,19 @@ public partial class App : Microsoft.UI.Xaml.Application
 
     internal static IServiceProvider Services { get; private set; } = null!;
     internal static WindowId MainWindowId { get; private set; }
+    private static Window? activeMainWindow;
+
+    internal static void RequestShutdown()
+    {
+        var window = activeMainWindow;
+        if (window is null)
+            return;
+
+        if (window.DispatcherQueue is { } dispatcher && !dispatcher.HasThreadAccess)
+            dispatcher.TryEnqueue(window.Close);
+        else
+            window.Close();
+    }
 
     /// <summary>
     /// Initializes the singleton application object.
@@ -55,6 +68,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         Logger.Info("App", $"Starting {ApplicationVersion.WindowTitle}.");
         _ = Services.GetRequiredService<IAppSettingsStore>();
         _window = new MainWindow();
+        activeMainWindow = _window;
         MainWindowId = _window.AppWindow.Id;
         _window.Closed += OnMainWindowClosed;
         _window.Activate();
@@ -62,6 +76,8 @@ public partial class App : Microsoft.UI.Xaml.Application
 
     private void OnMainWindowClosed(object sender, WindowEventArgs args)
     {
+        if (ReferenceEquals(activeMainWindow, sender))
+            activeMainWindow = null;
         try
         {
             serviceProvider.Dispose();
@@ -93,6 +109,18 @@ public partial class App : Microsoft.UI.Xaml.Application
         });
         services.AddSingleton<IGitHubReleaseChecker>(_ => new GitHubReleaseChecker(
             userAgentVersion: ApplicationVersion.DisplayVersion));
+        services.AddSingleton<IAppUpdater>(_ => new GitHubAppUpdater(
+            applicationDirectory: AppContext.BaseDirectory,
+            updatesDirectory: Path.Combine(localDirectory, "Updates"),
+            userAgentVersion: ApplicationVersion.DisplayVersion,
+            onWarning: static warning => Logger.Warning("AppUpdater", warning)));
+        services.AddSingleton<AppUpdateCoordinator>(sp => new AppUpdateCoordinator(
+            sp.GetRequiredService<IGitHubReleaseChecker>(),
+            sp.GetRequiredService<IAppUpdater>(),
+            sp.GetRequiredService<IAppSettingsStore>(),
+            ApplicationVersion.CurrentVersion,
+            onInfo: static msg => Logger.Info("AppUpdate", msg),
+            onWarning: static msg => Logger.Warning("AppUpdate", msg)));
         services.AddSingleton<IOneCServiceInventory, WindowsOneCServiceInventory>();
         services.AddSingleton<IOneCProcessInventory, WindowsOneCProcessInventory>();
         services.AddSingleton<IOneCAdministrationToolInventory>(sp =>
