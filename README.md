@@ -116,7 +116,7 @@
 
 ### WinGet
 
-Пакет `PlotnikovDL.AdminConsoleFor1C` опубликован в WinGet ([заявка №435995](https://github.com/microsoft/winget-pkgs/pull/435995), обновление `1.2.0` - [заявка №448261](https://github.com/microsoft/winget-pkgs/pull/448261)). Манифесты для **1.4.0** сгенерированы и подготовлены к отправке в `winget-pkgs` (с учётом открытой заявки [№510289](https://github.com/microsoft/winget-pkgs/pull/510289) на `1.3.1`); до обновления каталога используйте EXE или portable ZIP из Releases.
+Пакет `PlotnikovDL.AdminConsoleFor1C` опубликован в WinGet ([заявка №435995](https://github.com/microsoft/winget-pkgs/pull/435995), обновление `1.2.0` - [заявка №448261](https://github.com/microsoft/winget-pkgs/pull/448261)). Обновление **1.4.0** отправлено на проверку в [заявке №510579](https://github.com/microsoft/winget-pkgs/pull/510579) (заявка [№510289](https://github.com/microsoft/winget-pkgs/pull/510289) на `1.3.1` закрыта как заменённая); до его публикации в каталоге используйте EXE или portable ZIP из Releases.
 
 ```powershell
 winget install --id PlotnikovDL.AdminConsoleFor1C --exact
