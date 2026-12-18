@@ -176,11 +176,16 @@
         <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
     </Style>
 
+    <!-- Based on SubtleButtonStyle so transparent icon buttons get standard Fluent hover/pressed fills
+         (including inside clickable SettingsCard) and stay borderless without a fill box when disabled. -->
     <Style
         x:Key="AdminConsoleIconButtonStyle"
+        BasedOn="{StaticResource SubtleButtonStyle}"
         TargetType="Button">
-        <Setter Property="Padding" Value="7" />
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="MinWidth" Value="32" />
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="Padding" Value="6" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
 </ResourceDictionary>
