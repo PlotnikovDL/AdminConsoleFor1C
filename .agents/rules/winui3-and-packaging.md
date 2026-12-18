@@ -20,6 +20,8 @@ description: Особенности WinUI 3, WinUI.TableView, смены тем�
 - В конвертерах значений не вызывать `Application.Current.Resources.TryGetValue(...)` для кистей темы (значение фиксируется по теме ОС) - привязывать `Style` с `{ThemeResource}`.
 - Нажатие встроенной кнопки закрытия `InfoBar` записывает локальное `IsOpen = false` и навсегда перебивает `OneWay`-привязку (панель больше не открывается). Ставить `IsClosable="False"` либо синхронизировать `IsOpen` императивно через `Loaded`/`PropertyChanged` и событие `Closed` (`InfoBarCloseReason.CloseButton`).
 - Прямое присваивание `ToggleButton.IsChecked` в обработчике клика аналогично перебивает `OneWay`-привязку.
+- При переопределении кистей в `ThemeDictionaries` словаря, подключённого после `XamlControlsResources`, тёмная тема WinUI 3 хранится под `x:Key="Default"`. Если не задать явный `x:Key="HighContrast"`, в режиме высокой контрастности WinUI 3 возьмёт `Default` и перебьёт системные цвета тёмными - всегда добавлять явный `<ResourceDictionary x:Key="HighContrast">` с привязкой к динамическим системным цветам (`{ThemeResource SystemColorHighlightTextColor}`, `SystemColorHighlightColor`) по актуальному `generic.xaml` Windows App SDK.
+- Для блокировки полей формы в `ContentDialog` на время операции или после завершения не полагаться на `Panel.IsHitTestVisible = false` (контролы остаются доступны с клавиатуры по `Tab`). Оборачивать форму в `ContentControl` (`IsTabStop="False"`, `HorizontalAlignment="Stretch"`, `HorizontalContentAlignment="Stretch"`) и переключать его `IsEnabled`.
 
 ## Повышение прав, завершение работы, Win32 и сборка
 
@@ -31,3 +33,5 @@ description: Особенности WinUI 3, WinUI.TableView, смены тем�
 - Не ждать синхронно `async`-закрытие канала внутри `Window.Closed` на `DispatcherQueue` UI без `ConfigureAwait(false)` и `Task.Run(...).Wait(timeout)` (риск взаимной блокировки).
 - Win32 `ChangeServiceConfigW`: для gMSA (`DOMAIN\svc$`) передавать `lpPassword = null`, для встроенных учётных записей (`LocalSystem`, `NetworkService`, `LocalService`) - пустую строку `""`.
 - Вспомогательные `AnyCPU`-проекты, собираемые из `Platform=x64`, подключать через `ProjectReference` с `ReferenceOutputAssembly="false" SetPlatform="Platform=AnyCPU"`, а не через `<MSBuild>` в `AfterTargets="Build"` (избегает двойной сборки и `MSB4126`).
+- Для релизов `AdminConsoleFor1C` штатно используется `PublishReadyToRun=False` (задано в `AdminConsoleFor1C.App.csproj` с `1.3.0` для экономии ~50 MB): запускать `scripts\Build-Release.ps1` без переопределения `-PublishReadyToRun`.
+- Скрипт `scripts\Test-ExeInstallation.ps1` принимает только изолированные установщики `AdminConsoleFor1C-InstallationTest-<ver>-win-x64-setup.exe` (собираются через `scripts\Build-ExeInstaller.ps1 -InstallationTest`, не затрагивают `C:\Program Files\AdminConsoleFor1C`) и проверяет хэш только `server-connections.json` - перед запуском отдельно сохранять и восстанавливать `%AppData%\AdminConsoleFor1C\settings.json`.
