@@ -25,7 +25,7 @@
 
 ## Быстрая установка
 
-Через [WinGet](https://github.com/microsoft/winget-pkgs/pulls?q=is%3Apr+PlotnikovDL.AdminConsoleFor1C) (версия **1.4.0** опубликована в [заявке №510579](https://github.com/microsoft/winget-pkgs/pull/510579), обновление **1.5.0** отправляется в каталог):
+Через [WinGet](https://github.com/microsoft/winget-pkgs/pulls?q=is%3Apr+PlotnikovDL.AdminConsoleFor1C) (обновление **1.5.0** подано в [заявке №517539](https://github.com/microsoft/winget-pkgs/pull/517539), версия **1.4.0** опубликована в [заявке №510579](https://github.com/microsoft/winget-pkgs/pull/510579)):
 
 ```powershell
 winget install --id PlotnikovDL.AdminConsoleFor1C --exact
@@ -183,7 +183,7 @@ winget install --id PlotnikovDL.AdminConsoleFor1C --exact
 
 ### WinGet
 
-Пакет `PlotnikovDL.AdminConsoleFor1C` опубликован в WinGet ([заявка №435995](https://github.com/microsoft/winget-pkgs/pull/435995), `1.2.0` - [№448261](https://github.com/microsoft/winget-pkgs/pull/448261), `1.4.0` - [№510579](https://github.com/microsoft/winget-pkgs/pull/510579)). Обновление **1.5.0** отправляется в каталог `microsoft/winget-pkgs`.
+Пакет `PlotnikovDL.AdminConsoleFor1C` опубликован в WinGet ([заявка №435995](https://github.com/microsoft/winget-pkgs/pull/435995), `1.2.0` - [№448261](https://github.com/microsoft/winget-pkgs/pull/448261), `1.4.0` - [№510579](https://github.com/microsoft/winget-pkgs/pull/510579)). Обновление **1.5.0** подано в [заявке №517539](https://github.com/microsoft/winget-pkgs/pull/517539).
 
 ```powershell
 winget install --id PlotnikovDL.AdminConsoleFor1C --exact
