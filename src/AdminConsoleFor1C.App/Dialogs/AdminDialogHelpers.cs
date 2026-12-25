@@ -4,6 +4,8 @@ using AdminConsoleFor1C.App.ViewModels;
 using AdminConsoleFor1C.Application.Services;
 using AdminConsoleFor1C.Core.Administration;
 using AdminConsoleFor1C.Core.Settings;
+using FluentIcons.Common;
+using FluentIcons.WinUI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -266,6 +268,188 @@ internal static class AdminDialogHelpers
             DefaultButton = ContentDialogButton.Close
         };
         return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+
+    public static async Task<bool> ConfirmRemoveServerConnectionAsync(
+        XamlRoot xamlRoot,
+        ServerConnectionItemViewModel target,
+        Func<Guid, Task> removeByIdAsync)
+    {
+        ArgumentNullException.ThrowIfNull(xamlRoot);
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(removeByIdAsync);
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = xamlRoot,
+            RequestedTheme = ResolveTheme(xamlRoot),
+            Title = "Удалить подключение?",
+            Content = $"{target.Name}\n{target.AddressText}\n\nБудет удалена только запись в этой консоли."
+                + (target.LocalService is null ? string.Empty : " Локальная служба продолжит отображаться автоматически."),
+            PrimaryButtonText = "Удалить подключение",
+            CloseButtonText = "Отмена",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+            return false;
+
+        await removeByIdAsync(target.Profile.Id);
+        return true;
+    }
+
+    public static void PopulateServerConnectionMenu(
+        MenuFlyout flyout,
+        IReadOnlyList<ServerConnectionItemViewModel> connections,
+        ServerConnectionItemViewModel? selectedServer,
+        bool canEdit,
+        Func<Task> refreshAllAsync,
+        Func<OneCServerConnectionProfile?, Task> editServerAsync,
+        Func<ServerConnectionItemViewModel, Task> removeServerAsync,
+        Action<string?> navigateToServices)
+    {
+        ArgumentNullException.ThrowIfNull(flyout);
+        ArgumentNullException.ThrowIfNull(connections);
+        ArgumentNullException.ThrowIfNull(refreshAllAsync);
+        ArgumentNullException.ThrowIfNull(editServerAsync);
+        ArgumentNullException.ThrowIfNull(removeServerAsync);
+        ArgumentNullException.ThrowIfNull(navigateToServices);
+
+        flyout.Items.Clear();
+
+        var refreshAllItem = new MenuFlyoutItem
+        {
+            Text = "Обновить все серверы",
+            Icon = new FluentIcon { Icon = Icon.ArrowClockwise, IconSize = IconSize.Size16 },
+            IsEnabled = canEdit
+        };
+        refreshAllItem.Click += async (_, _) => await refreshAllAsync();
+        flyout.Items.Add(refreshAllItem);
+
+        var addServerItem = new MenuFlyoutItem
+        {
+            Text = "Добавить сервер…",
+            Icon = new FluentIcon { Icon = Icon.Add, IconSize = IconSize.Size16 },
+            IsEnabled = canEdit
+        };
+        addServerItem.Click += async (_, _) => await editServerAsync(null);
+        flyout.Items.Add(addServerItem);
+
+        flyout.Items.Add(new MenuFlyoutSeparator());
+
+        if (selectedServer is not null)
+        {
+            var editSelectedItem = new MenuFlyoutItem
+            {
+                Text = $"Изменить «{selectedServer.Name}»…",
+                Icon = new FluentIcon { Icon = Icon.Edit, IconSize = IconSize.Size16 },
+                IsEnabled = canEdit
+            };
+            editSelectedItem.Click += async (_, _) => await editServerAsync(selectedServer.Profile);
+            flyout.Items.Add(editSelectedItem);
+
+            if (!selectedServer.IsDiscovered)
+            {
+                var removeSelectedItem = new MenuFlyoutItem
+                {
+                    Text = $"Удалить «{selectedServer.Name}»…",
+                    Icon = new FluentIcon { Icon = Icon.Delete, IconSize = IconSize.Size16 },
+                    IsEnabled = canEdit
+                };
+                removeSelectedItem.Click += async (_, _) => await removeServerAsync(selectedServer);
+                flyout.Items.Add(removeSelectedItem);
+            }
+
+            if (selectedServer.LocalService is { } localService)
+            {
+                var openServiceItem = new MenuFlyoutItem
+                {
+                    Text = "Перейти к службе Windows…",
+                    Icon = new FluentIcon { Icon = Icon.Server, IconSize = IconSize.Size16 }
+                };
+                openServiceItem.Click += (_, _) => navigateToServices(localService.Name);
+                flyout.Items.Add(openServiceItem);
+            }
+
+            return;
+        }
+
+        var savedConnections = ServerConnectionPresentation.OrderForDisplay(
+                connections.Where(static c => !c.IsDiscovered),
+                static c => c.Profile,
+                static c => c.LocalService is not null,
+                Environment.MachineName)
+            .OrderBy(static c => string.IsNullOrWhiteSpace(c.Error) ? 1 : 0)
+            .ToArray();
+
+        if (savedConnections.Length == 1)
+        {
+            var saved = savedConnections[0];
+            var editSavedItem = new MenuFlyoutItem
+            {
+                Text = $"Изменить «{saved.Name}»…",
+                Icon = new FluentIcon { Icon = Icon.Edit, IconSize = IconSize.Size16 },
+                IsEnabled = canEdit
+            };
+            editSavedItem.Click += async (_, _) => await editServerAsync(saved.Profile);
+            flyout.Items.Add(editSavedItem);
+
+            var removeSavedItem = new MenuFlyoutItem
+            {
+                Text = $"Удалить «{saved.Name}»…",
+                Icon = new FluentIcon { Icon = Icon.Delete, IconSize = IconSize.Size16 },
+                IsEnabled = canEdit
+            };
+            removeSavedItem.Click += async (_, _) => await removeServerAsync(saved);
+            flyout.Items.Add(removeSavedItem);
+        }
+        else if (savedConnections.Length > 1)
+        {
+            var editSubMenu = new MenuFlyoutSubItem
+            {
+                Text = "Изменить сохранённый сервер",
+                Icon = new FluentIcon { Icon = Icon.Edit, IconSize = IconSize.Size16 },
+                IsEnabled = canEdit
+            };
+            var removeSubMenu = new MenuFlyoutSubItem
+            {
+                Text = "Удалить сохранённый сервер",
+                Icon = new FluentIcon { Icon = Icon.Delete, IconSize = IconSize.Size16 },
+                IsEnabled = canEdit
+            };
+
+            foreach (var saved in savedConnections)
+            {
+                var target = saved;
+                var label = string.IsNullOrWhiteSpace(target.Error)
+                    ? target.Name
+                    : $"{target.Name} · ошибка подключения";
+
+                var editItem = new MenuFlyoutItem { Text = label, IsEnabled = canEdit };
+                editItem.Click += async (_, _) => await editServerAsync(target.Profile);
+                editSubMenu.Items.Add(editItem);
+
+                var removeItem = new MenuFlyoutItem { Text = label, IsEnabled = canEdit };
+                removeItem.Click += async (_, _) => await removeServerAsync(target);
+                removeSubMenu.Items.Add(removeItem);
+            }
+
+            flyout.Items.Add(editSubMenu);
+            flyout.Items.Add(removeSubMenu);
+        }
+
+        if (connections.Any(static c => c.LocalService is not null))
+        {
+            if (savedConnections.Length > 0)
+                flyout.Items.Add(new MenuFlyoutSeparator());
+
+            var manageServicesItem = new MenuFlyoutItem
+            {
+                Text = "Управление локальными службами…",
+                Icon = new FluentIcon { Icon = Icon.Server, IconSize = IconSize.Size16 }
+            };
+            manageServicesItem.Click += (_, _) => navigateToServices(null);
+            flyout.Items.Add(manageServicesItem);
+        }
     }
 
     // WinUI.TableView 1.4.1 omits non-TableViewBoundColumn columns (including TableViewTemplateColumn)

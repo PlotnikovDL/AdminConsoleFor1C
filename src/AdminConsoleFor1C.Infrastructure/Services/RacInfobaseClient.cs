@@ -118,6 +118,11 @@ public sealed partial class RacInfobaseClient(IOneCRasSessionFactory factory) : 
                 ?? throw new InvalidOperationException("Сервер не вернул сведения об информационной базе.");
             return parsed with { ClusterUuid = target.ClusterUuid, HasDetailedInfo = true };
         }
+        catch (RacCommandFailedException ex) when (!ex.HasDiagnosticOutput)
+        {
+            throw new InvalidOperationException(
+                $"Кластер 1С не вернул параметры базы (rac завершился с кодом {ex.ExitCode} без текста ошибки). Обычно это означает, что на кластере не запущен рабочий процесс rphost.exe.");
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         { throw new InvalidOperationException(SecretRedactor.Redact(ex.Message, clusterPassword, infobasePassword)); }
     }

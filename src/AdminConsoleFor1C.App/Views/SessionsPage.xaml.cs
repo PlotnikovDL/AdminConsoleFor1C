@@ -55,10 +55,12 @@ public sealed partial class SessionsPage : Page, ISectionShortcutHandler
             viewModel.SessionsRebuilding += ViewModel_SessionsRebuilding;
             viewModel.SessionsRebuilt += ViewModel_SessionsRebuilt;
             SyncMessageInfoBar();
+            UpdateResponsiveWorkspace();
             await viewModel.ActivateAsync();
             if (!isPageActive || generation != activationGeneration) return;
             timer.Start();
             UpdateSelection();
+            UpdateWorkspaceHeight();
         };
         Unloaded += (_, _) =>
         {
@@ -90,6 +92,40 @@ public sealed partial class SessionsPage : Page, ISectionShortcutHandler
 
     private void SettingsStore_SettingsChanged(object? sender, AppSettings settings)
         => DispatcherQueue?.TryEnqueue(() => ApplySettings(settings));
+
+    private void WorkspaceScroll_SizeChanged(object sender, SizeChangedEventArgs e)
+        => UpdateResponsiveWorkspace();
+
+    private void WorkspaceHeaderStack_SizeChanged(object sender, SizeChangedEventArgs e)
+        => UpdateWorkspaceHeight();
+
+    private void UpdateResponsiveWorkspace()
+    {
+        if (WorkspaceScroll is not null && SessionDetailsPane is not null && WorkspaceScroll.ActualWidth > 0)
+        {
+            var width = WorkspaceScroll.ActualWidth;
+            var desiredPaneWidth = width < 880
+                ? Math.Max(280d, Math.Min(330d, Math.Floor(width * 0.45)))
+                : 390d;
+            if (Math.Abs(SessionDetailsPane.Width - desiredPaneWidth) >= 1d)
+                SessionDetailsPane.Width = desiredPaneWidth;
+        }
+        UpdateWorkspaceHeight();
+    }
+
+    // Keep a finite height inside ScrollViewer so WinUI.TableView stays virtualized on normal windows,
+    // while compact windows (e.g. 800x600) or expanded error bars scroll instead of collapsing the table onto headers.
+    private void UpdateWorkspaceHeight()
+    {
+        if (WorkspaceScroll is null || WorkspaceContentGrid is null || WorkspaceHeaderStack is null) return;
+        var viewport = WorkspaceScroll.ViewportHeight > 0 ? WorkspaceScroll.ViewportHeight : WorkspaceScroll.ActualHeight;
+        if (viewport <= 0 || !double.IsFinite(viewport)) return;
+        var footerHeight = WorkspaceFooter is { ActualHeight: > 0 } ? WorkspaceFooter.ActualHeight : 38d;
+        var minBodyHeight = viewModel.HasDetailsSession ? 260d : 180d;
+        var target = Math.Max(viewport, WorkspaceHeaderStack.ActualHeight + footerHeight + minBodyHeight);
+        if (double.IsNaN(WorkspaceContentGrid.Height) || Math.Abs(WorkspaceContentGrid.Height - target) >= 1d)
+            WorkspaceContentGrid.Height = target;
+    }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
@@ -148,6 +184,8 @@ public sealed partial class SessionsPage : Page, ISectionShortcutHandler
     {
         if (e.PropertyName is null or nameof(SessionsPageViewModel.HasMessage))
             SyncMessageInfoBar();
+        if (e.PropertyName is null or nameof(SessionsPageViewModel.HasDetailsSession))
+            UpdateWorkspaceHeight();
         if (!restoringSelection) UpdateSelection();
     }
 
@@ -389,12 +427,21 @@ public sealed partial class SessionsPage : Page, ISectionShortcutHandler
         EmptyState.Text = viewModel.EmptyStateText;
     }
 
-    private async void AddConnection_Click(object sender, RoutedEventArgs e) => await EditConnectionAsync(null);
-
-    private async void EditConnection_Click(object sender, RoutedEventArgs e)
+    private void ConnectionFlyout_Opening(object? sender, object e)
     {
-        if (viewModel.SelectedConnection is { } selected) await EditConnectionAsync(selected.Profile);
+        if (sender is not MenuFlyout flyout) return;
+        AdminDialogHelpers.PopulateServerConnectionMenu(
+            flyout,
+            viewModel.Connections,
+            viewModel.SelectedConnection,
+            viewModel.CanEdit,
+            () => viewModel.RefreshAllCommand.ExecuteAsync(null),
+            EditConnectionAsync,
+            RemoveConnectionAsync,
+            serviceName => navigationService.NavigateToAgents(serviceName));
     }
+
+    private async void AddConnection_Click(object sender, RoutedEventArgs e) => await EditConnectionAsync(null);
 
     private async Task EditConnectionAsync(OneCServerConnectionProfile? profile)
     {
@@ -414,24 +461,13 @@ public sealed partial class SessionsPage : Page, ISectionShortcutHandler
         finally { dialogOpen = false; }
     }
 
-    private async void RemoveConnection_Click(object sender, RoutedEventArgs e)
+    private async Task RemoveConnectionAsync(ServerConnectionItemViewModel target)
     {
-        if (dialogOpen || !viewModel.CanRemoveSelected || viewModel.SelectedConnection is not { } selected) return;
+        if (dialogOpen || !viewModel.CanEdit || target.IsDiscovered) return;
         dialogOpen = true;
         try
         {
-            var dialog = new ContentDialog
-            {
-                XamlRoot = XamlRoot,
-                RequestedTheme = AdminDialogHelpers.ResolveTheme(XamlRoot),
-                Title = "Удалить подключение?",
-                Content = $"{selected.Name}\n{selected.AddressText}\n\nБудет удалена только запись в этой консоли."
-                    + (selected.LocalService is null ? "" : " Локальная служба продолжит отображаться автоматически."),
-                PrimaryButtonText = "Удалить подключение",
-                CloseButtonText = "Отмена",
-                DefaultButton = ContentDialogButton.Close
-            };
-            if (await dialog.ShowAsync() == ContentDialogResult.Primary) await viewModel.RemoveSelectedAsync();
+            await AdminDialogHelpers.ConfirmRemoveServerConnectionAsync(XamlRoot, target, viewModel.RemoveConnectionByIdAsync);
         }
         finally { dialogOpen = false; }
     }

@@ -68,13 +68,43 @@
                     <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
                         <StackPanel Spacing="10">
                             <TextBlock Text="Подключение к целевой СУБД" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="0.95*" />
+                                    <ColumnDefinition Width="1.05*" />
+                                    <ColumnDefinition Width="1.05*" />
+                                </Grid.ColumnDefinitions>
+                                <ComboBox
+                                    x:Name="DbmsKindComboBox"
+                                    Header="СУБД"
+                                    HorizontalAlignment="Stretch"
+                                    SelectionChanged="DbmsKindComboBox_SelectionChanged"
+                                    AutomationProperties.AutomationId="RestoreDbmsCombo">
+                                    <ComboBoxItem Tag="mssql" Content="MS SQL Server" />
+                                    <ComboBoxItem Tag="pgsql" Content="PostgreSQL" />
+                                </ComboBox>
+                                <TextBox
+                                    x:Name="DbServerBox"
+                                    Grid.Column="1"
+                                    Header="Сервер СУБД"
+                                    PlaceholderText="Например, localhost"
+                                    TextChanged="DbTargetField_Changed"
+                                    AutomationProperties.AutomationId="RestoreDbServerBox" />
+                                <TextBox
+                                    x:Name="DbNameBox"
+                                    Grid.Column="2"
+                                    Header="Имя базы в СУБД"
+                                    PlaceholderText="Имя БД на сервере"
+                                    TextChanged="DbTargetField_Changed"
+                                    AutomationProperties.AutomationId="RestoreDbNameBox" />
+                            </Grid>
                             <CheckBox x:Name="WindowsAuthCheck" Content="Windows-аутентификация (текущий пользователь)" Click="AuthOption_Changed" />
                             <Grid x:Name="SqlCredsGrid" ColumnSpacing="10">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <TextBox x:Name="DbUserBox" Header="Пользователь СУБД" TextChanged="AuthField_Changed" />
+                                <TextBox x:Name="DbUserBox" Header="Пользователь СУБД" TextChanged="DbTargetField_Changed" />
                                 <PasswordBox x:Name="DbPasswordBox" Grid.Column="1" Header="Пароль СУБД" />
                             </Grid>
                             <CheckBox x:Name="TrustCertCheck" Content="Доверять сертификату сервера (TrustServerCertificate)" IsChecked="True" Click="AuthOption_Changed" />

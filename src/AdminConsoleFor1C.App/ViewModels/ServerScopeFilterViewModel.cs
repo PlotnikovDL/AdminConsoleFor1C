@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using AdminConsoleFor1C.Application.Services;
 using AdminConsoleFor1C.Core.Administration;
+using AdminConsoleFor1C.Core.Collections;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AdminConsoleFor1C.App.ViewModels;
@@ -148,13 +149,22 @@ public sealed partial class ServerScopeFilterViewModel : ObservableObject
         synchronizingSelection = true;
         try
         {
-            ConnectionFilters.Clear();
-            ConnectionFilters.Add(CreateAllServersFilter());
+            var desiredConnections = new List<ServerConnectionFilter>(connections.Count + 1)
+            {
+                CreateAllServersFilter()
+            };
             foreach (var connection in ServerConnectionPresentation.OrderForDisplay(connections,
                 static c => c.Profile, static c => c.LocalService is not null || c.IsDiscovered, machineName))
             {
-                ConnectionFilters.Add(new(connection.Profile.Id, connection.Name, connection, allServersDescription));
+                desiredConnections.Add(new(connection.Profile.Id, connection.Name, connection, allServersDescription));
             }
+            ObservableCollectionReconciler.SyncByKey(
+                ConnectionFilters,
+                desiredConnections,
+                static f => f.Id?.ToString("N") ?? "all",
+                static (a, b) => a.HasSamePresentation(b),
+                StringComparer.OrdinalIgnoreCase);
+
             ConnectionFilter = ConnectionFilters.FirstOrDefault(f => f.Id == selectedId) ?? ConnectionFilters[0];
             SelectedConnection = connections.FirstOrDefault(c => c.Profile.Id == ConnectionFilter.Id);
             ApplyPendingServer();
@@ -197,8 +207,7 @@ public sealed partial class ServerScopeFilterViewModel : ObservableObject
     private void RebuildClusterFiltersCore()
     {
         var selected = SelectedCluster;
-        Clusters.Clear();
-        Clusters.Add(ServerClusterFilter.All);
+        var desiredClusters = new List<ServerClusterFilter> { ServerClusterFilter.All };
         foreach (var choice in ScopedClusters()
             .Select(c => new ServerClusterFilter(c.Connection.Profile.Id, c.Cluster.Uuid, c.Cluster.NameText,
                 ServerDataScopePresentation.ClusterDetails(c.Connection.Profile, c.Cluster), c.Cluster.AddressText))
@@ -206,17 +215,24 @@ public sealed partial class ServerScopeFilterViewModel : ObservableObject
             .OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(c => c.Details, StringComparer.CurrentCultureIgnoreCase))
         {
-            Clusters.Add(choice);
+            desiredClusters.Add(choice);
         }
+
+        var hasSelectedMatch = selected is { IsAll: false }
+            && desiredClusters.Any(c => c.ServerId == selected.ServerId && UuidEquals(c.ClusterUuid, selected.ClusterUuid));
+        if (!hasSelectedMatch && selected is { IsAll: false } && latestIsUnavailable(selected.ServerId, selected.ClusterUuid, true))
+            desiredClusters.Add(selected);
+
+        ObservableCollectionReconciler.SyncByKey(
+            Clusters,
+            desiredClusters,
+            static c => c.IsAll ? "all" : $"{c.ServerId:N}|{c.ClusterUuid?.ToUpperInvariant()}",
+            EqualityComparer<ServerClusterFilter>.Default.Equals,
+            StringComparer.Ordinal);
 
         var matching = selected is { IsAll: false }
             ? Clusters.FirstOrDefault(c => c.ServerId == selected.ServerId && UuidEquals(c.ClusterUuid, selected.ClusterUuid))
             : ServerClusterFilter.All;
-        if (matching is null && selected is { IsAll: false } && latestIsUnavailable(selected.ServerId, selected.ClusterUuid, true))
-        {
-            Clusters.Add(selected);
-            matching = selected;
-        }
         SelectedCluster = matching ?? ServerClusterFilter.All;
 
         if (hasPendingScope && pendingClusterUuid is not null)
@@ -252,8 +268,7 @@ public sealed partial class ServerScopeFilterViewModel : ObservableObject
     private void RebuildInfobaseFiltersCore()
     {
         var selected = InfobaseFilter;
-        InfobaseFilters.Clear();
-        InfobaseFilters.Add(ServerInfobaseFilter.All);
+        var desiredInfobases = new List<ServerInfobaseFilter> { ServerInfobaseFilter.All };
         foreach (var choice in ScopedClusters()
             .Where(c => MatchesCluster(c.Connection.Profile.Id, c.Cluster.Uuid))
             .SelectMany(c =>
@@ -274,21 +289,32 @@ public sealed partial class ServerScopeFilterViewModel : ObservableObject
             .OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(c => c.Details, StringComparer.CurrentCultureIgnoreCase))
         {
-            InfobaseFilters.Add(choice);
+            desiredInfobases.Add(choice);
         }
+
+        var hasSelectedMatch = selected is { IsAll: false }
+            && desiredInfobases.Any(f => f.ServerId == selected.ServerId
+                && UuidEquals(f.ClusterUuid, selected.ClusterUuid)
+                && UuidEquals(f.InfobaseUuid, selected.InfobaseUuid));
+        if (!hasSelectedMatch && selected is { IsAll: false }
+            && MatchesCluster(selected.ServerId!.Value, selected.ClusterUuid)
+            && latestIsUnavailable(selected.ServerId, selected.ClusterUuid, false))
+        {
+            desiredInfobases.Add(selected);
+        }
+
+        ObservableCollectionReconciler.SyncByKey(
+            InfobaseFilters,
+            desiredInfobases,
+            static f => f.IsAll ? "all" : $"{f.ServerId:N}|{f.ClusterUuid?.ToUpperInvariant()}|{f.InfobaseUuid?.ToUpperInvariant()}",
+            EqualityComparer<ServerInfobaseFilter>.Default.Equals,
+            StringComparer.Ordinal);
 
         var matching = selected is { IsAll: false }
             ? InfobaseFilters.FirstOrDefault(f => f.ServerId == selected.ServerId
                 && UuidEquals(f.ClusterUuid, selected.ClusterUuid)
                 && UuidEquals(f.InfobaseUuid, selected.InfobaseUuid))
             : ServerInfobaseFilter.All;
-        if (matching is null && selected is { IsAll: false }
-            && MatchesCluster(selected.ServerId!.Value, selected.ClusterUuid)
-            && latestIsUnavailable(selected.ServerId, selected.ClusterUuid, false))
-        {
-            InfobaseFilters.Add(selected);
-            matching = selected;
-        }
         InfobaseFilter = matching ?? ServerInfobaseFilter.All;
 
         if (hasPendingScope && pendingInfobaseUuid is not null)

@@ -47,6 +47,33 @@ public sealed record OneCWorkingProcessInfo
     public IReadOnlyDictionary<string, string> Properties { get; init; } =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+    public bool HasSameContent(OneCWorkingProcessInfo? other)
+    {
+        if (ReferenceEquals(this, other)) return true;
+        if (other is null) return false;
+
+        return string.Equals(Uuid, other.Uuid, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Host, other.Host, StringComparison.Ordinal)
+            && Port == other.Port
+            && Pid == other.Pid
+            && TurnedOn == other.TurnedOn
+            && Running == other.Running
+            && string.Equals(StartedAt, other.StartedAt, StringComparison.Ordinal)
+            && string.Equals(Use, other.Use, StringComparison.Ordinal)
+            && AvailablePerformance == other.AvailablePerformance
+            && Capacity == other.Capacity
+            && Connections == other.Connections
+            && MemorySizeKb == other.MemorySizeKb
+            && MemoryExcessTimeSec == other.MemoryExcessTimeSec
+            && SelectionSize == other.SelectionSize
+            && Nullable.Equals(AvgCallTimeSec, other.AvgCallTimeSec)
+            && Nullable.Equals(AvgDbCallTimeSec, other.AvgDbCallTimeSec)
+            && Nullable.Equals(AvgLockCallTimeSec, other.AvgLockCallTimeSec)
+            && Nullable.Equals(AvgServerCallTimeSec, other.AvgServerCallTimeSec)
+            && Nullable.Equals(AvgThreads, other.AvgThreads)
+            && Reserve == other.Reserve;
+    }
+
     public string AddressText => Host is null || Port is null ? "-" : $"{Host}:{Port}";
 
     public static OneCWorkingProcessInfo FromProperties(IReadOnlyDictionary<string, string> properties)

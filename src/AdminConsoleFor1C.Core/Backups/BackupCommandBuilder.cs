@@ -39,6 +39,188 @@ public static partial class BackupCommandBuilder
         _ => string.IsNullOrWhiteSpace(rawDbms) ? "-" : rawDbms.Trim()
     };
 
+    public static string? FormatRacDbmsCode(BackupDbmsKind kind, string? rawDbms = null) => kind switch
+    {
+        BackupDbmsKind.MsSqlServer => "MSSQLServer",
+        BackupDbmsKind.PostgreSql => "PostgreSQL",
+        _ => string.IsNullOrWhiteSpace(rawDbms) ? null : rawDbms.Trim()
+    };
+
+    public static (OneCInfobaseSummaryInfo Details, string? FallbackSource) ResolveBestKnownInfobaseDetails(
+        Guid serverConnectionId,
+        string? serverName,
+        string? serverHost,
+        OneCInfobaseSummaryInfo baseInfo,
+        IEnumerable<BackupJobProfile>? savedJobs,
+        IEnumerable<BackupHistoryEntry>? historyEntries)
+    {
+        ArgumentNullException.ThrowIfNull(baseInfo);
+
+        var hasLiveDbTarget = !string.IsNullOrWhiteSpace(baseInfo.DbServer)
+            && !string.IsNullOrWhiteSpace(baseInfo.DbName);
+        if (hasLiveDbTarget && !string.IsNullOrWhiteSpace(baseInfo.Dbms))
+            return (baseInfo with { HasDetailedInfo = true }, null);
+
+        if (savedJobs is not null)
+        {
+            foreach (var job in savedJobs.OrderByDescending(static j => j.UpdatedAtUtc))
+            {
+                if (!MatchesServer(serverConnectionId, serverName, serverHost, job.Target.ServerConnectionId, job.Target.ServerName, job.Target.Host))
+                    continue;
+                if (!MatchesInfobase(baseInfo.Uuid, baseInfo.Name, job.Target.InfobaseUuid, job.Target.InfobaseName))
+                    continue;
+
+                var jobKind = job.Target.DbmsKind != BackupDbmsKind.Unknown
+                    ? job.Target.DbmsKind
+                    : ParseDbmsKind(job.Target.Dbms);
+                if (jobKind == BackupDbmsKind.Unknown
+                    || string.IsNullOrWhiteSpace(job.Target.DbServer)
+                    || string.IsNullOrWhiteSpace(job.Target.DbName))
+                {
+                    continue;
+                }
+
+                var enriched = baseInfo with
+                {
+                    Dbms = FormatRacDbmsCode(jobKind, job.Target.Dbms),
+                    DbServer = job.Target.DbServer.Trim(),
+                    DbName = job.Target.DbName.Trim(),
+                    DbUser = !string.IsNullOrWhiteSpace(job.EffectiveDbUser) ? job.EffectiveDbUser : baseInfo.DbUser,
+                    HasDetailedInfo = true
+                };
+                return (enriched, "профиля сохранённого задания");
+            }
+        }
+
+        if (historyEntries is not null)
+        {
+            foreach (var entry in historyEntries.OrderByDescending(static e => e.FinishedAtUtc))
+            {
+                if (!MatchesServer(serverConnectionId, serverName, serverHost, entry.ServerConnectionId, entry.ServerName, serverHostCandidate: null))
+                    continue;
+                if (!MatchesInfobase(baseInfo.Uuid, baseInfo.Name, entry.InfobaseUuid, entry.InfobaseName))
+                    continue;
+
+                if (entry.DbmsKind == BackupDbmsKind.Unknown
+                    || string.IsNullOrWhiteSpace(entry.DbServer)
+                    || string.IsNullOrWhiteSpace(entry.DbName))
+                {
+                    continue;
+                }
+
+                var enriched = baseInfo with
+                {
+                    Dbms = FormatRacDbmsCode(entry.DbmsKind),
+                    DbServer = entry.DbServer.Trim(),
+                    DbName = entry.DbName.Trim(),
+                    DbUser = !string.IsNullOrWhiteSpace(entry.DbUser) ? entry.DbUser.Trim() : baseInfo.DbUser,
+                    HasDetailedInfo = true
+                };
+                return (enriched, "журнала прошлых копий");
+            }
+        }
+
+        return (baseInfo, null);
+    }
+
+    public static (BackupDbmsKind DbmsKind, string DbServer, string? DbUser) SuggestServerDbDefaults(
+        Guid serverConnectionId,
+        string? serverName,
+        string? serverHost,
+        IEnumerable<OneCInfobaseSummaryInfo>? siblingLiveDetails,
+        IEnumerable<BackupJobProfile>? savedJobs,
+        IEnumerable<BackupHistoryEntry>? historyEntries)
+    {
+        if (siblingLiveDetails is not null)
+        {
+            foreach (var sibling in siblingLiveDetails)
+            {
+                var kind = ParseDbmsKind(sibling.Dbms);
+                if (kind is BackupDbmsKind.MsSqlServer or BackupDbmsKind.PostgreSql
+                    && !string.IsNullOrWhiteSpace(sibling.DbServer))
+                {
+                    return (kind, sibling.DbServer.Trim(), string.IsNullOrWhiteSpace(sibling.DbUser) ? null : sibling.DbUser.Trim());
+                }
+            }
+        }
+
+        if (savedJobs is not null)
+        {
+            foreach (var job in savedJobs.OrderByDescending(static j => j.UpdatedAtUtc))
+            {
+                if (!MatchesServer(serverConnectionId, serverName, serverHost, job.Target.ServerConnectionId, job.Target.ServerName, job.Target.Host))
+                    continue;
+                var kind = job.Target.DbmsKind != BackupDbmsKind.Unknown
+                    ? job.Target.DbmsKind
+                    : ParseDbmsKind(job.Target.Dbms);
+                if (kind is BackupDbmsKind.MsSqlServer or BackupDbmsKind.PostgreSql
+                    && !string.IsNullOrWhiteSpace(job.Target.DbServer))
+                {
+                    var user = !string.IsNullOrWhiteSpace(job.EffectiveDbUser) ? job.EffectiveDbUser : null;
+                    return (kind, job.Target.DbServer.Trim(), user);
+                }
+            }
+        }
+
+        if (historyEntries is not null)
+        {
+            foreach (var entry in historyEntries.OrderByDescending(static e => e.FinishedAtUtc))
+            {
+                if (!MatchesServer(serverConnectionId, serverName, serverHost, entry.ServerConnectionId, entry.ServerName, serverHostCandidate: null))
+                    continue;
+                if (entry.DbmsKind is BackupDbmsKind.MsSqlServer or BackupDbmsKind.PostgreSql
+                    && !string.IsNullOrWhiteSpace(entry.DbServer))
+                {
+                    return (entry.DbmsKind, entry.DbServer.Trim(), string.IsNullOrWhiteSpace(entry.DbUser) ? null : entry.DbUser.Trim());
+                }
+            }
+        }
+
+        return (BackupDbmsKind.MsSqlServer, string.IsNullOrWhiteSpace(serverHost) ? "localhost" : serverHost.Trim(), null);
+    }
+
+    private static bool MatchesServer(
+        Guid serverConnectionId,
+        string? serverName,
+        string? serverHost,
+        Guid candidateConnectionId,
+        string? candidateServerName,
+        string? serverHostCandidate)
+    {
+        if (serverConnectionId != Guid.Empty && candidateConnectionId == serverConnectionId)
+            return true;
+        if (!string.IsNullOrWhiteSpace(serverName)
+            && !string.IsNullOrWhiteSpace(candidateServerName)
+            && string.Equals(serverName.Trim(), candidateServerName.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        if (!string.IsNullOrWhiteSpace(serverHost)
+            && !string.IsNullOrWhiteSpace(serverHostCandidate)
+            && string.Equals(serverHost.Trim(), serverHostCandidate.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        return false;
+    }
+
+    private static bool MatchesInfobase(
+        string? uuid,
+        string? name,
+        string? candidateUuid,
+        string? candidateName)
+    {
+        if (!string.IsNullOrWhiteSpace(uuid)
+            && !string.IsNullOrWhiteSpace(candidateUuid)
+            && string.Equals(uuid.Trim(), candidateUuid.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        return !string.IsNullOrWhiteSpace(name)
+            && !string.IsNullOrWhiteSpace(candidateName)
+            && string.Equals(name.Trim(), candidateName.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
     public static BackupArtifactFormat DetectArtifactFormat(string? filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath))
@@ -606,6 +788,9 @@ public static partial class BackupCommandBuilder
 
     public static string BuildDatabaseCredentialKey(BackupDbmsKind dbms, string? dbServer, string? dbName, string? dbUser)
         => $"{dbms}|{(dbServer ?? string.Empty).Trim().ToLowerInvariant()}|{(dbName ?? string.Empty).Trim().ToLowerInvariant()}|{(dbUser ?? string.Empty).Trim().ToLowerInvariant()}";
+
+    public static string BuildInfobaseAdminCredentialKey(Guid serverConnectionId, string? clusterUuid, string? infobaseUuid, string? userName)
+        => $"OneCAdmin|{serverConnectionId:N}|{(clusterUuid ?? string.Empty).Trim().ToUpperInvariant()}|{(infobaseUuid ?? string.Empty).Trim().ToUpperInvariant()}|{(userName ?? string.Empty).Trim().ToLowerInvariant()}";
 
     [GeneratedRegex(@"\bport\s*=\s*(?<port>\d+)\s*;?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex PgPortParamRegex();

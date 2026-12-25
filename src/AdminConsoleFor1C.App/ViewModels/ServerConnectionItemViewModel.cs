@@ -159,6 +159,17 @@ public sealed record ServerSessionRow(OneCServerConnectionProfile Profile, strin
     public OneCSessionTarget Target => new(Profile.Id, ClusterUuid, Session);
     public override string ToString() => ConfirmationText;
 
+    public bool HasSamePresentation(ServerSessionRow? other)
+    {
+        if (ReferenceEquals(this, other)) return true;
+        if (other is null) return false;
+        return Profile == other.Profile
+            && string.Equals(ClusterUuid, other.ClusterUuid, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(ClusterName, other.ClusterName, StringComparison.Ordinal)
+            && string.Equals(InfobaseName, other.InfobaseName, StringComparison.Ordinal)
+            && Session.HasSameContent(other.Session);
+    }
+
     public string BuildSummaryText() => string.Join(Environment.NewLine,
         $"Пользователь: {UserName}",
         $"База: {InfobaseName}",
@@ -254,4 +265,15 @@ public sealed record ServerConnectionFilter(Guid? Id, string Name, ServerConnect
     public string Details => Connection?.AddressText ?? ScopeDescription;
     public string SelectionText => Connection is null ? Name : $"{Name} · {Connection.Profile.PlatformVersion}";
     public override string ToString() => Name;
+
+    public bool HasSamePresentation(ServerConnectionFilter? other)
+    {
+        if (ReferenceEquals(this, other)) return true;
+        if (other is null) return false;
+        return Id == other.Id
+            && string.Equals(Name, other.Name, StringComparison.Ordinal)
+            && string.Equals(Details, other.Details, StringComparison.Ordinal)
+            && string.Equals(SelectionText, other.SelectionText, StringComparison.Ordinal)
+            && ReferenceEquals(Connection, other.Connection);
+    }
 }

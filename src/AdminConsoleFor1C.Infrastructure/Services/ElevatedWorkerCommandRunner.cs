@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Runtime.Versioning;
 using System.Text.Json;
 using AdminConsoleFor1C.Application.Services;
+using AdminConsoleFor1C.Core.Backups;
 using AdminConsoleFor1C.Core.Diagnostics;
 using AdminConsoleFor1C.Core.Services;
 
@@ -56,6 +57,29 @@ public static class ElevatedWorkerCommandRunner
                     processCommand.ProcessName,
                     processCommand.StartTimeUtcTicks,
                     processTimeout.Token);
+                var ok = await TryWriteResultAsync(resultPipe, parentProcessId, new ElevatedWorkerCommandResult(true, null));
+                return ok ? 0 : 1;
+            }
+
+            if (args.Length >= 2 && string.Equals(args[0], "task", StringComparison.OrdinalIgnoreCase))
+            {
+                var taskCommand = ParseTaskCommand(args);
+                resultPipe = taskCommand.ResultPipe;
+                parentProcessId = taskCommand.ParentProcessId;
+
+                using var taskTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+                await ExecuteTaskCommandAsync(taskCommand, taskTimeout.Token);
+                var ok = await TryWriteResultAsync(resultPipe, parentProcessId, new ElevatedWorkerCommandResult(true, null));
+                return ok ? 0 : 1;
+            }
+
+            if (args.Length >= 2 && string.Equals(args[0], "eventlog", StringComparison.OrdinalIgnoreCase))
+            {
+                var eventLogCommand = ParseEventLogCommand(args);
+                resultPipe = eventLogCommand.ResultPipe;
+                parentProcessId = eventLogCommand.ParentProcessId;
+
+                WindowsEventLogBackupNotifier.RegisterSourceDirect();
                 var ok = await TryWriteResultAsync(resultPipe, parentProcessId, new ElevatedWorkerCommandResult(true, null));
                 return ok ? 0 : 1;
             }
@@ -208,6 +232,7 @@ public static class ElevatedWorkerCommandRunner
         }
     }
 
+    [SupportedOSPlatform("windows")]
     private static async Task ExecuteSessionRequestAsync(
         IOneCServiceController controller,
         ElevatedWorkerSessionRequest request,
@@ -248,6 +273,28 @@ public static class ElevatedWorkerCommandRunner
                     request.ExpectedStartTimeUtcTicks,
                     cancellationToken);
                 return;
+            case "task-register":
+                if (request.TaskRegistration is null)
+                    throw new InvalidOperationException("Не получены параметры регистрации задачи Планировщика.");
+                await new WindowsTaskSchedulerService().RegisterOrUpdateTaskAsync(
+                    request.TaskRegistration,
+                    request.Password,
+                    cancellationToken);
+                return;
+            case "task-set-enabled":
+                await new WindowsTaskSchedulerService().SetTaskEnabledAsync(
+                    request.TaskName ?? string.Empty,
+                    request.TaskEnabled,
+                    cancellationToken);
+                return;
+            case "task-delete":
+                await new WindowsTaskSchedulerService().DeleteTaskAsync(
+                    request.TaskName ?? string.Empty,
+                    cancellationToken);
+                return;
+            case "eventlog-register-source":
+                WindowsEventLogBackupNotifier.RegisterSourceDirect();
+                return;
             default:
                 throw new InvalidOperationException($"Неизвестное действие сессии: {request.Action}.");
         }
@@ -273,7 +320,7 @@ public static class ElevatedWorkerCommandRunner
                     parentProcessId = parsed;
                 index++;
             }
-            else if (name is "--name" or "--registration-pipe" or "--deletion" or "--pid" or "--process-name" or "--start-ticks")
+            else if (name is "--name" or "--registration-pipe" or "--deletion" or "--pid" or "--process-name" or "--start-ticks" or "--task-name")
             {
                 index++;
             }
@@ -549,4 +596,135 @@ public static class ElevatedWorkerCommandRunner
         long? StartTimeUtcTicks,
         string ResultPipe,
         int ParentProcessId);
+
+    private sealed record ElevatedWorkerTaskCommand(
+        string Action,
+        string? TaskName,
+        string? RegistrationPipe,
+        string ResultPipe,
+        int ParentProcessId);
+
+    private sealed record ElevatedWorkerEventLogCommand(
+        string ResultPipe,
+        int ParentProcessId);
+
+    private static ElevatedWorkerTaskCommand ParseTaskCommand(string[] args)
+    {
+        var action = args[1].ToLowerInvariant();
+        if (action is not ("register" or "enable" or "disable" or "delete"))
+            throw new InvalidOperationException("Неизвестное действие с задачей Планировщика Windows.");
+
+        string? taskName = null;
+        string? registrationPipe = null;
+        string? resultPipe = null;
+        var parentPid = 0;
+
+        for (var index = 2; index < args.Length; index++)
+        {
+            var name = args[index];
+            if (index + 1 >= args.Length)
+                throw new InvalidOperationException($"Не указано значение параметра {name}.");
+            var value = args[++index];
+            switch (name)
+            {
+                case "--task-name":
+                    taskName = value;
+                    break;
+                case "--registration-pipe":
+                    registrationPipe = value;
+                    break;
+                case "--result-pipe":
+                    resultPipe = value;
+                    break;
+                case "--parent-pid":
+                    if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out parentPid) || parentPid <= 0)
+                        throw new InvalidOperationException("Некорректный идентификатор родительского процесса.");
+                    break;
+                default:
+                    throw new InvalidOperationException($"Неизвестный параметр {name}.");
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(resultPipe) || parentPid <= 0)
+            throw new InvalidOperationException("Не указан канал результата повышенного действия.");
+        if (action == "register" && string.IsNullOrWhiteSpace(registrationPipe))
+            throw new InvalidOperationException("Не указан канал передачи параметров задачи Планировщика.");
+        if (action != "register" && string.IsNullOrWhiteSpace(taskName))
+            throw new InvalidOperationException("Не указано имя задачи Планировщика Windows.");
+
+        return new ElevatedWorkerTaskCommand(action, taskName, registrationPipe, resultPipe, parentPid);
+    }
+
+    private static ElevatedWorkerEventLogCommand ParseEventLogCommand(string[] args)
+    {
+        if (!string.Equals(args[1], "register-source", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Неизвестное действие с Журналом событий Windows.");
+
+        string? resultPipe = null;
+        var parentPid = 0;
+        for (var index = 2; index < args.Length; index++)
+        {
+            var name = args[index];
+            if (index + 1 >= args.Length)
+                throw new InvalidOperationException($"Не указано значение параметра {name}.");
+            var value = args[++index];
+            switch (name)
+            {
+                case "--result-pipe":
+                    resultPipe = value;
+                    break;
+                case "--parent-pid":
+                    if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out parentPid) || parentPid <= 0)
+                        throw new InvalidOperationException("Некорректный идентификатор родительского процесса.");
+                    break;
+                default:
+                    throw new InvalidOperationException($"Неизвестный параметр {name}.");
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(resultPipe) || parentPid <= 0)
+            throw new InvalidOperationException("Не указан канал результата повышенного действия.");
+
+        return new ElevatedWorkerEventLogCommand(resultPipe, parentPid);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static async Task ExecuteTaskCommandAsync(ElevatedWorkerTaskCommand command, CancellationToken cancellationToken)
+    {
+        var scheduler = new WindowsTaskSchedulerService();
+        switch (command.Action)
+        {
+            case "register":
+                var payload = await ServiceRegistrationPipe.ReceiveTaskRegistrationAsync(
+                    command.RegistrationPipe!,
+                    command.ParentProcessId,
+                    cancellationToken);
+                try
+                {
+                    await scheduler.RegisterOrUpdateTaskAsync(payload.Request, payload.Password, cancellationToken);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException && !string.IsNullOrEmpty(payload.Password))
+                {
+                    var redacted = SecretRedactor.Redact(BuildExceptionMessage(ex), payload.Password);
+                    throw new InvalidOperationException(redacted);
+                }
+                finally
+                {
+                    payload.Password = null;
+                }
+                break;
+
+            case "enable":
+                await scheduler.SetTaskEnabledAsync(command.TaskName!, enabled: true, cancellationToken);
+                break;
+
+            case "disable":
+                await scheduler.SetTaskEnabledAsync(command.TaskName!, enabled: false, cancellationToken);
+                break;
+
+            case "delete":
+                await scheduler.DeleteTaskAsync(command.TaskName!, cancellationToken);
+                break;
+        }
+    }
 }

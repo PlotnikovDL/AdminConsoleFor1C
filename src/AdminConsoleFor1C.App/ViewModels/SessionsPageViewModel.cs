@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using AdminConsoleFor1C.Application.Services;
 using AdminConsoleFor1C.Core.Administration;
+using AdminConsoleFor1C.Core.Collections;
 using AdminConsoleFor1C.Core.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -311,16 +312,24 @@ public sealed partial class SessionsPageViewModel : ObservableObject, IDisposabl
         SelectedConnection = Connections.FirstOrDefault(c => c.Profile.Id == profile.Id);
     }
 
-    public async Task RemoveSelectedAsync()
+    public async Task RemoveConnectionByIdAsync(Guid connectionId)
     {
-        if (!CanRemoveSelected || SelectedConnection is not { } selected) return;
+        if (!CanEdit) return;
         try
         {
-            await registry.RemoveConnectionAsync(selected.Profile.Id);
+            var wasSelected = SelectedConnection?.Profile.Id == connectionId;
+            await registry.RemoveConnectionAsync(connectionId);
             SynchronizeConnections();
-            SelectedConnection = null;
+            if (wasSelected)
+                SelectedConnection = null;
         }
         catch (Exception ex) { ShowError(ex.Message); }
+    }
+
+    public Task RemoveSelectedAsync()
+    {
+        if (!CanRemoveSelected || SelectedConnection is not { } selected) return Task.CompletedTask;
+        return RemoveConnectionByIdAsync(selected.Profile.Id);
     }
 
     private void HydrateFromCache()
@@ -645,11 +654,15 @@ public sealed partial class SessionsPageViewModel : ObservableObject, IDisposabl
 
         var previousDetailsKey = DetailsSession?.SessionKey;
         SessionsRebuilding?.Invoke(this, EventArgs.Empty);
-        Sessions.Clear();
-        foreach (var row in rows) Sessions.Add(row);
+        ObservableCollectionReconciler.SyncByKey(
+            Sessions,
+            rows,
+            static r => r.SessionKey,
+            static (a, b) => a.HasSamePresentation(b),
+            StringComparer.OrdinalIgnoreCase);
         if (previousDetailsKey is not null)
         {
-            DetailsSession = rows.FirstOrDefault(r =>
+            DetailsSession = Sessions.FirstOrDefault(r =>
                 string.Equals(r.SessionKey, previousDetailsKey, StringComparison.OrdinalIgnoreCase));
         }
         SessionsRebuilt?.Invoke(this, EventArgs.Empty);
@@ -814,7 +827,6 @@ public sealed partial class SessionsPageViewModel : ObservableObject, IDisposabl
         {
             try { cts.Cancel(); }
             catch (ObjectDisposedException ex) { System.Diagnostics.Trace.TraceInformation($"Refresh CTS already disposed: {ex.Message}"); }
-            cts.Dispose();
         }
         operationGate.Dispose();
     }

@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using System.Text.Json;
 using AdminConsoleFor1C.App.ViewModels;
 using AdminConsoleFor1C.Application.Services;
@@ -1017,6 +1018,68 @@ await Case("Background batch enrichment populates lock icons and DBMS across the
     fixture.Vm.OpenDetails(r1);
     Require(fixture.Vm.ShowDetailsPane && fixture.Vm.SelectedInfobaseDetails?.Uuid == b1,
         "OpenDetails must immediately display cached enriched details");
+});
+
+await Case("Refreshing unchanged infobases emits zero Reset events and preserves enriched locks and DBMS", async () =>
+{
+    var fixture = await Fixture.Create(p1);
+    var b1 = Guid.NewGuid().ToString();
+    fixture.Client.Data[p1.Id] = [Cluster("One", Base("Accounting", b1))];
+    fixture.Client.ReadInfoBatchOverride = (_, _, _, _, _, _, _) =>
+        Task.FromResult<IReadOnlyDictionary<string, OneCInfobaseSummaryInfo>>(
+            new Dictionary<string, OneCInfobaseSummaryInfo>(StringComparer.OrdinalIgnoreCase)
+            {
+                [b1] = new()
+                {
+                    Uuid = b1,
+                    Name = "Accounting",
+                    Dbms = "MSSQLServer",
+                    SessionsDeny = "on",
+                    HasDetailedInfo = true,
+                    Properties = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["dbms"] = "MSSQLServer" }
+                }
+            });
+
+    await fixture.Vm.ConnectAllCommand.ExecuteAsync(null);
+    await fixture.Vm.WaitForDetailsEnrichmentAsync();
+    var initialRow = fixture.Vm.Infobases.Single();
+    Require(initialRow.HasKnownLock && initialRow.KnownDetails?.Dbms == "MSSQLServer",
+        "Initial enrichment should populate lock and DBMS");
+
+    var events = new List<NotifyCollectionChangedAction>();
+    fixture.Vm.Infobases.CollectionChanged += (_, e) => events.Add(e.Action);
+
+    // Refresh with fresh object/dictionary allocations representing identical server state.
+    fixture.Client.Data[p1.Id] = [Cluster("One", Base("Accounting", b1))];
+    await fixture.Vm.RefreshAsync();
+    await fixture.Vm.WaitForDetailsEnrichmentAsync();
+
+    Require(events.Count == 0, $"Expected 0 collection events on unchanged refresh, got: [{string.Join(", ", events)}]");
+    Require(ReferenceEquals(initialRow, fixture.Vm.Infobases.Single()),
+        "Unchanged refresh must preserve exact row reference without flicker");
+    Require(fixture.Vm.Infobases.Single().HasKnownLock && fixture.Vm.Infobases.Single().KnownDetails?.Dbms == "MSSQLServer",
+        "Stale-while-revalidate must preserve lock and DBMS across refresh");
+});
+
+await Case("RemoveConnectionByIdAsync removes failing unselected server while All scope stays intact", async () =>
+{
+    var fixture = await Fixture.Create(p1, p2);
+    fixture.Client.Data[p1.Id] = [Cluster("One", Base("Accounting"))];
+    fixture.Client.Errors[p2.Id] = new InvalidOperationException("Connection timed out");
+    await fixture.Vm.ConnectAllCommand.ExecuteAsync(null);
+
+    Require(fixture.Vm.ConnectionFilter?.Id is null && fixture.Vm.HasConnectionError && fixture.Vm.Infobases.Count == 1,
+        "Expected All scope with 1 connected base and 1 failing server");
+    var existingRow = fixture.Vm.Infobases.Single();
+    var events = new List<NotifyCollectionChangedAction>();
+    fixture.Vm.Infobases.CollectionChanged += (_, e) => events.Add(e.Action);
+
+    await fixture.Vm.RemoveConnectionByIdAsync(p2.Id);
+
+    Require(!fixture.Vm.HasConnectionError, "Removing failing server should clear connection errors");
+    Require(fixture.Vm.Connections.All(c => c.Profile.Id != p2.Id), "Removed server remained in Connections");
+    Require(events.Count == 0 && ReferenceEquals(existingRow, fixture.Vm.Infobases.Single()),
+        "Removing another server must not reset or flicker surviving infobase rows");
 });
 
 foreach (var result in results) Console.WriteLine($"{(result.Passed ? "PASS" : "FAIL")} {result.Name}{(result.Error is null ? "" : ": " + result.Error)}");

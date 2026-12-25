@@ -190,7 +190,7 @@ public sealed partial class CollapsibleErrorInfoBar : UserControl
                 .ToArray();
 
             var firstLine = lines.Length > 0 ? lines[0] : raw;
-            var displayCount = ItemCount > 1 ? ItemCount : lines.Length;
+            var displayCount = ItemCount > 0 ? ItemCount : lines.Length;
             var isCollapsible = lines.Length > 1 || ItemCount > 1 || firstLine.Length > CollapsedPreviewMaxLength;
 
             if (!isCollapsible)

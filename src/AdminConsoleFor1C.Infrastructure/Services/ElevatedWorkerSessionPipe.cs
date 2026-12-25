@@ -4,6 +4,7 @@ using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text.Json;
+using AdminConsoleFor1C.Core.Backups;
 using AdminConsoleFor1C.Core.Services;
 
 namespace AdminConsoleFor1C.Infrastructure.Services;
@@ -117,4 +118,7 @@ public sealed class ElevatedWorkerSessionRequest
     public uint ProcessId { get; init; }
     public string? ExpectedProcessName { get; init; }
     public long? ExpectedStartTimeUtcTicks { get; init; }
+    public BackupTaskRegistrationRequest? TaskRegistration { get; init; }
+    public string? TaskName { get; init; }
+    public bool TaskEnabled { get; init; }
 }

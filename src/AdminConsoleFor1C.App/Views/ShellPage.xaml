@@ -20,6 +20,7 @@
         <NavigationView.MenuItems>
             <NavigationViewItem
                 x:Name="AgentsNavigationItem"
+                AutomationProperties.AutomationId="AgentsNavigationItem"
                 Content="Службы"
                 Tag="agents">
                 <NavigationViewItem.Icon>
@@ -32,6 +33,7 @@
 
             <NavigationViewItem
                 x:Name="ProcessesNavigationItem"
+                AutomationProperties.AutomationId="ProcessesNavigationItem"
                 Content="Процессы"
                 Tag="processes">
                 <NavigationViewItem.Icon>
@@ -44,6 +46,7 @@
 
             <NavigationViewItem
                 x:Name="ClustersNavigationItem"
+                AutomationProperties.AutomationId="ClustersNavigationItem"
                 Content="Кластеры"
                 Tag="clusters">
                 <NavigationViewItem.Icon>
@@ -56,6 +59,7 @@
 
             <NavigationViewItem
                 x:Name="InfobasesNavigationItem"
+                AutomationProperties.AutomationId="InfobasesNavigationItem"
                 Content="Информационные базы"
                 Tag="infobases">
                 <NavigationViewItem.Icon>
@@ -68,6 +72,7 @@
 
             <NavigationViewItem
                 x:Name="BackupsNavigationItem"
+                AutomationProperties.AutomationId="BackupsNavigationItem"
                 Content="Резервные копии"
                 Tag="backups">
                 <NavigationViewItem.Icon>
@@ -76,10 +81,17 @@
                         IconSize="Size20"
                         IconVariant="Regular" />
                 </NavigationViewItem.Icon>
+                <NavigationViewItem.InfoBadge>
+                    <InfoBadge
+                        x:Name="BackupsAttentionBadge"
+                        Style="{ThemeResource CriticalValueInfoBadgeStyle}"
+                        Visibility="Collapsed" />
+                </NavigationViewItem.InfoBadge>
             </NavigationViewItem>
 
             <NavigationViewItem
                 x:Name="SessionsNavigationItem"
+                AutomationProperties.AutomationId="SessionsNavigationItem"
                 Content="Сеансы"
                 Tag="sessions">
                 <NavigationViewItem.Icon>
@@ -92,6 +104,7 @@
 
             <NavigationViewItem
                 x:Name="LicensesNavigationItem"
+                AutomationProperties.AutomationId="LicensesNavigationItem"
                 Content="Лицензии"
                 Tag="licenses">
                 <NavigationViewItem.Icon>
@@ -106,6 +119,7 @@
         <NavigationView.FooterMenuItems>
             <NavigationViewItem
                 x:Name="SettingsNavigationItem"
+                AutomationProperties.AutomationId="SettingsNavigationItem"
                 Content="Настройки"
                 Tag="settings">
                 <NavigationViewItem.Icon>

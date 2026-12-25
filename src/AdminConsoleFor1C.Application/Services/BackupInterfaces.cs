@@ -30,6 +30,41 @@ public interface IBackupHistoryStore
     void Clear();
 }
 
+public interface IBackupJobStore
+{
+    string JobsFilePath { get; }
+    IReadOnlyList<BackupJobProfile> Load();
+    BackupJobProfile? GetById(Guid jobId);
+    void Save(BackupJobProfile job);
+    void Delete(Guid jobId);
+}
+
+public interface IWindowsTaskSchedulerService
+{
+    Task<IReadOnlyDictionary<string, BackupScheduledTaskState>> QueryManagedTasksAsync(CancellationToken cancellationToken = default);
+    Task<BackupScheduledTaskState> GetTaskStateAsync(string taskName, CancellationToken cancellationToken = default);
+    Task RegisterOrUpdateTaskAsync(BackupTaskRegistrationRequest request, string? windowsPassword = null, CancellationToken cancellationToken = default);
+    Task SetTaskEnabledAsync(string taskName, bool enabled, CancellationToken cancellationToken = default);
+    Task DeleteTaskAsync(string taskName, CancellationToken cancellationToken = default);
+}
+
+public interface IBackupRetentionService
+{
+    Task<BackupRetentionSummary> ApplyRetentionAsync(
+        BackupHistoryEntry completedEntry,
+        BackupRetentionPolicy policy,
+        Action<string>? appendLog = null,
+        CancellationToken cancellationToken = default);
+}
+
+public interface IBackupEventLogService
+{
+    bool IsSourceRegistered();
+    Task EnsureSourceRegisteredAsync(CancellationToken cancellationToken = default);
+    BackupEventLogWriteResult WriteRunResult(BackupHistoryEntry entry);
+    BackupEventLogWriteResult WriteTestEntry();
+}
+
 public interface IBackupToolLocator
 {
     Task<BackupToolInventory> DiscoverAsync(

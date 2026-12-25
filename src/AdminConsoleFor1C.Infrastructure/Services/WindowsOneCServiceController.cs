@@ -581,7 +581,7 @@ public sealed class WindowsOneCServiceController : IOneCServiceController
                     if (error != 1072) throw new Win32Exception(error); // ERROR_SERVICE_MARKED_FOR_DELETE
                 }
                 if (DateTimeOffset.UtcNow >= deadline)
-                    throw new System.TimeoutException("Windows ещё удерживает службу. Закройте её свойства в оснастках управления; каталог сохранён.");
+                    throw new System.TimeoutException("Windows ещё удерживает службу. Закройте её свойства в оснастках управления - каталог сохранён.");
                 Thread.Sleep(PollInterval);
             }
         }

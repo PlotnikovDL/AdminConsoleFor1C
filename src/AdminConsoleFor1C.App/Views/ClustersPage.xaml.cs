@@ -239,6 +239,54 @@ public sealed partial class ClustersPage : Page, ISectionShortcutHandler
             viewModel.SelectedCluster = row;
         if (ContextCopyClusterAddressItem is not null)
             ContextCopyClusterAddressItem.IsEnabled = !string.IsNullOrWhiteSpace(row.Cluster.Host) && row.Cluster.Port is not null;
+        var conn = viewModel.Connections.FirstOrDefault(c => c.Profile.Id == row.Profile.Id);
+        if (ContextEditClusterServerItem is not null)
+            ContextEditClusterServerItem.IsEnabled = viewModel.CanEdit && conn is not null;
+        if (ContextOpenClusterServiceItem is not null)
+            ContextOpenClusterServiceItem.Visibility = conn?.LocalService is not null ? Visibility.Visible : Visibility.Collapsed;
+        if (ContextRemoveClusterServerItem is not null)
+        {
+            ContextRemoveClusterServerItem.Visibility = conn is { IsDiscovered: false } ? Visibility.Visible : Visibility.Collapsed;
+            ContextRemoveClusterServerItem.IsEnabled = viewModel.CanEdit;
+        }
+    }
+
+    private void ConnectionFlyout_Opening(object? sender, object e)
+    {
+        if (sender is not MenuFlyout flyout) return;
+        AdminDialogHelpers.PopulateServerConnectionMenu(
+            flyout,
+            viewModel.Connections,
+            viewModel.SelectedServer,
+            viewModel.CanEdit,
+            () => viewModel.RefreshAllCommand.ExecuteAsync(null),
+            EditServerAsync,
+            RemoveConnectionAsync,
+            serviceName => navigationService.NavigateToAgents(serviceName));
+    }
+
+    private async void ContextEditClusterServer_Click(object sender, RoutedEventArgs e)
+    {
+        if (viewModel.SelectedCluster is not { } row) return;
+        var conn = viewModel.Connections.FirstOrDefault(c => c.Profile.Id == row.Profile.Id);
+        if (conn is not null)
+            await EditServerAsync(conn.Profile);
+    }
+
+    private void ContextOpenClusterService_Click(object sender, RoutedEventArgs e)
+    {
+        if (viewModel.SelectedCluster is not { } row) return;
+        var conn = viewModel.Connections.FirstOrDefault(c => c.Profile.Id == row.Profile.Id);
+        if (conn?.LocalService is { } svc)
+            navigationService.NavigateToAgents(svc.Name);
+    }
+
+    private async void ContextRemoveClusterServer_Click(object sender, RoutedEventArgs e)
+    {
+        if (viewModel.SelectedCluster is not { } row) return;
+        var conn = viewModel.Connections.FirstOrDefault(c => c.Profile.Id == row.Profile.Id);
+        if (conn is { IsDiscovered: false })
+            await RemoveConnectionAsync(conn);
     }
 
     private void ColumnsFlyout_Opening(object? sender, object e)
@@ -389,12 +437,6 @@ public sealed partial class ClustersPage : Page, ISectionShortcutHandler
 
     private async void AddServer_Click(object sender, RoutedEventArgs e) => await EditServerAsync(null);
 
-    private async void EditServer_Click(object sender, RoutedEventArgs e)
-    {
-        if (viewModel.SelectedServer is { } server)
-            await EditServerAsync(server.Profile);
-    }
-
     private async Task EditServerAsync(OneCServerConnectionProfile? profile)
     {
         if (dialogOpen || !viewModel.CanEdit) return;
@@ -413,25 +455,13 @@ public sealed partial class ClustersPage : Page, ISectionShortcutHandler
         finally { dialogOpen = false; }
     }
 
-    private async void RemoveConnection_Click(object sender, RoutedEventArgs e)
+    private async Task RemoveConnectionAsync(ServerConnectionItemViewModel target)
     {
-        if (dialogOpen || !viewModel.CanRemoveSelected || viewModel.SelectedServer is not { } selected) return;
+        if (dialogOpen || !viewModel.CanEdit || target.IsDiscovered) return;
         dialogOpen = true;
         try
         {
-            var dialog = new ContentDialog
-            {
-                XamlRoot = XamlRoot,
-                RequestedTheme = AdminDialogHelpers.ResolveTheme(XamlRoot),
-                Title = "Удалить подключение?",
-                Content = $"{selected.Name}\n{selected.AddressText}\n\nБудет удалена только запись в этой консоли."
-                    + (selected.LocalService is null ? "" : " Локальная служба продолжит отображаться автоматически."),
-                PrimaryButtonText = "Удалить подключение",
-                CloseButtonText = "Отмена",
-                DefaultButton = ContentDialogButton.Close
-            };
-            if (await dialog.ShowAsync() == ContentDialogResult.Primary)
-                await viewModel.RemoveSelectedServerAsync();
+            await AdminDialogHelpers.ConfirmRemoveServerConnectionAsync(XamlRoot, target, viewModel.RemoveConnectionByIdAsync);
         }
         finally { dialogOpen = false; }
     }
@@ -474,7 +504,27 @@ public sealed partial class ClustersPage : Page, ISectionShortcutHandler
         return false;
     }
 
-    public bool TryHandleDelete() => false;
+    public bool TryHandleDelete()
+    {
+        if (dialogOpen || !viewModel.CanEdit || viewModel.SelectedCluster is not { } row)
+            return false;
+        var conn = viewModel.Connections.FirstOrDefault(c => c.Profile.Id == row.Profile.Id);
+        if (conn is null)
+            return false;
+        if (!conn.IsDiscovered)
+        {
+            _ = RemoveConnectionAsync(conn);
+            return true;
+        }
+        if (conn.LocalService is { } svc)
+        {
+            viewModel.ShowMessage(
+                $"Локальный кластер обнаружен по службе Windows «{svc.DisplayNameText}». Чтобы остановить или удалить службу, откройте раздел «Службы» (или нажмите ПКМ → «Перейти к службе Windows…»).",
+                InfoBarSeverity.Informational);
+            return true;
+        }
+        return false;
+    }
 
     public bool TryHandleCopy(bool includeHeaders)
     {

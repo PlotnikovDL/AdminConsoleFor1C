@@ -47,6 +47,36 @@ public sealed record OneCInfobaseSummaryInfo
     public IReadOnlyDictionary<string, string> Properties { get; init; } =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+    public bool HasSameContent(OneCInfobaseSummaryInfo? other)
+    {
+        if (ReferenceEquals(this, other)) return true;
+        if (other is null) return false;
+
+        return string.Equals(Uuid, other.Uuid, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(ClusterUuid, other.ClusterUuid, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Name, other.Name, StringComparison.Ordinal)
+            && string.Equals(Description, other.Description, StringComparison.Ordinal)
+            && string.Equals(Dbms, other.Dbms, StringComparison.Ordinal)
+            && string.Equals(DbServer, other.DbServer, StringComparison.Ordinal)
+            && string.Equals(DbName, other.DbName, StringComparison.Ordinal)
+            && string.Equals(DbUser, other.DbUser, StringComparison.Ordinal)
+            && string.Equals(Locale, other.Locale, StringComparison.Ordinal)
+            && string.Equals(DateOffset, other.DateOffset, StringComparison.Ordinal)
+            && string.Equals(SecurityLevel, other.SecurityLevel, StringComparison.Ordinal)
+            && string.Equals(LicenseDistribution, other.LicenseDistribution, StringComparison.Ordinal)
+            && string.Equals(SessionsDeny, other.SessionsDeny, StringComparison.Ordinal)
+            && string.Equals(ScheduledJobsDeny, other.ScheduledJobsDeny, StringComparison.Ordinal)
+            && string.Equals(DeniedFrom, other.DeniedFrom, StringComparison.Ordinal)
+            && string.Equals(DeniedTo, other.DeniedTo, StringComparison.Ordinal)
+            && string.Equals(DeniedMessage, other.DeniedMessage, StringComparison.Ordinal)
+            && string.Equals(DeniedParameter, other.DeniedParameter, StringComparison.Ordinal)
+            && string.Equals(PermissionCode, other.PermissionCode, StringComparison.Ordinal)
+            && HasDetailedInfo == other.HasDetailedInfo;
+    }
+
+    public static bool NullableHasSameContent(OneCInfobaseSummaryInfo? left, OneCInfobaseSummaryInfo? right)
+        => ReferenceEquals(left, right) || (left is not null && left.HasSameContent(right));
+
     public string NameText => string.IsNullOrWhiteSpace(Name) ? "Информационная база" : Name;
     public override string ToString() => NameText;
 

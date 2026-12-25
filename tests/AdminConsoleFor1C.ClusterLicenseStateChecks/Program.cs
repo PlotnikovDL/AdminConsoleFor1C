@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using AdminConsoleFor1C.App.ViewModels;
 using AdminConsoleFor1C.Application.Services;
 using AdminConsoleFor1C.Core.Administration;
@@ -27,6 +28,7 @@ await RunAsync("Local inventory warnings surface and cancel keeps honest availab
 await RunAsync("Available tab refresh and errors respect active source filter and HASP combined tooltip is honest", LicensesAvailableScopeRefreshAndHaspTooltipAsync);
 await RunAsync("Licenses details panes stay closed on selection and follow per-tab toggle state", LicensesDetailsPaneToggleBehaviorAsync);
 await RunAsync("ClusterProcessRow exposes accents for unused and non-running processes", ClusterProcessRowTonesAsync);
+await RunAsync("Clusters refresh and RemoveConnectionByIdAsync avoid Reset flicker and keep topology visible", ClustersRefreshNoResetAndRemoveByIdAsync);
 
 Console.WriteLine($"Total: {passed + failed}; passed: {passed}; failed: {failed}");
 if (failed > 0) Environment.Exit(1);
@@ -47,6 +49,51 @@ Task ClusterProcessRowTonesAsync()
     if (disabled.StateTone != TableCellTone.Critical)
         throw new InvalidOperationException("Turned-off process should have Critical StateTone");
     return Task.CompletedTask;
+}
+
+async Task ClustersRefreshNoResetAndRemoveByIdAsync()
+{
+    var okServer = Profile("srv-ok.example");
+    var badServer = Profile("srv-down.example");
+    var (vm, client) = CreateClusters([okServer, badServer]);
+    client.ReadClustersOverride = (p, _) => p.Id == okServer.Id
+        ? Task.FromResult(new OneCServerClustersSnapshot([Cluster(Cluster1, "Local")], DateTimeOffset.Now))
+        : Task.FromException<OneCServerClustersSnapshot>(new InvalidOperationException("Connect timeout"));
+    client.ReadTopologyOverride = (_, uuid, _) => Task.FromResult(new OneCClusterTopology(
+        uuid,
+        Cluster(uuid, "Local"),
+        [new OneCClusterServerInfo { Uuid = "33333333-3333-3333-3333-333333333333", Name = "Srv-1", AgentHost = "srv-ok", AgentPort = 1540 }],
+        [new OneCClusterManagerInfo { Uuid = "44444444-4444-4444-4444-444444444444", Host = "srv-ok", Port = 1541 }],
+        [new OneCWorkingProcessInfo { Uuid = Process1, Host = "srv-ok", Port = 1560, TurnedOn = true, Running = true }],
+        DateTimeOffset.Now));
+
+    await vm.ActivateAsync();
+    await WaitUntilAsync(() => vm.HasLoadedTopology && !vm.IsLoadingTopology);
+    Require(vm.Clusters.Count == 1 && vm.SelectedServers.Count == 1 && vm.HasConnectionError,
+        "Expected 1 connected cluster with topology and 1 failing server");
+
+    var initialClusterRow = vm.Clusters[0];
+    var initialServerRow = vm.SelectedServers[0];
+    var clusterEvents = new List<NotifyCollectionChangedAction>();
+    var topologyEvents = new List<NotifyCollectionChangedAction>();
+    vm.Clusters.CollectionChanged += (_, e) => clusterEvents.Add(e.Action);
+    vm.SelectedServers.CollectionChanged += (_, e) => topologyEvents.Add(e.Action);
+
+    // Refresh again with identical server data: zero Reset or Replace events on clusters and topology.
+    await vm.RefreshScopeCommand.ExecuteAsync(null);
+    await WaitUntilAsync(() => !vm.IsLoadingTopology);
+    Require(clusterEvents.Count == 0 && ReferenceEquals(initialClusterRow, vm.Clusters[0]),
+        $"Unchanged clusters refresh emitted events: [{string.Join(", ", clusterEvents)}]");
+    Require(topologyEvents.Count == 0 && ReferenceEquals(initialServerRow, vm.SelectedServers[0]),
+        $"Unchanged topology refresh emitted events: [{string.Join(", ", topologyEvents)}]");
+
+    // Remove the failing unselected server directly while ConnectionFilter is All.
+    Require(vm.ConnectionFilter?.Id is null, "ConnectionFilter should be All");
+    await vm.RemoveConnectionByIdAsync(badServer.Id);
+    Require(!vm.HasConnectionError && vm.Connections.Count == 1,
+        "Removing failing server by ID should clear error without needing to select it in filter");
+    Require(clusterEvents.Count == 0 && ReferenceEquals(initialClusterRow, vm.Clusters[0]),
+        "Removing another server must not reset surviving cluster rows");
 }
 
 async Task RunAsync(string name, Func<Task> scenario)
@@ -88,7 +135,7 @@ async Task CancelRefreshClearsTopologyLoadingAsync()
 
     vm.CancelRefreshCommand.Execute(null);
     await refreshTask.WaitAsync(TimeSpan.FromSeconds(5));
-    await Task.Delay(50);
+    await WaitUntilAsync(() => !vm.IsLoadingTopology && !vm.CanCancel);
 
     Require(!vm.IsLoadingTopology, "IsLoadingTopology stayed true after CancelRefresh");
     Require(!vm.CanCancel, "CanCancel must be false after CancelRefresh finishes");
@@ -193,7 +240,7 @@ async Task SwitchingClusterIgnoresStaleTopologyAsync()
         Cluster1, null,
         [new OneCClusterServerInfo { Uuid = "99999999-9999-9999-9999-999999999999", Name = "Stale-A" }],
         [], [], DateTimeOffset.Now));
-    await Task.Delay(50);
+    await PauseAsync(50);
 
     Require(vm.SelectedServers.Count == 1 && vm.SelectedServers[0].NameText == "Srv-B",
         "Late response from previous cluster must not overwrite current selection");
@@ -674,8 +721,14 @@ static async Task WaitUntilAsync(Func<bool> predicate, int timeoutMs = 5000)
     while (!predicate())
     {
         if (sw.ElapsedMilliseconds > timeoutMs) throw new TimeoutException("Condition timed out.");
-        await Task.Delay(15);
+        await PauseAsync(15);
     }
+}
+
+static async Task PauseAsync(int milliseconds)
+{
+    using var gate = new SemaphoreSlim(0, 1);
+    _ = await gate.WaitAsync(milliseconds);
 }
 
 static OneCServerConnectionProfile Profile(string host) => new()

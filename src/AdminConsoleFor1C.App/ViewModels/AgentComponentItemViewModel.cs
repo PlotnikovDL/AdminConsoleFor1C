@@ -68,4 +68,48 @@ public sealed record AgentComponentItemViewModel
     public bool HasDataDirectory => !string.IsNullOrWhiteSpace(DataDirectory);
 
     public bool HasBinDirectory => !string.IsNullOrWhiteSpace(BinDirectory);
+
+    public bool HasSamePresentation(AgentComponentItemViewModel? other)
+    {
+        if (ReferenceEquals(this, other)) return true;
+        if (other is null) return false;
+
+        if (!string.Equals(Id, other.Id, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(Title, other.Title, StringComparison.Ordinal)
+            || !string.Equals(SummaryDescription, other.SummaryDescription, StringComparison.Ordinal)
+            || !string.Equals(StatusText, other.StatusText, StringComparison.Ordinal)
+            || !string.Equals(ProcessSummaryText, other.ProcessSummaryText, StringComparison.Ordinal)
+            || !string.Equals(StatusSummaryText, other.StatusSummaryText, StringComparison.Ordinal)
+            || StatusKind != other.StatusKind
+            || !string.Equals(PrimaryPortSummaryText, other.PrimaryPortSummaryText, StringComparison.Ordinal)
+            || !string.Equals(VersionSummaryText, other.VersionSummaryText, StringComparison.Ordinal)
+            || !string.Equals(StartModeSummaryText, other.StartModeSummaryText, StringComparison.Ordinal)
+            || !string.Equals(TechnicalSummaryText, other.TechnicalSummaryText, StringComparison.Ordinal)
+            || SortOrder != other.SortOrder
+            || Icon != other.Icon
+            || !string.Equals(ServiceName, other.ServiceName, StringComparison.Ordinal)
+            || !string.Equals(ServiceDisplayName, other.ServiceDisplayName, StringComparison.Ordinal)
+            || ServiceKind != other.ServiceKind
+            || PrimaryPort != other.PrimaryPort
+            || !string.Equals(Version, other.Version, StringComparison.Ordinal)
+            || !string.Equals(DataDirectory, other.DataDirectory, StringComparison.Ordinal)
+            || !string.Equals(BinDirectory, other.BinDirectory, StringComparison.Ordinal)
+            || CanStartService != other.CanStartService
+            || CanStopService != other.CanStopService
+            || CanRestartService != other.CanRestartService
+            || IsKnownOneCService != other.IsKnownOneCService
+            || !Details.SequenceEqual(other.Details)
+            || Processes.Count != other.Processes.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < Processes.Count; i++)
+        {
+            if (!Processes[i].HasSameContent(other.Processes[i]))
+                return false;
+        }
+
+        return true;
+    }
 }

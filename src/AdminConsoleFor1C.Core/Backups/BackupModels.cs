@@ -63,6 +63,8 @@ public sealed record BackupExecutionRequest
     public required OneCClusterInfo Cluster { get; init; }
     public required OneCInfobaseSummaryInfo Infobase { get; init; }
     public required BackupMode Mode { get; init; }
+    public Guid? JobId { get; init; }
+    public string? JobName { get; init; }
     public string Trigger { get; init; } = "Вручную";
     public string? SqlDestinationDirectory { get; init; }
     public string? DtDestinationDirectory { get; init; }
@@ -81,6 +83,8 @@ public sealed record BackupExecutionRequest
     public string? PreferredIbcmdPath { get; init; }
     public string? PreferredPgDumpPath { get; init; }
     public int CommandTimeoutSeconds { get; init; } = 3600;
+    public BackupRetentionPolicy? RetentionPolicy { get; init; }
+    public bool? WriteEventLog { get; init; }
 }
 
 public sealed record BackupStepRecord
@@ -113,6 +117,8 @@ public sealed record BackupArtifactInfo
     public long? SizeBytes { get; init; }
     public bool Verified { get; init; }
     public string? Sha256 { get; init; }
+    public bool DeletedByRetention { get; init; }
+    public DateTimeOffset? DeletedAtUtc { get; init; }
 
     [JsonIgnore]
     public string SizeText => BackupCommandBuilder.FormatByteSize(SizeBytes);
@@ -130,6 +136,8 @@ public sealed record BackupArtifactInfo
 public sealed record BackupHistoryEntry
 {
     public Guid Id { get; init; } = Guid.NewGuid();
+    public Guid? JobId { get; init; }
+    public string? JobName { get; init; }
     public DateTimeOffset StartedAtUtc { get; init; }
     public DateTimeOffset FinishedAtUtc { get; init; }
     public Guid ServerConnectionId { get; init; }
@@ -153,6 +161,7 @@ public sealed record BackupHistoryEntry
     public bool IsVerified { get; init; }
     public DateTimeOffset? VerifiedAtUtc { get; init; }
     public string? VerificationSummary { get; init; }
+    public BackupRetentionSummary? Retention { get; init; }
 
     [JsonIgnore]
     public string InfobaseKey => $"{ServerConnectionId:N}|{ClusterUuid.ToUpperInvariant()}|{InfobaseUuid.ToUpperInvariant()}";
@@ -165,6 +174,53 @@ public sealed record BackupHistoryEntry
 
     [JsonIgnore]
     public string PrimaryArtifactPath => Artifacts.Count > 0 ? Artifacts[0].FilePath : string.Empty;
+
+    public bool HasSameContent(BackupHistoryEntry? other)
+    {
+        if (ReferenceEquals(this, other)) return true;
+        if (other is null) return false;
+
+        return Id == other.Id
+            && JobId == other.JobId
+            && string.Equals(JobName, other.JobName, StringComparison.Ordinal)
+            && StartedAtUtc == other.StartedAtUtc
+            && FinishedAtUtc == other.FinishedAtUtc
+            && ServerConnectionId == other.ServerConnectionId
+            && string.Equals(ServerName, other.ServerName, StringComparison.Ordinal)
+            && string.Equals(ClusterUuid, other.ClusterUuid, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(ClusterName, other.ClusterName, StringComparison.Ordinal)
+            && string.Equals(InfobaseUuid, other.InfobaseUuid, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(InfobaseName, other.InfobaseName, StringComparison.Ordinal)
+            && string.Equals(PlatformVersion, other.PlatformVersion, StringComparison.Ordinal)
+            && DbmsKind == other.DbmsKind
+            && string.Equals(DbServer, other.DbServer, StringComparison.Ordinal)
+            && string.Equals(DbName, other.DbName, StringComparison.Ordinal)
+            && string.Equals(DbUser, other.DbUser, StringComparison.Ordinal)
+            && Mode == other.Mode
+            && string.Equals(Trigger, other.Trigger, StringComparison.Ordinal)
+            && Status == other.Status
+            && string.Equals(StatusSummary, other.StatusSummary, StringComparison.Ordinal)
+            && string.Equals(LogText, other.LogText, StringComparison.Ordinal)
+            && IsVerified == other.IsVerified
+            && VerifiedAtUtc == other.VerifiedAtUtc
+            && string.Equals(VerificationSummary, other.VerificationSummary, StringComparison.Ordinal)
+            && Artifacts.SequenceEqual(other.Artifacts)
+            && Steps.SequenceEqual(other.Steps)
+            && HasSameRetention(Retention, other.Retention);
+    }
+
+    public static bool NullableHasSameContent(BackupHistoryEntry? left, BackupHistoryEntry? right)
+        => ReferenceEquals(left, right) || (left is not null && left.HasSameContent(right));
+
+    private static bool HasSameRetention(BackupRetentionSummary? left, BackupRetentionSummary? right)
+    {
+        if (ReferenceEquals(left, right)) return true;
+        if (left is null || right is null) return false;
+        return left.EvaluatedCount == right.EvaluatedCount
+            && left.FreedBytes == right.FreedBytes
+            && left.DeletedPaths.SequenceEqual(right.DeletedPaths, StringComparer.Ordinal)
+            && left.Warnings.SequenceEqual(right.Warnings, StringComparer.Ordinal);
+    }
 }
 
 public sealed record BackupPreflightCheckItem(string Title, bool Passed, bool IsWarning, string Detail);

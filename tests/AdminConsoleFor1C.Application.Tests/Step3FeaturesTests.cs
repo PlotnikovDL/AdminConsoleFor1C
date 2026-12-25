@@ -275,8 +275,8 @@ public sealed class Step3FeaturesTests : IDisposable
     }
 
     [Theory]
-    [InlineData("DESKTOP-ROY:6540", "localhost", 6540, OneCRasConnectionMode.LocalManaged, 1545, "DESKTOP-ROY:6540", false)]
-    [InlineData("localhost:1540", "127.0.0.1", 1540, OneCRasConnectionMode.LocalManaged, 1545, "DESKTOP-ROY:1540", false)]
+    [InlineData("SRV-ADMIN-01:6540", "localhost", 6540, OneCRasConnectionMode.LocalManaged, 1545, "SRV-ADMIN-01:6540", false)]
+    [InlineData("localhost:1540", "127.0.0.1", 1540, OneCRasConnectionMode.LocalManaged, 1545, "SRV-ADMIN-01:1540", false)]
     [InlineData("srv-1c:1540", "srv-1c", 1540, OneCRasConnectionMode.LocalManaged, 1545, "srv-1c:1540", false)]
     [InlineData("Прод УТ", "srv-1c", 1540, OneCRasConnectionMode.LocalManaged, 1545, "Прод УТ (srv-1c:1540)", true)]
     [InlineData("Linux RAS", "linux", 1540, OneCRasConnectionMode.RemoteServer, 1545, "Linux RAS (linux:1545)", true)]
@@ -297,9 +297,9 @@ public sealed class Step3FeaturesTests : IDisposable
             PlatformVersion = "8.3.27.2214"
         };
 
-        var display = ServerConnectionPresentation.DisplayName(profile, "DESKTOP-ROY");
-        Assert.Equal(expectedDistinct, ServerConnectionPresentation.HasDistinctEndpointAddress(display, profile, "DESKTOP-ROY"));
-        Assert.Equal(expectedText, ServerConnectionPresentation.FormatServerCellText(profile, "DESKTOP-ROY"));
+        var display = ServerConnectionPresentation.DisplayName(profile, "SRV-ADMIN-01");
+        Assert.Equal(expectedDistinct, ServerConnectionPresentation.HasDistinctEndpointAddress(display, profile, "SRV-ADMIN-01"));
+        Assert.Equal(expectedText, ServerConnectionPresentation.FormatServerCellText(profile, "SRV-ADMIN-01"));
     }
 
     private static HttpResponseMessage JsonResponse(HttpStatusCode status, string json)

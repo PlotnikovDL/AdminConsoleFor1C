@@ -105,7 +105,20 @@ public sealed partial class PrepareInfobaseUpdateDialog : ContentDialog, IDispos
         catch (Exception ex)
         {
             CurrentLockStateText.Text = "Текущее состояние блокировок неизвестно.";
-            ShowStatus(ex.Message, InfoBarSeverity.Warning, InfobasesPageViewModel.LooksLikeAuthError(ex.Message));
+            var (fallback, fallbackSource) = backupsVm.ResolveBestKnownInfobaseDetails(row);
+            if (fallback.HasDetailedInfo)
+            {
+                currentInfo = fallback;
+                InitializeBackupSectionFromInfo(fallback);
+                var note = string.IsNullOrWhiteSpace(fallbackSource)
+                    ? string.Empty
+                    : $" Параметры СУБД для копии подставлены из {fallbackSource}.";
+                ShowStatus($"{ex.Message}{note}", InfoBarSeverity.Warning, InfobasesPageViewModel.LooksLikeAuthError(ex.Message));
+            }
+            else
+            {
+                ShowStatus(ex.Message, InfoBarSeverity.Warning, InfobasesPageViewModel.LooksLikeAuthError(ex.Message));
+            }
             return false;
         }
     }
@@ -389,7 +402,7 @@ public sealed partial class PrepareInfobaseUpdateDialog : ContentDialog, IDispos
         var credKey = BackupCommandBuilder.BuildDatabaseCredentialKey(dbms, info.DbServer, info.DbName, BackupDbUserBox.Text);
         savedBackupDbPassword = backupsVm.CredentialStore.GetPassword(credKey);
         if (!string.IsNullOrEmpty(savedBackupDbPassword))
-            BackupDbPasswordBox.PlaceholderText = "Сохранён в Windows DPAPI";
+            BackupDbPasswordBox.PlaceholderText = "Уже сохранён в Windows";
 
         SyncBackupControlsState();
     }

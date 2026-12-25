@@ -21,6 +21,12 @@ public static class Program
             return Task.Run(() => PortableUpdateApplier.RunAsync(updateArgs)).GetAwaiter().GetResult();
         }
 
+        if (args.Length > 0 && string.Equals(args[0], BackupJobCommandRunner.ModeArgument, StringComparison.Ordinal))
+        {
+            var backupArgs = args.Length == 1 ? [] : args[1..];
+            return Task.Run(() => BackupJobCommandRunner.RunAsync(backupArgs)).GetAwaiter().GetResult();
+        }
+
         StartWinUiApplication();
         return 0;
     }

@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using AdminConsoleFor1C.Core.Services;
 using FluentIcons.Common;
 
@@ -185,7 +186,7 @@ public sealed class AgentComponentPresentationBuilder
             UptimeText = uptimeText,
             SearchIndex = $"{process.Name} {process.KindDisplayName} {process.ProcessId} {process.RoleText} {process.RelatedServiceDisplayName} {process.RelatedServiceName} {process.Version} {process.Arguments}",
             Icon = GetProcessIcon(process.Kind),
-            Details = BuildProcessDetails(process, serviceCorrelationAvailable, memoryText, cpuText, uptimeText)
+            Details = new ObservableCollection<OneCProcessDetailItemViewModel>(BuildProcessDetails(process, serviceCorrelationAvailable, memoryText, cpuText, uptimeText))
         };
     }
 

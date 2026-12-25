@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Xaml.Navigation;
 
 namespace AdminConsoleFor1C.App.Views;
 
@@ -12,6 +13,7 @@ public sealed partial class AgentsPage : Page, ISectionShortcutHandler
 {
     private readonly AgentsPageViewModel viewModel;
     private readonly IElevatedSessionController elevatedSession;
+    private string? pendingServiceName;
 
     public AgentsPage()
     {
@@ -30,6 +32,33 @@ public sealed partial class AgentsPage : Page, ISectionShortcutHandler
         Unloaded += AgentsPage_Unloaded;
     }
 
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        if (e.Parameter is ServiceNavigationRequest { ServiceName: { Length: > 0 } serviceName })
+        {
+            pendingServiceName = serviceName;
+            if (viewModel.HasLoaded)
+                TryApplyPendingServiceNavigation();
+        }
+        else if (ContentFrame.Content is AgentComponentDetailsPage
+            && viewModel.TryNavigateToBreadcrumb(new AgentsBreadcrumbItem("Службы", AgentsPageRoute.Overview), out var route))
+        {
+            pendingServiceName = null;
+            NavigateToRoute(route);
+        }
+    }
+
+    private void TryApplyPendingServiceNavigation()
+    {
+        if (string.IsNullOrWhiteSpace(pendingServiceName))
+            return;
+        var target = pendingServiceName;
+        pendingServiceName = null;
+        if (viewModel.TrySelectServiceByName(target))
+            NavigateToRoute(AgentsPageRoute.ComponentDetails);
+    }
+
     private async void AgentsPage_Loaded(object sender, RoutedEventArgs e)
     {
         elevatedSession.StateChanged -= ElevatedSession_StateChanged;
@@ -40,6 +69,8 @@ public sealed partial class AgentsPage : Page, ISectionShortcutHandler
         {
             await refreshCommand.ExecuteAsync(null);
         }
+
+        TryApplyPendingServiceNavigation();
     }
 
     private void AgentsPage_Unloaded(object sender, RoutedEventArgs e)

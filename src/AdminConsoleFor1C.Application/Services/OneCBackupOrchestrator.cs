@@ -13,7 +13,10 @@ public sealed class OneCBackupOrchestrator(
     IOneCInfobaseClient infobaseClient,
     IOneCServerSessionClient sessionClient,
     IBackupHistoryStore historyStore,
-    IBackupCredentialStore? credentialStore = null)
+    IBackupCredentialStore? credentialStore = null,
+    IBackupRetentionService? retentionService = null,
+    IBackupEventLogService? eventLogService = null,
+    Func<bool>? defaultEventLogEnabledProvider = null)
 {
     private readonly IBackupToolLocator toolLocator = toolLocator ?? throw new ArgumentNullException(nameof(toolLocator));
     private readonly ISqlBackupEngine sqlEngine = sqlEngine ?? throw new ArgumentNullException(nameof(sqlEngine));
@@ -22,6 +25,64 @@ public sealed class OneCBackupOrchestrator(
     private readonly IOneCServerSessionClient sessionClient = sessionClient ?? throw new ArgumentNullException(nameof(sessionClient));
     private readonly IBackupHistoryStore historyStore = historyStore ?? throw new ArgumentNullException(nameof(historyStore));
     private readonly IBackupCredentialStore credentialStore = credentialStore ?? NullBackupCredentialStore.Instance;
+    private readonly IBackupRetentionService? retentionService = retentionService;
+    private readonly IBackupEventLogService? eventLogService = eventLogService;
+    private readonly Func<bool> defaultEventLogEnabledProvider = defaultEventLogEnabledProvider ?? (static () => false);
+
+    public static BackupExecutionRequest BuildJobExecutionRequest(
+        BackupJobProfile job,
+        OneCServerConnectionProfile profile,
+        OneCClusterInfo cluster,
+        OneCInfobaseSummaryInfo infobase,
+        string trigger,
+        string? dbPassword,
+        string? clusterAdminPassword,
+        OneCInfobaseCredentials? ibAdminCredentials,
+        string? preferredPgDumpPath,
+        int commandTimeoutMinutes)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(cluster);
+        ArgumentNullException.ThrowIfNull(infobase);
+
+        var normalized = job.Normalize();
+        return new BackupExecutionRequest
+        {
+            Profile = profile,
+            Cluster = cluster,
+            Infobase = infobase,
+            Mode = normalized.Mode,
+            JobId = normalized.Id,
+            JobName = normalized.Name,
+            Trigger = string.IsNullOrWhiteSpace(trigger) ? "Вручную" : trigger.Trim(),
+            SqlDestinationDirectory = normalized.SqlDestinationDirectory,
+            DtDestinationDirectory = normalized.DtDestinationDirectory,
+            CopyOnly = normalized.CopyOnly,
+            Compression = normalized.Compression,
+            Checksum = normalized.Checksum,
+            VerifyAfter = normalized.VerifyAfter,
+            LockInfobaseBeforeDt = normalized.LockInfobaseBeforeDt,
+            TerminateSessionsBeforeDt = normalized.LockInfobaseBeforeDt && normalized.TerminateSessionsBeforeDt,
+            KeepLockAfterBackup = false,
+            PermissionCode = normalized.PermissionCode,
+            LockMessage = normalized.LockMessage,
+            DbAuth = new BackupDatabaseAuth
+            {
+                UseWindowsAuthentication = normalized.UseWindowsAuthentication,
+                UserName = normalized.EffectiveDbUser,
+                Password = normalized.UseWindowsAuthentication ? null : dbPassword,
+                TrustServerCertificate = normalized.TrustServerCertificate,
+                RememberPassword = false
+            },
+            ClusterAdminPassword = clusterAdminPassword,
+            InfobaseAdminCredentials = ibAdminCredentials,
+            PreferredPgDumpPath = preferredPgDumpPath,
+            CommandTimeoutSeconds = Math.Clamp(commandTimeoutMinutes, 1, 1440) * 60,
+            RetentionPolicy = normalized.Retention,
+            WriteEventLog = normalized.WriteEventLog
+        };
+    }
 
     public async Task<BackupPreflightResult> RunPreflightAsync(
         BackupExecutionRequest request,
@@ -256,6 +317,7 @@ public sealed class OneCBackupOrchestrator(
         var statusSummary = "Успешно";
         var allVerified = false;
         var verificationSummary = (string?)null;
+        BackupRetentionSummary? retentionSummary = null;
 
         try
         {
@@ -560,6 +622,76 @@ public sealed class OneCBackupOrchestrator(
                 }
             }
 
+            // Retention runs strictly after a successful backup with at least one created artifact.
+            var retentionStepIdx = steps.FindIndex(static s => s.Name.StartsWith("Ротация старых копий", StringComparison.OrdinalIgnoreCase));
+            if (request.RetentionPolicy is { IsEnabled: true } retentionPolicy)
+            {
+                if (artifacts.Count > 0 && retentionService is not null)
+                {
+                    var retSw = Stopwatch.StartNew();
+                    if (retentionStepIdx >= 0) UpdateStep(retentionStepIdx, BackupStepStatus.Running, percentOverride: 96);
+                    try
+                    {
+                        var completedDraft = new BackupHistoryEntry
+                        {
+                            Id = Guid.NewGuid(),
+                            JobId = request.JobId,
+                            JobName = request.JobName,
+                            StartedAtUtc = startedAt,
+                            FinishedAtUtc = DateTimeOffset.UtcNow,
+                            ServerConnectionId = request.Profile.Id,
+                            ServerName = request.Profile.Name,
+                            ClusterUuid = request.Cluster.Uuid,
+                            ClusterName = request.Cluster.NameText,
+                            InfobaseUuid = request.Infobase.Uuid,
+                            InfobaseName = request.Infobase.NameText,
+                            PlatformVersion = request.Profile.PlatformVersion,
+                            DbmsKind = dbms,
+                            DbServer = request.Infobase.DbServer,
+                            DbName = request.Infobase.DbName,
+                            Mode = request.Mode,
+                            Trigger = request.Trigger,
+                            Status = BackupRunStatus.Succeeded,
+                            StatusSummary = statusSummary,
+                            Artifacts = artifacts
+                        };
+
+                        retentionSummary = await retentionService.ApplyRetentionAsync(
+                            completedDraft,
+                            retentionPolicy,
+                            AppendLog,
+                            cancellationToken).ConfigureAwait(false);
+
+                        var detail = retentionSummary.DeletedCount > 0
+                            ? $"удалено: {retentionSummary.DeletedCount} ({BackupCommandBuilder.FormatByteSize(retentionSummary.FreedBytes)})"
+                            : retentionSummary.HasWarnings
+                                ? "есть предупреждения"
+                                : "удалять нечего";
+
+                        if (retentionSummary.HasWarnings)
+                        {
+                            if (retentionStepIdx >= 0) UpdateStep(retentionStepIdx, BackupStepStatus.Warning, detail: detail, duration: retSw.Elapsed);
+                        }
+                        else
+                        {
+                            AppendLog($"Ротация завершена ({retentionPolicy.DisplayText}): {detail}.");
+                            if (retentionStepIdx >= 0) UpdateStep(retentionStepIdx, BackupStepStatus.Succeeded, detail: detail, duration: retSw.Elapsed);
+                        }
+                    }
+                    catch (Exception retEx) when (retEx is not OperationCanceledException)
+                    {
+                        var cleanRetErr = RedactSecrets(retEx.Message, request);
+                        retentionSummary = new BackupRetentionSummary { Warnings = [cleanRetErr] };
+                        AppendLog($"Предупреждение ротации: {cleanRetErr}");
+                        if (retentionStepIdx >= 0) UpdateStep(retentionStepIdx, BackupStepStatus.Warning, detail: "Ошибка ротации", duration: retSw.Elapsed);
+                    }
+                }
+                else if (retentionStepIdx >= 0)
+                {
+                    UpdateStep(retentionStepIdx, BackupStepStatus.Skipped, detail: "Нет новых файлов");
+                }
+            }
+
             currentPercent = 100;
             progress?.Report(new BackupProgressUpdate(100, "Готово", steps.ToArray()));
         }
@@ -568,6 +700,7 @@ public sealed class OneCBackupOrchestrator(
             runStatus = BackupRunStatus.Cancelled;
             statusSummary = "Отменено пользователем";
             MarkRunningStepAs(steps, BackupStepStatus.Failed, "Отменено");
+            SkipPendingRetentionStep(steps, "Отменено");
             AppendLog("Операция отменена пользователем.");
         }
         catch (Exception ex)
@@ -578,12 +711,15 @@ public sealed class OneCBackupOrchestrator(
                 ? $"Частичная ошибка: {ShortenSummary(cleanError)}"
                 : $"Ошибка: {ShortenSummary(cleanError)}";
             MarkRunningStepAs(steps, BackupStepStatus.Failed, ShortenSummary(cleanError));
+            SkipPendingRetentionStep(steps, "Пропущена из-за ошибки бэкапа");
             AppendLog($"ОШИБКА: {cleanError}");
         }
 
         var entry = new BackupHistoryEntry
         {
             Id = Guid.NewGuid(),
+            JobId = request.JobId,
+            JobName = request.JobName,
             StartedAtUtc = startedAt,
             FinishedAtUtc = DateTimeOffset.UtcNow,
             ServerConnectionId = request.Profile.Id,
@@ -606,10 +742,18 @@ public sealed class OneCBackupOrchestrator(
             LogText = logBuffer.ToString(),
             IsVerified = allVerified && runStatus == BackupRunStatus.Succeeded,
             VerifiedAtUtc = allVerified && runStatus == BackupRunStatus.Succeeded ? DateTimeOffset.UtcNow : null,
-            VerificationSummary = verificationSummary
+            VerificationSummary = verificationSummary,
+            Retention = retentionSummary
         };
 
         historyStore.Append(entry);
+
+        var shouldWriteEventLog = request.WriteEventLog ?? defaultEventLogEnabledProvider();
+        if (shouldWriteEventLog && eventLogService is not null)
+        {
+            entry = TryWriteEventLogAndUpdateHistory(entry, AppendLog);
+        }
+
         return entry;
     }
 
@@ -926,7 +1070,45 @@ public sealed class OneCBackupOrchestrator(
         };
 
         historyStore.Append(entry);
+        if (defaultEventLogEnabledProvider() && eventLogService is not null)
+        {
+            entry = TryWriteEventLogAndUpdateHistory(entry, AppendLog);
+        }
+
         return entry;
+    }
+
+    private BackupHistoryEntry TryWriteEventLogAndUpdateHistory(BackupHistoryEntry entry, Action<string> appendLog)
+    {
+        try
+        {
+            var result = eventLogService!.WriteRunResult(entry);
+            var line = result.Written
+                ? $"Журнал событий Windows: записано Event ID {result.EventId} (источник {result.UsedSource})." + (string.IsNullOrWhiteSpace(result.Warning) ? string.Empty : $" {result.Warning}")
+                : $"Журнал событий Windows: {result.Warning ?? "не удалось записать событие."}";
+            appendLog(line);
+            var updated = entry with
+            {
+                LogText = string.IsNullOrEmpty(entry.LogText)
+                    ? $"[{DateTimeOffset.Now:HH:mm:ss}] {line}"
+                    : entry.LogText + Environment.NewLine + $"[{DateTimeOffset.Now:HH:mm:ss}] {line}"
+            };
+            historyStore.Update(updated);
+            return updated;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            var line = $"Журнал событий Windows: ошибка записи ({ex.Message}).";
+            appendLog(line);
+            return entry;
+        }
+    }
+
+    private static void SkipPendingRetentionStep(List<BackupStepRecord> steps, string detail)
+    {
+        var idx = steps.FindIndex(static s => s.Name.StartsWith("Ротация старых копий", StringComparison.OrdinalIgnoreCase) && s.Status == BackupStepStatus.Pending);
+        if (idx >= 0)
+            steps[idx] = steps[idx] with { Status = BackupStepStatus.Skipped, Detail = detail };
     }
 
     private async Task ApplyInfobaseLockAsync(BackupExecutionRequest request, CancellationToken ct)
@@ -1015,7 +1197,10 @@ public sealed class OneCBackupOrchestrator(
             return;
         var key = BackupCommandBuilder.BuildDatabaseCredentialKey(dbms, request.Infobase.DbServer, request.Infobase.DbName, user);
         try { credentialStore.SavePassword(key, request.DbAuth.Password); }
-        catch (Exception) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+        {
+            Trace.WriteLine($"Failed to persist backup DB password: {ex.Message}");
+        }
     }
 
     private static List<BackupStepRecord> BuildPlannedSteps(BackupExecutionRequest request, BackupDbmsKind dbms)
@@ -1072,6 +1257,15 @@ public sealed class OneCBackupOrchestrator(
                     Status = BackupStepStatus.Pending
                 });
             }
+        }
+
+        if (request.RetentionPolicy is { IsEnabled: true } policy)
+        {
+            steps.Add(new()
+            {
+                Name = $"Ротация старых копий ({policy.DisplayText})",
+                Status = BackupStepStatus.Pending
+            });
         }
 
         return steps;

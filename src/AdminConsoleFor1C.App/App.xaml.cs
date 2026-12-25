@@ -210,18 +210,39 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<IBackupHistoryStore>(_ => new JsonBackupHistoryStore(
             Path.Combine(localDirectory, "backup-history.json"),
             static warning => Logger.Warning("BackupHistoryStore", warning)));
+        services.AddSingleton<IBackupJobStore>(_ => new JsonBackupJobStore(
+            Path.Combine(roamingDirectory, "backup-jobs.json"),
+            static warning => Logger.Warning("BackupJobStore", warning)));
+        services.AddSingleton<WindowsTaskSchedulerService>();
+        services.AddSingleton<IWindowsTaskSchedulerService>(sp => new ElevatedWorkerTaskSchedulerController(
+            sp.GetRequiredService<WindowsTaskSchedulerService>(),
+            sp.GetRequiredService<ElevatedWorkerOneCServiceController>()));
+        services.AddSingleton<IBackupRetentionService>(sp =>
+            new BackupRetentionService(sp.GetRequiredService<IBackupHistoryStore>()));
+        services.AddSingleton<IBackupEventLogService>(sp =>
+        {
+            var worker = sp.GetRequiredService<ElevatedWorkerOneCServiceController>();
+            return new WindowsEventLogBackupNotifier(ct => worker.RegisterEventLogSourceAsync(ct));
+        });
         services.AddSingleton<IBackupToolLocator>(sp =>
             new BackupToolLocator(sp.GetRequiredService<IOneCAdministrationToolInventory>()));
         services.AddSingleton<ISqlBackupEngine, SqlBackupEngine>();
         services.AddSingleton<IIbcmdBackupEngine, IbcmdBackupEngine>();
-        services.AddSingleton<OneCBackupOrchestrator>(sp => new OneCBackupOrchestrator(
-            sp.GetRequiredService<IBackupToolLocator>(),
-            sp.GetRequiredService<ISqlBackupEngine>(),
-            sp.GetRequiredService<IIbcmdBackupEngine>(),
-            sp.GetRequiredService<IOneCInfobaseClient>(),
-            sp.GetRequiredService<IOneCServerSessionClient>(),
-            sp.GetRequiredService<IBackupHistoryStore>(),
-            sp.GetRequiredService<IBackupCredentialStore>()));
+        services.AddSingleton<OneCBackupOrchestrator>(sp =>
+        {
+            var settingsStore = sp.GetRequiredService<IAppSettingsStore>();
+            return new OneCBackupOrchestrator(
+                sp.GetRequiredService<IBackupToolLocator>(),
+                sp.GetRequiredService<ISqlBackupEngine>(),
+                sp.GetRequiredService<IIbcmdBackupEngine>(),
+                sp.GetRequiredService<IOneCInfobaseClient>(),
+                sp.GetRequiredService<IOneCServerSessionClient>(),
+                sp.GetRequiredService<IBackupHistoryStore>(),
+                sp.GetRequiredService<IBackupCredentialStore>(),
+                sp.GetRequiredService<IBackupRetentionService>(),
+                sp.GetRequiredService<IBackupEventLogService>(),
+                () => settingsStore.Current.BackupEventLogEnabled);
+        });
 
         services.AddSingleton<ClustersPageViewModel>();
         services.AddSingleton<InfobasesPageViewModel>();

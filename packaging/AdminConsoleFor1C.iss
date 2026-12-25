@@ -257,6 +257,11 @@ Type: dirifempty; Name: "{app}\zh-TW"
 [Files]
 Source: "{#PublishDirectory}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[Registry]
+; Register Windows Event Log source for scheduled backup reporting (EventCreate.exe supports IDs 1..1000 cleanly).
+Root: HKLM; Subkey: "SYSTEM\CurrentControlSet\Services\EventLog\Application\AdminConsoleFor1C"; ValueType: expandsz; ValueName: "EventMessageFile"; ValueData: "%SystemRoot%\System32\EventCreate.exe"; Flags: uninsdeletekey
+Root: HKLM; Subkey: "SYSTEM\CurrentControlSet\Services\EventLog\Application\AdminConsoleFor1C"; ValueType: dword; ValueName: "TypesSupported"; ValueData: "7"
+
 [Icons]
 Name: "{autoprograms}\{#DisplayName}"; Filename: "{app}\AdminConsoleFor1C.App.exe"; WorkingDir: "{app}"
 Name: "{autodesktop}\{#DisplayName}"; Filename: "{app}\AdminConsoleFor1C.App.exe"; WorkingDir: "{app}"; Tasks: desktopicon

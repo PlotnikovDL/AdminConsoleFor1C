@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using AdminConsoleFor1C.App.Controls;
 using AdminConsoleFor1C.App.Dialogs;
 using AdminConsoleFor1C.App.ViewModels;
 using AdminConsoleFor1C.Application.Services;
@@ -13,9 +14,15 @@ namespace AdminConsoleFor1C.App.Views;
 
 public sealed partial class LicensesPage : Page, ISectionShortcutHandler
 {
+    private const string AvailableColumnsKey = "licenses.available";
+    private const string OccupiedColumnsKey = "licenses.occupied";
+
     private readonly LicensesPageViewModel viewModel = App.Services.GetRequiredService<LicensesPageViewModel>();
+    private readonly AppNavigationService navigationService = App.Services.GetRequiredService<AppNavigationService>();
     private readonly IAppSettingsStore settingsStore = App.Services.GetRequiredService<IAppSettingsStore>();
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(AppSettings.DefaultDataAutoRefreshSeconds) };
+    private readonly HashSet<string> defaultAvailableColumns;
+    private readonly HashSet<string> defaultOccupiedColumns;
     private bool dialogOpen;
     private bool isPageActive;
     private bool syncingSelection;
@@ -30,6 +37,8 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
     public LicensesPage()
     {
         InitializeComponent();
+        defaultAvailableColumns = TableViewColumnChooser.CaptureDefaultVisibleKeys(AvailableLicensesTable);
+        defaultOccupiedColumns = TableViewColumnChooser.CaptureDefaultVisibleKeys(LicensesTable);
         DataContext = viewModel;
         ApplySettings(settingsStore.Current);
         Loaded += async (_, _) =>
@@ -93,6 +102,19 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
         timer.Interval = TimeSpan.FromSeconds(seconds);
         if (AutoRefresh is not null)
             ToolTipService.SetToolTip(AutoRefresh, $"Обновлять лицензии каждые {seconds} с, пока раздел открыт");
+        if (AvailableLicensesTable is not null)
+            TableViewColumnChooser.Apply(AvailableLicensesTable, settings, AvailableColumnsKey, defaultAvailableColumns);
+        if (LicensesTable is not null)
+            TableViewColumnChooser.Apply(LicensesTable, settings, OccupiedColumnsKey, defaultOccupiedColumns);
+    }
+
+    private void ColumnsFlyout_Opening(object? sender, object e)
+    {
+        if (sender is not MenuFlyout flyout) return;
+        if (viewModel.IsAvailableTabSelected && AvailableLicensesTable is not null)
+            TableViewColumnChooser.PopulateFlyout(flyout, AvailableLicensesTable, settingsStore, AvailableColumnsKey, defaultAvailableColumns);
+        else if (LicensesTable is not null)
+            TableViewColumnChooser.PopulateFlyout(flyout, LicensesTable, settingsStore, OccupiedColumnsKey, defaultOccupiedColumns);
     }
 
     private void SettingsStore_SettingsChanged(object? sender, AppSettings settings)
@@ -110,6 +132,7 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
         SyncPoolFilterInfoBar();
         UpdateEmptyState();
         UpdateWorkspaceHeight();
+        WorkspaceScroll?.ChangeView(null, 0, null, disableAnimation: true);
     }
 
     private void SyncTabSelectorFromViewModel()
@@ -503,13 +526,21 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
             viewModel.ClearPoolFilterCommand.Execute(null);
     }
 
-    private async void AddServer_Click(object sender, RoutedEventArgs e) => await EditServerAsync(null);
-
-    private async void EditServer_Click(object sender, RoutedEventArgs e)
+    private void ConnectionFlyout_Opening(object? sender, object e)
     {
-        if (viewModel.SelectedServer is { } server)
-            await EditServerAsync(server.Profile);
+        if (sender is not MenuFlyout flyout) return;
+        AdminDialogHelpers.PopulateServerConnectionMenu(
+            flyout,
+            viewModel.Connections,
+            viewModel.SelectedServer,
+            viewModel.CanEdit,
+            () => viewModel.RefreshAllCommand.ExecuteAsync(null),
+            EditServerAsync,
+            RemoveConnectionAsync,
+            serviceName => navigationService.NavigateToAgents(serviceName));
     }
+
+    private async void AddServer_Click(object sender, RoutedEventArgs e) => await EditServerAsync(null);
 
     private async Task EditServerAsync(OneCServerConnectionProfile? profile)
     {
@@ -532,25 +563,13 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
         finally { dialogOpen = false; }
     }
 
-    private async void RemoveConnection_Click(object sender, RoutedEventArgs e)
+    private async Task RemoveConnectionAsync(ServerConnectionItemViewModel target)
     {
-        if (dialogOpen || !viewModel.CanRemoveSelected || viewModel.SelectedServer is not { } selected) return;
+        if (dialogOpen || !viewModel.CanEdit || target.IsDiscovered) return;
         dialogOpen = true;
         try
         {
-            var dialog = new ContentDialog
-            {
-                XamlRoot = XamlRoot,
-                RequestedTheme = AdminDialogHelpers.ResolveTheme(XamlRoot),
-                Title = "Удалить подключение?",
-                Content = $"{selected.Name}\n{selected.AddressText}\n\nБудет удалена только запись в этой консоли."
-                    + (selected.LocalService is null ? "" : " Локальная служба продолжит отображаться автоматически."),
-                PrimaryButtonText = "Удалить подключение",
-                CloseButtonText = "Отмена",
-                DefaultButton = ContentDialogButton.Close
-            };
-            if (await dialog.ShowAsync() == ContentDialogResult.Primary)
-                await viewModel.RemoveSelectedServerAsync();
+            await AdminDialogHelpers.ConfirmRemoveServerConnectionAsync(XamlRoot, target, viewModel.RemoveConnectionByIdAsync);
         }
         finally { dialogOpen = false; }
     }

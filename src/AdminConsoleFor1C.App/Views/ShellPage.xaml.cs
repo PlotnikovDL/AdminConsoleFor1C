@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using AdminConsoleFor1C.App.Dialogs;
+using AdminConsoleFor1C.App.ViewModels;
 using AdminConsoleFor1C.Application.Services;
 using AdminConsoleFor1C.Core.Settings;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,6 +15,7 @@ public sealed partial class ShellPage : Page
     private readonly AppNavigationService navigationService = App.Services.GetRequiredService<AppNavigationService>();
     private readonly IAppSettingsStore settingsStore = App.Services.GetRequiredService<IAppSettingsStore>();
     private readonly AppUpdateCoordinator updateCoordinator = App.Services.GetRequiredService<AppUpdateCoordinator>();
+    private readonly BackupsPageViewModel backupsViewModel = App.Services.GetRequiredService<BackupsPageViewModel>();
     private AdminConsoleSection? currentSection;
     private bool updatingNavigationSelection;
     private bool? updateBannerActionIsAccent;
@@ -30,16 +32,20 @@ public sealed partial class ShellPage : Page
             updateCoordinator.PropertyChanged += UpdateCoordinator_PropertyChanged;
             updateCoordinator.ReadyToInstallFromUserAction -= UpdateCoordinator_ReadyToInstallFromUserAction;
             updateCoordinator.ReadyToInstallFromUserAction += UpdateCoordinator_ReadyToInstallFromUserAction;
+            backupsViewModel.PropertyChanged -= BackupsViewModel_PropertyChanged;
+            backupsViewModel.PropertyChanged += BackupsViewModel_PropertyChanged;
 
             updateCoordinator.InitializeOnStartup(action => DispatcherQueue?.TryEnqueue(() => action()));
             SyncUpdateBannerMargin();
             SyncUpdateUi();
+            SyncBackupsBadge();
         };
         Unloaded += (_, _) =>
         {
             navigationService.NavigationRequested -= OnNavigationRequested;
             updateCoordinator.PropertyChanged -= UpdateCoordinator_PropertyChanged;
             updateCoordinator.ReadyToInstallFromUserAction -= UpdateCoordinator_ReadyToInstallFromUserAction;
+            backupsViewModel.PropertyChanged -= BackupsViewModel_PropertyChanged;
         };
 
         var initialSection = AdminConsoleSections.ResolveInitial(settingsStore.Current.LastSectionTag);
@@ -282,6 +288,26 @@ public sealed partial class ShellPage : Page
     {
         if (args.Reason == InfoBarCloseReason.CloseButton)
             updateCoordinator.DismissBanner();
+    }
+
+    private void BackupsViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is not (null or "" or nameof(BackupsPageViewModel.AttentionBasesCount)))
+            return;
+
+        if (DispatcherQueue is { } dispatcher && !dispatcher.HasThreadAccess)
+            dispatcher.TryEnqueue(SyncBackupsBadge);
+        else
+            SyncBackupsBadge();
+    }
+
+    private void SyncBackupsBadge()
+    {
+        if (BackupsAttentionBadge is null)
+            return;
+        var count = backupsViewModel.AttentionBasesCount;
+        BackupsAttentionBadge.Value = count;
+        BackupsAttentionBadge.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     internal void HandlePreviewKeyDown(KeyRoutedEventArgs e)

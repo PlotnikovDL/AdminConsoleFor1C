@@ -17,6 +17,19 @@ public sealed record OneCClusterManagerInfo
     public IReadOnlyDictionary<string, string> Properties { get; init; } =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+    public bool HasSameContent(OneCClusterManagerInfo? other)
+    {
+        if (ReferenceEquals(this, other)) return true;
+        if (other is null) return false;
+
+        return string.Equals(Uuid, other.Uuid, StringComparison.OrdinalIgnoreCase)
+            && Pid == other.Pid
+            && string.Equals(Using, other.Using, StringComparison.Ordinal)
+            && string.Equals(Host, other.Host, StringComparison.Ordinal)
+            && Port == other.Port
+            && string.Equals(Description, other.Description, StringComparison.Ordinal);
+    }
+
     public string AddressText => Host is null || Port is null ? "-" : $"{Host}:{Port}";
 
     public static OneCClusterManagerInfo FromProperties(IReadOnlyDictionary<string, string> properties)

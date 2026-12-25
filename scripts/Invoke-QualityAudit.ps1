@@ -494,7 +494,12 @@ try {
                 $uiReportPath = Join-Path $uiOutDir 'ui-audit-report.json'
                 if (Test-Path -LiteralPath $uiReportPath) {
                     $uiReport = [IO.File]::ReadAllText($uiReportPath, [Text.UTF8Encoding]::new($false)) | ConvertFrom-Json
+                    $navFailures = 0
                     foreach ($sec in $uiReport.sections) {
+                        if (-not $sec.navigated) {
+                            $navFailures++
+                            Add-Finding -Stage 'LiveUi' -Severity 'Error' -Rule 'UI003' -Location "$($sec.section)" -Message "Failed to navigate to section '$($sec.section)' during live UI audit."
+                        }
                         foreach ($err in $sec.axeErrors) {
                             $sev = if ($Strict) { 'Error' } else { 'Warning' }
                             $errLabel = if ([string]::IsNullOrWhiteSpace($err.name)) { "aid=$($err.automationId)" } elseif ($err.name.Length -gt 60) { $err.name.Substring(0, 60) + "..." } else { $err.name }
@@ -507,7 +512,9 @@ try {
                     $axeTotal = [int]$uiReport.totalAxeErrors
                     $uiaTotal = [int]$uiReport.totalUiaIssues
                     $secCount = @($uiReport.sections).Count
-                    if ($uiExit -ne 0 -and $axeTotal -eq 0) {
+                    if ($navFailures -gt 0) {
+                        Add-StageResult -Name 'Live UI & Axe.Windows' -Status 'Failed' -Summary "$navFailures of $secCount section(s) failed navigation ($axeTotal Axe, $uiaTotal UIA)"
+                    } elseif ($uiExit -ne 0 -and $axeTotal -eq 0) {
                         Add-Finding -Stage 'LiveUi' -Severity 'Error' -Rule 'UI002' -Location 'AdminConsoleFor1C.UiAudit' -Message ("Live UI audit runner failed: " + (($uiOut | Select-Object -Last 6) -join ' | '))
                         Add-StageResult -Name 'Live UI & Axe.Windows' -Status 'Failed' -Summary "Harness error (exit=$uiExit)"
                     } elseif ($axeTotal -gt 0 -or $uiaTotal -gt 0) {

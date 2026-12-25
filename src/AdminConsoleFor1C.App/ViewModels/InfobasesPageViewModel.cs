@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
 using AdminConsoleFor1C.Application.Services;
 using AdminConsoleFor1C.Core.Administration;
+using AdminConsoleFor1C.Core.Collections;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml.Controls;
@@ -29,6 +31,7 @@ public sealed partial class InfobasesPageViewModel : ObservableObject, IDisposab
     private bool restoringSelection;
     private int pendingTotal;
     private int pendingCompleted;
+    private int disposed;
 
     public InfobasesPageViewModel(
         IOneCInfobaseClient client,
@@ -715,8 +718,11 @@ public sealed partial class InfobasesPageViewModel : ObservableObject, IDisposab
         var nextKnown = info.HasDetailedInfo || info.SessionsDeny is not null || info.ScheduledJobsDeny is not null
             ? info
             : existing.KnownDetails;
-        if (ReferenceEquals(nextInfobase, existing.Infobase) && Equals(existing.KnownDetails, nextKnown))
+        if (ReferenceEquals(nextInfobase, existing.Infobase)
+            && OneCInfobaseSummaryInfo.NullableHasSameContent(existing.KnownDetails, nextKnown))
+        {
             return;
+        }
 
         var updatedRow = existing with { Infobase = nextInfobase, KnownDetails = nextKnown };
         var wasSelected = SelectedInfobase?.InfobaseKey == existing.InfobaseKey;
@@ -747,8 +753,16 @@ public sealed partial class InfobasesPageViewModel : ObservableObject, IDisposab
     {
         if (loaded.Count == 0) return;
 
+        var cacheChanged = false;
         foreach (var info in loaded.Values)
-            detailsCache[(connectionId, info.Uuid.ToUpperInvariant())] = info;
+        {
+            var key = (connectionId, info.Uuid.ToUpperInvariant());
+            if (!detailsCache.TryGetValue(key, out var existingCached) || !existingCached.HasSameContent(info))
+            {
+                detailsCache[key] = info;
+                cacheChanged = true;
+            }
+        }
 
         if (snapshots.TryGetValue(connectionId, out var snapshot))
         {
@@ -777,7 +791,8 @@ public sealed partial class InfobasesPageViewModel : ObservableObject, IDisposab
             && selected.Profile.Id == connectionId
             && loaded.TryGetValue(selected.Infobase.Uuid, out var selectedInfo))
         {
-            SelectedInfobaseDetails = selectedInfo;
+            if (!OneCInfobaseSummaryInfo.NullableHasSameContent(SelectedInfobaseDetails, selectedInfo))
+                SelectedInfobaseDetails = selectedInfo;
             DetailsError = null;
         }
 
@@ -794,8 +809,11 @@ public sealed partial class InfobasesPageViewModel : ObservableObject, IDisposab
             var nextKnown = info.HasDetailedInfo || info.SessionsDeny is not null || info.ScheduledJobsDeny is not null
                 ? info
                 : existing.KnownDetails;
-            if (ReferenceEquals(nextInfobase, existing.Infobase) && Equals(existing.KnownDetails, nextKnown))
+            if (ReferenceEquals(nextInfobase, existing.Infobase)
+                && OneCInfobaseSummaryInfo.NullableHasSameContent(existing.KnownDetails, nextKnown))
+            {
                 continue;
+            }
 
             indicesToUpdate.Add((i, existing with { Infobase = nextInfobase, KnownDetails = nextKnown }));
         }
@@ -830,7 +848,7 @@ public sealed partial class InfobasesPageViewModel : ObservableObject, IDisposab
             }
         }
 
-        if (!rebuiltInfobases)
+        if (!rebuiltInfobases && cacheChanged)
             DetailsUpdated?.Invoke(this, EventArgs.Empty);
     }
 
@@ -842,7 +860,10 @@ public sealed partial class InfobasesPageViewModel : ObservableObject, IDisposab
         return tasks.Length == 0 ? Task.CompletedTask : Task.WhenAll(tasks);
     }
 
-    private void StartServerDetailsEnrichment(OneCServerConnectionProfile profile, IReadOnlyList<OneCClusterInfo> clusters)
+    private void StartServerDetailsEnrichment(
+        OneCServerConnectionProfile profile,
+        IReadOnlyList<OneCClusterInfo> clusters,
+        bool revalidateCached = false)
     {
         CancelServerEnrichment(profile.Id);
 
@@ -854,7 +875,7 @@ public sealed partial class InfobasesPageViewModel : ObservableObject, IDisposab
             {
                 if (!Guid.TryParse(infobase.Uuid, out _)) continue;
                 var cacheKey = (profile.Id, infobase.Uuid.ToUpperInvariant());
-                if (detailsCache.TryGetValue(cacheKey, out var cached) && cached.HasDetailedInfo)
+                if (!revalidateCached && detailsCache.TryGetValue(cacheKey, out var cached) && cached.HasDetailedInfo)
                     continue;
                 targets.Add(new OneCInfobaseTarget(profile.Id, cluster.Uuid, infobase.Uuid, infobase.Name));
             }
@@ -896,6 +917,8 @@ public sealed partial class InfobasesPageViewModel : ObservableObject, IDisposab
             }
 
             var streamedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var pendingBatch = new Dictionary<string, OneCInfobaseSummaryInfo>(StringComparer.OrdinalIgnoreCase);
+            var lastFlushTimestamp = Stopwatch.GetTimestamp();
             var loaded = await client.ReadInfoBatchAsync(
                 profile,
                 targets,
@@ -909,24 +932,32 @@ public sealed partial class InfobasesPageViewModel : ObservableObject, IDisposab
                     if (!snapshots.TryGetValue(profile.Id, out var currentSnapshot) || currentSnapshot.Profile != profile)
                         return;
                     streamedKeys.Add(info.Uuid);
-                    ApplyDetailsBatch(profile.Id, new Dictionary<string, OneCInfobaseSummaryInfo>(StringComparer.OrdinalIgnoreCase)
+                    pendingBatch[info.Uuid] = info;
+
+                    var cacheKey = (profile.Id, info.Uuid.ToUpperInvariant());
+                    var itemChanged = !detailsCache.TryGetValue(cacheKey, out var cached) || !cached.HasSameContent(info);
+                    if (itemChanged && Stopwatch.GetElapsedTime(lastFlushTimestamp) >= TimeSpan.FromMilliseconds(350))
                     {
-                        [info.Uuid] = info
-                    });
+                        var flush = new Dictionary<string, OneCInfobaseSummaryInfo>(pendingBatch, StringComparer.OrdinalIgnoreCase);
+                        pendingBatch.Clear();
+                        lastFlushTimestamp = Stopwatch.GetTimestamp();
+                        ApplyDetailsBatch(profile.Id, flush);
+                    }
                 },
                 cancellationToken: token);
 
-            if (token.IsCancellationRequested || loaded.Count == 0)
+            if (token.IsCancellationRequested)
                 return;
             if (!snapshots.TryGetValue(profile.Id, out var finalSnapshot) || finalSnapshot.Profile != profile)
                 return;
 
-            var remaining = streamedKeys.Count == 0
-                ? loaded
-                : loaded.Where(kv => !streamedKeys.Contains(kv.Key))
-                    .ToDictionary(static kv => kv.Key, static kv => kv.Value, StringComparer.OrdinalIgnoreCase);
-            if (remaining.Count > 0)
-                ApplyDetailsBatch(profile.Id, remaining);
+            foreach (var pair in loaded)
+            {
+                if (!streamedKeys.Contains(pair.Key))
+                    pendingBatch[pair.Key] = pair.Value;
+            }
+            if (pendingBatch.Count > 0)
+                ApplyDetailsBatch(profile.Id, pendingBatch);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -1248,6 +1279,8 @@ public sealed partial class InfobasesPageViewModel : ObservableObject, IDisposab
 
     private void ApplySnapshot(ServerConnectionItemViewModel connection, OneCInfobaseServerInventory result, bool writeToCache)
     {
+        var profileChanged = snapshots.TryGetValue(result.Profile.Id, out var previousSnapshot)
+            && previousSnapshot.Profile != result.Profile;
         snapshots[result.Profile.Id] = result;
         connection.IsConnected = true;
         connection.Warning = result.Warning;
@@ -1261,10 +1294,26 @@ public sealed partial class InfobasesPageViewModel : ObservableObject, IDisposab
             : $"Баз: {result.Clusters.Sum(c => c.Infobases.Count)} · кластеров: {result.Clusters.Count} · {result.UpdatedAt:HH:mm:ss}";
         if (writeToCache)
         {
-            InvalidateDetailsCache(result.Profile.Id);
+            if (profileChanged)
+                InvalidateDetailsCache(result.Profile.Id);
+            else
+                PruneRemovedDetailsCache(result.Profile.Id, result.Clusters);
             snapshotCache?.Set(result.Profile, result.Clusters, result.UpdatedAt, includesSessions: false, result.Warning);
-            StartServerDetailsEnrichment(result.Profile, result.Clusters);
+            StartServerDetailsEnrichment(result.Profile, result.Clusters, revalidateCached: true);
         }
+    }
+
+    private void PruneRemovedDetailsCache(Guid connectionId, IReadOnlyList<OneCClusterInfo> clusters)
+    {
+        var activeUuids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var cluster in clusters)
+        {
+            foreach (var infobase in cluster.Infobases)
+                activeUuids.Add(infobase.Uuid);
+        }
+
+        foreach (var key in detailsCache.Keys.Where(k => k.ConnectionId == connectionId && !activeUuids.Contains(k.InfobaseUuid)).ToArray())
+            detailsCache.Remove(key);
     }
 
     private void SetFailure(ServerConnectionItemViewModel connection, string error)
@@ -1285,34 +1334,44 @@ public sealed partial class InfobasesPageViewModel : ObservableObject, IDisposab
             detailsCache.Remove(key);
     }
 
-    public async Task RemoveSelectedServerAsync()
+    public async Task RemoveConnectionByIdAsync(Guid connectionId)
     {
-        if (!CanRemoveSelected || SelectedServer is not { } selected) return;
+        if (!CanEdit) return;
         try
         {
-            await registry.RemoveConnectionAsync(selected.Profile.Id);
+            await registry.RemoveConnectionAsync(connectionId);
             SynchronizeConnections();
         }
         catch (Exception ex) { ShowMessage(ex.Message, InfoBarSeverity.Error); }
     }
 
+    public Task RemoveSelectedServerAsync()
+    {
+        if (!CanRemoveSelected || SelectedServer is not { } selected) return Task.CompletedTask;
+        return RemoveConnectionByIdAsync(selected.Profile.Id);
+    }
+
     private void RebuildInfobases()
     {
         var previousKey = SelectedInfobase?.InfobaseKey;
+        var search = SearchText.Trim();
+        var desiredRows = ScopedRows()
+            .Where(r => Scope.MatchesInfobase(r.Profile.Id, r.Cluster.Uuid, r.Infobase.Uuid))
+            .Where(r => search.Length == 0 || $"{r.NameText} {r.DescriptionText} {r.ServerText} {r.Profile.EndpointAddress} {r.PlatformText} {r.ClusterText}"
+                .Contains(search, StringComparison.CurrentCultureIgnoreCase))
+            .OrderBy(r => r.NameText).ThenBy(r => r.ServerText).ThenBy(r => r.ClusterText)
+            .ToArray();
+
         restoringSelection = true;
         InfobasesRebuilding?.Invoke(this, EventArgs.Empty);
         try
         {
-            Infobases.Clear();
-            var search = SearchText.Trim();
-            foreach (var row in ScopedRows()
-                .Where(r => Scope.MatchesInfobase(r.Profile.Id, r.Cluster.Uuid, r.Infobase.Uuid))
-                .Where(r => search.Length == 0 || $"{r.NameText} {r.DescriptionText} {r.ServerText} {r.Profile.EndpointAddress} {r.PlatformText} {r.ClusterText}"
-                    .Contains(search, StringComparison.CurrentCultureIgnoreCase))
-                .OrderBy(r => r.NameText).ThenBy(r => r.ServerText).ThenBy(r => r.ClusterText))
-            {
-                Infobases.Add(row);
-            }
+            ObservableCollectionReconciler.SyncByKey(
+                Infobases,
+                desiredRows,
+                static r => r.InfobaseKey,
+                static (a, b) => a.HasSamePresentation(b),
+                StringComparer.OrdinalIgnoreCase);
 
             if (previousKey is not null)
             {
@@ -1328,7 +1387,7 @@ public sealed partial class InfobasesPageViewModel : ObservableObject, IDisposab
                 if (matchingIndex >= 0)
                 {
                     var matching = Infobases[matchingIndex];
-                    // Keep the row lock indicator aligned with the still-visible details pane after refresh clears detailsCache.
+                    // Keep the row lock indicator aligned with the still-visible details pane if detailsCache was cleared.
                     if (matching.KnownDetails is null
                         && SelectedInfobaseDetails is { } currentDetails
                         && SameId(currentDetails.Uuid, matching.Infobase.Uuid))
@@ -1507,8 +1566,30 @@ public sealed partial class InfobasesPageViewModel : ObservableObject, IDisposab
 
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref disposed, 1) != 0)
+            return;
+
+        registry.PropertyChanged -= Registry_PropertyChanged;
+        registry.ConnectionsChanged -= Registry_ConnectionsChanged;
+        Scope.PropertyChanged -= Scope_PropertyChanged;
+        Scope.ScopeChanged -= Scope_Changed;
+
         CancelAllServerEnrichments();
-        Interlocked.Exchange(ref detailsCts, null)?.Dispose();
+
+        var activeRefresh = Interlocked.Exchange(ref refreshCts, null);
+        if (activeRefresh is not null)
+        {
+            try { activeRefresh.Cancel(); }
+            catch (ObjectDisposedException ex) { System.Diagnostics.Trace.TraceInformation($"Infobase refresh CTS already disposed: {ex.Message}"); }
+        }
+
+        var activeDetails = Interlocked.Exchange(ref detailsCts, null);
+        if (activeDetails is not null)
+        {
+            try { activeDetails.Cancel(); }
+            catch (ObjectDisposedException ex) { System.Diagnostics.Trace.TraceInformation($"Infobase details CTS already disposed: {ex.Message}"); }
+            activeDetails.Dispose();
+        }
     }
 }
 
@@ -1552,10 +1633,20 @@ public sealed record ServerInfobaseRow(
         : AreScheduledJobsDeniedKnown ? TableCellTone.Attention : TableCellTone.Default;
     public string? LockStatusTooltip => (AreSessionsDeniedKnown, AreScheduledJobsDeniedKnown) switch
     {
-        (true, true) => "Вход пользователей запрещён; регламентные задания заблокированы",
+        (true, true) => "Вход пользователей запрещён, регламентные задания заблокированы",
         (true, false) => "Вход пользователей запрещён",
         (false, true) => "Регламентные задания заблокированы",
         _ => null
     };
     public override string ToString() => $"{NameText} · {ServerText} · {ClusterText}";
+
+    public bool HasSamePresentation(ServerInfobaseRow? other)
+    {
+        if (ReferenceEquals(this, other)) return true;
+        if (other is null) return false;
+        return Profile == other.Profile
+            && Cluster.HasSameClusterMetadata(other.Cluster)
+            && Infobase.HasSameContent(other.Infobase)
+            && OneCInfobaseSummaryInfo.NullableHasSameContent(KnownDetails, other.KnownDetails);
+    }
 }

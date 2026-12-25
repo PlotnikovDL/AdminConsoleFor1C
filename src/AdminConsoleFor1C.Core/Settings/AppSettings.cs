@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using AdminConsoleFor1C.Core.Backups;
 
 namespace AdminConsoleFor1C.Core.Settings;
 
@@ -81,6 +82,11 @@ public sealed record AppSettings
     public bool BackupDefaultTrustServerCertificate { get; init; } = true;
     public bool BackupDefaultUnlockInFinally { get; init; } = true;
     public int BackupCommandTimeoutMinutes { get; init; } = DefaultBackupCommandTimeoutMinutes;
+    public bool BackupEventLogEnabled { get; init; }
+    public BackupSchedulerLogonMode BackupDefaultSchedulerLogonMode { get; init; } = BackupSchedulerLogonMode.StoredPassword;
+    public BackupRetentionKind BackupDefaultRetentionKind { get; init; } = BackupRetentionKind.KeepLastCount;
+    public int BackupDefaultRetentionCount { get; init; } = BackupRetentionPolicy.DefaultKeepCount;
+    public int BackupDefaultRetentionDays { get; init; } = BackupRetentionPolicy.DefaultKeepDays;
     public IReadOnlyDictionary<string, IReadOnlyList<string>> TableVisibleColumns { get; init; } =
         new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
 
@@ -125,6 +131,17 @@ public sealed record AppSettings
             BackupDefaultUnlockInFinally = BackupDefaultUnlockInFinally,
             BackupCommandTimeoutMinutes = ClampOrDefault(
                 BackupCommandTimeoutMinutes, MinBackupCommandTimeoutMinutes, MaxBackupCommandTimeoutMinutes, DefaultBackupCommandTimeoutMinutes),
+            BackupEventLogEnabled = BackupEventLogEnabled,
+            BackupDefaultSchedulerLogonMode = Enum.IsDefined(BackupDefaultSchedulerLogonMode)
+                ? BackupDefaultSchedulerLogonMode
+                : BackupSchedulerLogonMode.StoredPassword,
+            BackupDefaultRetentionKind = Enum.IsDefined(BackupDefaultRetentionKind)
+                ? BackupDefaultRetentionKind
+                : BackupRetentionKind.KeepLastCount,
+            BackupDefaultRetentionCount = ClampOrDefault(
+                BackupDefaultRetentionCount, BackupRetentionPolicy.MinKeepCount, BackupRetentionPolicy.MaxKeepCount, BackupRetentionPolicy.DefaultKeepCount),
+            BackupDefaultRetentionDays = ClampOrDefault(
+                BackupDefaultRetentionDays, BackupRetentionPolicy.MinKeepDays, BackupRetentionPolicy.MaxKeepDays, BackupRetentionPolicy.DefaultKeepDays),
             TableVisibleColumns = normalizedColumns
         };
     }
@@ -153,6 +170,11 @@ public sealed record AppSettings
             && BackupDefaultTrustServerCertificate == other.BackupDefaultTrustServerCertificate
             && BackupDefaultUnlockInFinally == other.BackupDefaultUnlockInFinally
             && BackupCommandTimeoutMinutes == other.BackupCommandTimeoutMinutes
+            && BackupEventLogEnabled == other.BackupEventLogEnabled
+            && BackupDefaultSchedulerLogonMode == other.BackupDefaultSchedulerLogonMode
+            && BackupDefaultRetentionKind == other.BackupDefaultRetentionKind
+            && BackupDefaultRetentionCount == other.BackupDefaultRetentionCount
+            && BackupDefaultRetentionDays == other.BackupDefaultRetentionDays
             && string.Equals(LastSectionTag, other.LastSectionTag, StringComparison.OrdinalIgnoreCase)
             && Equals(WindowPlacement, other.WindowPlacement)
             && AdditionalPlatformDirectories.SequenceEqual(other.AdditionalPlatformDirectories, StringComparer.OrdinalIgnoreCase)

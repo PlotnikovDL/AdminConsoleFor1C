@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Globalization;
 using AdminConsoleFor1C.Application.Services;
 using AdminConsoleFor1C.Core.Administration;
+using AdminConsoleFor1C.Core.Collections;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml.Controls;
@@ -483,16 +484,24 @@ public sealed partial class LicensesPageViewModel : ObservableObject, IDisposabl
             ShowError(registry.LoadError ?? "Не удалось загрузить подключения.");
     }
 
-    public async Task RemoveSelectedServerAsync()
+    public async Task RemoveConnectionByIdAsync(Guid connectionId)
     {
-        if (!CanRemoveSelected || SelectedServer is not { } selected) return;
+        if (!CanEdit) return;
         try
         {
-            await registry.RemoveConnectionAsync(selected.Profile.Id);
+            var wasSelected = SelectedServer?.Profile.Id == connectionId;
+            await registry.RemoveConnectionAsync(connectionId);
             SynchronizeConnections();
-            SelectServer(null);
+            if (wasSelected)
+                SelectServer(null);
         }
         catch (Exception ex) { ShowError(ex.Message); }
+    }
+
+    public Task RemoveSelectedServerAsync()
+    {
+        if (!CanRemoveSelected || SelectedServer is not { } selected) return Task.CompletedTask;
+        return RemoveConnectionByIdAsync(selected.Profile.Id);
     }
 
     [RelayCommand(CanExecute = nameof(CanEdit))]
@@ -862,27 +871,22 @@ public sealed partial class LicensesPageViewModel : ObservableObject, IDisposabl
             }
         }
 
-        var unchanged = next.Count == AvailableSourceOptions.Count
-            && next.Zip(AvailableSourceOptions).All(static p => p.First == p.Second);
-        if (!unchanged)
+        restoringSelection = true;
+        try
         {
-            restoringSelection = true;
-            try
-            {
-                AvailableSourceOptions.Clear();
-                foreach (var opt in next)
-                    AvailableSourceOptions.Add(opt);
-                SelectedAvailableSource = AvailableSourceOptions.FirstOrDefault(o => o.Key == previousKey)
-                    ?? LicenseSourceOption.All;
-            }
-            finally { restoringSelection = false; }
+            ObservableCollectionReconciler.SyncByKey(
+                AvailableSourceOptions,
+                next,
+                static o => o.Key,
+                EqualityComparer<LicenseSourceOption>.Default.Equals,
+                StringComparer.OrdinalIgnoreCase);
+
+            var desired = AvailableSourceOptions.FirstOrDefault(o => string.Equals(o.Key, previousKey, StringComparison.OrdinalIgnoreCase))
+                ?? AvailableSourceOptions[0];
+            if (!Equals(SelectedAvailableSource, desired))
+                SelectedAvailableSource = desired;
         }
-        else if (SelectedAvailableSource is null)
-        {
-            restoringSelection = true;
-            try { SelectedAvailableSource = AvailableSourceOptions[0]; }
-            finally { restoringSelection = false; }
-        }
+        finally { restoringSelection = false; }
     }
 
     private static bool MatchesSource(OneCAvailableLicensePool pool, LicenseSourceOption? source)
@@ -980,13 +984,25 @@ public sealed partial class LicensesPageViewModel : ObservableObject, IDisposabl
         AvailableLicensesRebuilding?.Invoke(this, EventArgs.Empty);
         try
         {
-            Licenses.Clear();
-            foreach (var row in filteredOccupied) Licenses.Add(row);
-            SelectedLicense = nextSelectedOccupied;
+            ObservableCollectionReconciler.SyncByKey(
+                Licenses,
+                filteredOccupied,
+                static r => r.LicenseKey,
+                static (a, b) => a.HasSamePresentation(b),
+                StringComparer.Ordinal);
+            SelectedLicense = nextSelectedOccupied is not null
+                ? Licenses.FirstOrDefault(r => string.Equals(r.LicenseKey, nextSelectedOccupied.LicenseKey, StringComparison.Ordinal))
+                : null;
 
-            AvailableLicenses.Clear();
-            foreach (var row in filteredAvailable) AvailableLicenses.Add(row);
-            SelectedAvailableLicense = nextSelectedAvailable;
+            ObservableCollectionReconciler.SyncByKey(
+                AvailableLicenses,
+                filteredAvailable,
+                static r => r.PoolKey,
+                static (a, b) => a.HasSamePresentation(b),
+                StringComparer.Ordinal);
+            SelectedAvailableLicense = nextSelectedAvailable is not null
+                ? AvailableLicenses.FirstOrDefault(r => string.Equals(r.PoolKey, nextSelectedAvailable.PoolKey, StringComparison.Ordinal))
+                : null;
         }
         finally
         {
@@ -1166,7 +1182,6 @@ public sealed partial class LicensesPageViewModel : ObservableObject, IDisposabl
         {
             try { cts.Cancel(); }
             catch (ObjectDisposedException ex) { System.Diagnostics.Trace.TraceInformation($"Refresh CTS already disposed: {ex.Message}"); }
-            cts.Dispose();
         }
         operationGate.Dispose();
     }
@@ -1460,6 +1475,51 @@ public sealed record AvailableLicenseRow(
         => string.IsNullOrWhiteSpace(value) ? "-" : value.Trim();
 
     public override string ToString() => $"{TitleText} · {LicenseKindText} · {SourceText} ({RemainingText}/{TotalText})";
+
+    public bool HasSamePresentation(AvailableLicenseRow? other)
+    {
+        if (ReferenceEquals(this, other)) return true;
+        if (other is null) return false;
+        if (Expiration != other.Expiration) return false;
+
+        var left = Pool;
+        var right = other.Pool;
+        return string.Equals(left.PoolKey, right.PoolKey, StringComparison.Ordinal)
+            && left.SourceKind == right.SourceKind
+            && left.LicenseKind == right.LicenseKind
+            && left.Category == right.Category
+            && left.IsDeveloperLicense == right.IsDeveloperLicense
+            && string.Equals(left.CategoryRaw, right.CategoryRaw, StringComparison.Ordinal)
+            && string.Equals(left.SourceLabel, right.SourceLabel, StringComparison.Ordinal)
+            && left.ServerId == right.ServerId
+            && left.IsLocalSource == right.IsLocalSource
+            && string.Equals(left.Title, right.Title, StringComparison.Ordinal)
+            && string.Equals(left.Series, right.Series, StringComparison.Ordinal)
+            && left.TotalCount == right.TotalCount
+            && left.IsStationLicense == right.IsStationLicense
+            && left.ClientOccupiedCount == right.ClientOccupiedCount
+            && left.ServerOccupiedCount == right.ServerOccupiedCount
+            && left.HaspLoginCount == right.HaspLoginCount
+            && left.EffectiveOccupiedCount == right.EffectiveOccupiedCount
+            && left.RemainingCount == right.RemainingCount
+            && left.ExpiresAt == right.ExpiresAt
+            && string.Equals(left.ExpiresAtRaw, right.ExpiresAtRaw, StringComparison.Ordinal)
+            && left.IsPerpetual == right.IsPerpetual
+            && string.Equals(left.StatusOverride, right.StatusOverride, StringComparison.Ordinal)
+            && left.StatusOverrideSeverity == right.StatusOverrideSeverity
+            && Equals(left.SoftwareDetails, right.SoftwareDetails)
+            && Equals(left.HaspDevice, right.HaspDevice)
+            && Equals(left.HaspFeature, right.HaspFeature)
+            && Equals(left.HaspPnpDevice, right.HaspPnpDevice)
+            && left.HaspServiceState == right.HaspServiceState
+            && string.Equals(left.RacFullPresentation, right.RacFullPresentation, StringComparison.Ordinal)
+            && string.Equals(left.RacLicenseFile, right.RacLicenseFile, StringComparison.Ordinal)
+            && left.RacNet == right.RacNet
+            && string.Equals(left.RacSeries, right.RacSeries, StringComparison.Ordinal)
+            && string.Equals(left.RacRmngr, right.RacRmngr, StringComparison.Ordinal)
+            && string.Equals(left.DetailsNote, right.DetailsNote, StringComparison.Ordinal)
+            && left.MatchedOccupiedKeys.SequenceEqual(right.MatchedOccupiedKeys, StringComparer.Ordinal);
+    }
 }
 
 public sealed record OccupiedLicenseRow(
@@ -1690,4 +1750,12 @@ public sealed record OccupiedLicenseRow(
     }
 
     public override string ToString() => $"{CategoryText} · {OwnerText} · {TargetText} · {LicenseKindText}";
+
+    public bool HasSamePresentation(OccupiedLicenseRow? other)
+        => ReferenceEquals(this, other)
+            || (other is not null
+                && Index == other.Index
+                && Profile == other.Profile
+                && Cluster.HasSameClusterMetadata(other.Cluster)
+                && License.HasSameContent(other.License));
 }

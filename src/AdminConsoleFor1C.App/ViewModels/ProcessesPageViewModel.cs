@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using AdminConsoleFor1C.Application.Services;
+using AdminConsoleFor1C.Core.Collections;
 using AdminConsoleFor1C.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -34,6 +35,7 @@ public sealed partial class ProcessesPageViewModel : ObservableObject
     private readonly IOneCServiceController serviceController;
     private readonly IElevatedSessionController elevatedSession;
     private readonly AgentComponentPresentationBuilder componentBuilder;
+    private readonly Dictionary<(uint ProcessId, long StartedTicks), OneCProcessItemViewModel> processInstanceCache = [];
     private List<OneCProcessItemViewModel> allProcesses = [];
 
     public ProcessesPageViewModel(
@@ -181,7 +183,28 @@ public sealed partial class ProcessesPageViewModel : ObservableObject
                 ServiceCorrelationWarningText = "Список процессов загружен. Сведения о службах Windows недоступны, поэтому сопоставление со службами не выполнено."
                     + (string.IsNullOrWhiteSpace(snapshot.ServiceCorrelationError) ? string.Empty : $"\n{snapshot.ServiceCorrelationError}");
             }
-            allProcesses = componentBuilder.BuildProcessItems(snapshot.Processes, snapshot.IsServiceCorrelationAvailable).ToList();
+            var built = componentBuilder.BuildProcessItems(snapshot.Processes, snapshot.IsServiceCorrelationAvailable);
+            var activeKeys = new HashSet<(uint ProcessId, long StartedTicks)>(built.Count);
+            var nextProcesses = new List<OneCProcessItemViewModel>(built.Count);
+            foreach (var fresh in built)
+            {
+                var key = fresh.InstanceKey;
+                activeKeys.Add(key);
+                if (processInstanceCache.TryGetValue(key, out var existing))
+                {
+                    existing.UpdateFrom(fresh);
+                    nextProcesses.Add(existing);
+                }
+                else
+                {
+                    processInstanceCache[key] = fresh;
+                    nextProcesses.Add(fresh);
+                }
+            }
+            foreach (var staleKey in processInstanceCache.Keys.Where(k => !activeKeys.Contains(k)).ToArray())
+                processInstanceCache.Remove(staleKey);
+
+            allProcesses = nextProcesses;
             ProcessCount = allProcesses.Count;
             HasLoaded = true;
             ApplyFilterAndSort();
@@ -252,9 +275,12 @@ public sealed partial class ProcessesPageViewModel : ObservableObject
             _ => query.OrderBy(static p => p.Kind).ThenBy(static p => p.PrimaryPort ?? int.MaxValue).ThenBy(static p => p.ProcessId)
         };
 
-        Processes.Clear();
-        foreach (var item in query)
-            Processes.Add(item);
+        var ordered = query.ToArray();
+        ObservableCollectionReconciler.SyncByKey(
+            Processes,
+            ordered,
+            static p => p.InstanceKey,
+            static (a, b) => ReferenceEquals(a, b));
 
         NotifyProcessStateChanged();
     }

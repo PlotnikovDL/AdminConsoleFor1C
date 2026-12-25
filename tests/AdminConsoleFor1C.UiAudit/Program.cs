@@ -25,6 +25,31 @@ internal static class Program
         ["settings"] = "SettingsNavigationItem",
     };
 
+    private static readonly Dictionary<string, string> SectionDisplayNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["agents"] = "Службы",
+        ["processes"] = "Процессы",
+        ["clusters"] = "Кластеры",
+        ["infobases"] = "Информационные базы",
+        ["backups"] = "Резервные копии",
+        ["sessions"] = "Сеансы",
+        ["licenses"] = "Лицензии",
+        ["settings"] = "Настройки",
+    };
+
+    private static readonly Dictionary<string, string> SubTabAutomationIds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["backups:jobs"] = "BackupsJobsTab",
+        ["backups:bases"] = "BackupsBasesTab",
+        ["backups:history"] = "BackupsHistoryTab",
+        ["backups:settings"] = "BackupsSettingsTab",
+        ["licenses:available"] = "LicensesAvailableTab",
+        ["licenses:occupied"] = "LicensesOccupiedTab",
+    };
+
+    private const int DefaultExeAuditWidthDip = 1440;
+    private const int DefaultExeAuditHeightDip = 900;
+
     private static readonly HashSet<ControlType> InteractiveControlTypes =
     [
         ControlType.Button,
@@ -43,14 +68,14 @@ internal static class Program
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
 
-    private static int Main(string[] args)
+    private static async Task<int> Main(string[] args)
     {
         Console.OutputEncoding = new UTF8Encoding(false);
 
         if (!TryParseArgs(args, out var options, out var parseError))
         {
             Console.Error.WriteLine(parseError);
-            Console.Error.WriteLine("Usage: AdminConsoleFor1C.UiAudit (--exe <path> | --pid <id>) --out <dir> [--sections agents,processes,...|current] [--settle-ms 900]");
+            Console.Error.WriteLine("Usage: AdminConsoleFor1C.UiAudit (--exe <path> | --pid <id>) --out <dir> [--sections agents,processes,...|current] [--settle-ms 900] [--width-dip 1440 --height-dip 900]");
             return 2;
         }
 
@@ -92,7 +117,7 @@ internal static class Program
                 targetPid = launchedProcess.Id;
             }
 
-            var hwnd = WaitForMainWindow(targetPid, launchedProcess, TimeSpan.FromSeconds(30));
+            var hwnd = await WaitForMainWindowAsync(targetPid, launchedProcess, TimeSpan.FromSeconds(30)).ConfigureAwait(false);
             if (hwnd == IntPtr.Zero)
             {
                 Console.Error.WriteLine($"Main window did not appear for PID {targetPid}.");
@@ -100,7 +125,14 @@ internal static class Program
             }
 
             // Let initial WinUI layout and theme settle.
-            Thread.Sleep(Math.Max(options.SettleMs, 1200));
+            await PauseForUiSettleAsync(Math.Max(options.SettleMs, 1200)).ConfigureAwait(false);
+
+            var targetWidthDip = options.WidthDip ?? (!string.IsNullOrWhiteSpace(options.ExecutablePath) ? DefaultExeAuditWidthDip : 0);
+            var targetHeightDip = options.HeightDip ?? (!string.IsNullOrWhiteSpace(options.ExecutablePath) ? DefaultExeAuditHeightDip : 0);
+            if (targetWidthDip > 0 && targetHeightDip > 0)
+            {
+                await ResizeWindowToDipAsync(hwnd, targetWidthDip, targetHeightDip).ConfigureAwait(false);
+            }
 
             var axeConfigBuilder = Config.Builder
                 .ForProcessId(targetPid)
@@ -114,15 +146,16 @@ internal static class Program
                 var navigated = true;
                 if (!string.Equals(section, "current", StringComparison.OrdinalIgnoreCase))
                 {
-                    navigated = TrySelectNavigationSection(hwnd, section);
-                    Thread.Sleep(options.SettleMs);
+                    navigated = await TrySelectNavigationSectionAsync(hwnd, section, options.SettleMs).ConfigureAwait(false);
+                    await PauseForUiSettleAsync(options.SettleMs).ConfigureAwait(false);
                 }
 
                 var rect = GetWindowPhysicalRect(hwnd);
-                var screenshotFile = Path.Combine(screenshotsDir, $"{section}.png");
+                var safeFileName = SanitizeSectionFileName(section);
+                var screenshotFile = Path.Combine(screenshotsDir, $"{safeFileName}.png");
                 var screenshotSaved = CaptureWindowScreenshot(hwnd, screenshotFile);
 
-                var axeErrors = RunAxeScan(scanner, section, hwnd, out var a11yTestPath);
+                var axeErrors = RunAxeScan(scanner, safeFileName, hwnd, out var a11yTestPath);
                 var (interactiveCount, uiaIssues) = RunUiaHeuristics(hwnd, rect);
 
                 sectionReports.Add(new SectionAuditReport(
@@ -131,7 +164,7 @@ internal static class Program
                     rect.Width,
                     rect.Height,
                     interactiveCount,
-                    screenshotSaved ? $"screenshots/{section}.png" : null,
+                    screenshotSaved ? $"screenshots/{safeFileName}.png" : null,
                     a11yTestPath,
                     axeErrors,
                     uiaIssues));
@@ -139,9 +172,11 @@ internal static class Program
                 Console.WriteLine($"[UI-AUDIT] {section}: navigated={navigated}, size={rect.Width}x{rect.Height}px, interactive={interactiveCount}, axeErrors={axeErrors.Count}, uiaNotes={uiaIssues.Count}");
             }
 
+            var failedNavigations = sectionReports.Count(static s => !s.Navigated);
             var report = new UiAuditReport(
                 DateTimeOffset.UtcNow.ToString("o"),
                 targetPid,
+                failedNavigations,
                 sectionReports.Sum(static s => s.AxeErrors.Count),
                 sectionReports.Sum(static s => s.UiaIssues.Count),
                 sectionReports);
@@ -154,6 +189,11 @@ internal static class Program
             File.WriteAllText(mdPath, BuildMarkdownReport(report), utf8NoBom);
 
             Console.WriteLine($"Live UI audit report written to: {mdPath}");
+            if (failedNavigations > 0)
+            {
+                Console.Error.WriteLine($"Navigation failed for {failedNavigations} section(s).");
+                return 4;
+            }
             return 0;
         }
         catch (Exception ex)
@@ -328,9 +368,13 @@ internal static class Program
         return (interactiveCount, issues);
     }
 
-    private static bool TrySelectNavigationSection(IntPtr hwnd, string section)
+    private static async Task<bool> TrySelectNavigationSectionAsync(IntPtr hwnd, string sectionToken, int settleMs)
     {
-        if (!SectionAutomationIds.TryGetValue(section, out var automationId))
+        var colonIndex = sectionToken.IndexOf(':');
+        var baseSection = colonIndex >= 0 ? sectionToken[..colonIndex] : sectionToken;
+        var subTab = colonIndex >= 0 ? sectionToken[(colonIndex + 1)..] : null;
+
+        if (!SectionAutomationIds.TryGetValue(baseSection, out var automationId))
         {
             return false;
         }
@@ -343,35 +387,195 @@ internal static class Program
                 return false;
             }
 
-            var target = root.FindFirst(
-                TreeScope.Descendants,
-                new PropertyCondition(AutomationElement.AutomationIdProperty, automationId));
+            var target = FindNavigationItem(root, baseSection, automationId);
             if (target is null)
+            {
+                // In Minimal NavigationView mode (e.g. compact 800x600 DIP window), open the hamburger pane first.
+                var togglePane = FindElementByAutomationId(root, "TogglePaneButton");
+                if (togglePane is not null && TryInvokeOrToggle(togglePane))
+                {
+                    await PauseForUiSettleAsync(350).ConfigureAwait(false);
+                    target = FindNavigationItem(root, baseSection, automationId);
+                }
+            }
+
+            if (target is null || !TrySelectOrInvoke(target))
             {
                 return false;
             }
 
-            if (target.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var selObj) && selObj is SelectionItemPattern sel)
+            if (string.IsNullOrWhiteSpace(subTab))
             {
-                sel.Select();
                 return true;
             }
 
-            if (target.TryGetCurrentPattern(InvokePattern.Pattern, out var invObj) && invObj is InvokePattern inv)
+            var subKey = $"{baseSection}:{subTab}";
+            if (!SubTabAutomationIds.TryGetValue(subKey, out var subTabAutomationId))
             {
-                inv.Invoke();
-                return true;
+                return false;
             }
+
+            await PauseForUiSettleAsync(Math.Max(350, settleMs / 2)).ConfigureAwait(false);
+            var refreshedRoot = AutomationElement.FromHandle(hwnd);
+            if (refreshedRoot is null)
+            {
+                return false;
+            }
+
+            var tabElement = FindElementByAutomationId(refreshedRoot, subTabAutomationId);
+            if (tabElement is null)
+            {
+                await PauseForUiSettleAsync(350).ConfigureAwait(false);
+                tabElement = FindElementByAutomationId(refreshedRoot, subTabAutomationId);
+            }
+
+            return tabElement is not null && TrySelectOrInvoke(tabElement);
         }
-        catch
+        catch (Exception ex)
         {
+            Trace.WriteLine($"[UI-AUDIT] Navigation error for '{sectionToken}': {ex.Message}");
             return false;
+        }
+    }
+
+    private static AutomationElement? FindNavigationItem(AutomationElement root, string baseSection, string automationId)
+    {
+        var byId = FindElementByAutomationId(root, automationId);
+        if (byId is not null)
+        {
+            return byId;
+        }
+
+        if (SectionDisplayNames.TryGetValue(baseSection, out var displayName))
+        {
+            return root.FindFirst(
+                TreeScope.Descendants,
+                new AndCondition(
+                    new PropertyCondition(AutomationElement.NameProperty, displayName),
+                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem)));
+        }
+
+        return null;
+    }
+
+    private static AutomationElement? FindElementByAutomationId(AutomationElement root, string automationId) =>
+        root.FindFirst(
+            TreeScope.Descendants,
+            new PropertyCondition(AutomationElement.AutomationIdProperty, automationId));
+
+    private static bool TrySelectOrInvoke(AutomationElement target)
+    {
+        if (target.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var selObj) && selObj is SelectionItemPattern sel)
+        {
+            sel.Select();
+            return true;
+        }
+
+        if (target.TryGetCurrentPattern(InvokePattern.Pattern, out var invObj) && invObj is InvokePattern inv)
+        {
+            inv.Invoke();
+            return true;
+        }
+
+        if (target.TryGetCurrentPattern(TogglePattern.Pattern, out var togObj) && togObj is TogglePattern tog)
+        {
+            tog.Toggle();
+            return true;
         }
 
         return false;
     }
 
-    private static IntPtr WaitForMainWindow(int pid, Process? process, TimeSpan timeout)
+    private static bool TryInvokeOrToggle(AutomationElement target)
+    {
+        if (target.TryGetCurrentPattern(InvokePattern.Pattern, out var invObj) && invObj is InvokePattern inv)
+        {
+            inv.Invoke();
+            return true;
+        }
+
+        if (target.TryGetCurrentPattern(TogglePattern.Pattern, out var togObj) && togObj is TogglePattern tog)
+        {
+            tog.Toggle();
+            return true;
+        }
+
+        return false;
+    }
+
+    private static string SanitizeSectionFileName(string section) =>
+        section.Replace(':', '-').Replace('/', '-').Replace('\\', '-');
+
+    private static async Task ResizeWindowToDipAsync(IntPtr hwnd, int widthDip, int heightDip)
+    {
+        var wasMaximized = false;
+        var oldContext = NativeMethods.SetThreadDpiAwarenessContext(NativeMethods.DpiAwarenessContextPerMonitorAwareV2);
+        try
+        {
+            if (NativeMethods.IsZoomed(hwnd))
+            {
+                NativeMethods.ShowWindow(hwnd, NativeMethods.SwRestore);
+                wasMaximized = true;
+            }
+        }
+        finally
+        {
+            if (oldContext != IntPtr.Zero)
+            {
+                NativeMethods.SetThreadDpiAwarenessContext(oldContext);
+            }
+        }
+
+        if (wasMaximized)
+        {
+            await PauseForUiSettleAsync(200).ConfigureAwait(false);
+        }
+
+        oldContext = NativeMethods.SetThreadDpiAwarenessContext(NativeMethods.DpiAwarenessContextPerMonitorAwareV2);
+        try
+        {
+            var dpi = NativeMethods.GetDpiForWindow(hwnd);
+            var scale = dpi >= 48 ? dpi / 96.0 : 1.0;
+
+            var workArea = NativeMethods.GetMonitorWorkArea(hwnd);
+            var targetWidth = (int)Math.Round(widthDip * scale);
+            var targetHeight = (int)Math.Round(heightDip * scale);
+            if (workArea.Width > 0 && workArea.Height > 0)
+            {
+                targetWidth = Math.Min(targetWidth, workArea.Width);
+                targetHeight = Math.Min(targetHeight, workArea.Height);
+            }
+
+            var x = workArea.Width > 0 ? workArea.Left + Math.Max(0, (workArea.Width - targetWidth) / 2) : 0;
+            var y = workArea.Height > 0 ? workArea.Top + Math.Max(0, (workArea.Height - targetHeight) / 2) : 0;
+
+            NativeMethods.SetWindowPos(
+                hwnd,
+                IntPtr.Zero,
+                x,
+                y,
+                targetWidth,
+                targetHeight,
+                NativeMethods.SwpNoZOrder | NativeMethods.SwpNoActivate);
+        }
+        finally
+        {
+            if (oldContext != IntPtr.Zero)
+            {
+                NativeMethods.SetThreadDpiAwarenessContext(oldContext);
+            }
+        }
+
+        await PauseForUiSettleAsync(450).ConfigureAwait(false);
+    }
+
+    private static async Task PauseForUiSettleAsync(int milliseconds)
+    {
+        using var gate = new SemaphoreSlim(0, 1);
+        await gate.WaitAsync(milliseconds).ConfigureAwait(false);
+    }
+
+    private static async Task<IntPtr> WaitForMainWindowAsync(int pid, Process? process, TimeSpan timeout)
     {
         var deadline = DateTime.UtcNow + timeout;
         while (DateTime.UtcNow < deadline)
@@ -391,7 +595,7 @@ internal static class Program
                 return hwnd;
             }
 
-            Thread.Sleep(250);
+            await PauseForUiSettleAsync(250).ConfigureAwait(false);
         }
 
         return IntPtr.Zero;
@@ -468,6 +672,7 @@ internal static class Program
         sb.AppendLine();
         sb.AppendLine($"- Generated (UTC): {report.GeneratedAtUtc}");
         sb.AppendLine($"- Process ID: `{report.ProcessId}`");
+        sb.AppendLine($"- Navigation Failures: **{report.TotalNavigationFailures}**");
         sb.AppendLine($"- Total Axe.Windows Errors: **{report.TotalAxeErrors}**");
         sb.AppendLine($"- Total UIA Heuristic Notes: **{report.TotalUiaIssues}**");
         sb.AppendLine();
@@ -536,6 +741,8 @@ internal static class Program
         string? sectionsCsv = null;
         var settleMs = 900;
         var saveA11yTest = false;
+        int? widthDip = null;
+        int? heightDip = null;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -555,6 +762,12 @@ internal static class Program
                     break;
                 case "--settle-ms" when i + 1 < args.Length && int.TryParse(args[++i], out var parsedMs):
                     settleMs = Math.Clamp(parsedMs, 200, 15000);
+                    break;
+                case "--width-dip" when i + 1 < args.Length && int.TryParse(args[++i], out var parsedW):
+                    widthDip = Math.Clamp(parsedW, 640, 3840);
+                    break;
+                case "--height-dip" when i + 1 < args.Length && int.TryParse(args[++i], out var parsedH):
+                    heightDip = Math.Clamp(parsedH, 480, 2160);
                     break;
                 case "--save-a11ytest":
                     saveA11yTest = true;
@@ -584,7 +797,7 @@ internal static class Program
             ? SectionAutomationIds.Keys.ToArray()
             : sectionsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-        options = new AuditOptions(exe, pid, Path.GetFullPath(outDir), sections, settleMs, saveA11yTest);
+        options = new AuditOptions(exe, pid, Path.GetFullPath(outDir), sections, settleMs, saveA11yTest, widthDip, heightDip);
         error = string.Empty;
         return true;
     }
@@ -595,11 +808,14 @@ internal static class Program
         string OutputDirectory,
         string[] Sections,
         int SettleMs,
-        bool SaveA11yTest);
+        bool SaveA11yTest,
+        int? WidthDip,
+        int? HeightDip);
 
     private sealed record UiAuditReport(
         string GeneratedAtUtc,
         int ProcessId,
+        int TotalNavigationFailures,
         int TotalAxeErrors,
         int TotalUiaIssues,
         List<SectionAuditReport> Sections);
@@ -688,6 +904,10 @@ internal static class Program
     private static class NativeMethods
     {
         public const uint PrintWindowRenderFullContent = 2;
+        public const uint SwpNoZOrder = 0x0004;
+        public const uint SwpNoActivate = 0x0010;
+        public const int SwRestore = 9;
+        private const uint MonitorDefaultToNearest = 2;
         public static readonly IntPtr DpiAwarenessContextPerMonitorAwareV2 = new(-4);
 
         public delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
@@ -704,6 +924,15 @@ internal static class Program
             public int Height => Bottom - Top;
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MonitorInfo
+        {
+            public int Size;
+            public Rect Monitor;
+            public Rect Work;
+            public uint Flags;
+        }
+
         [DllImport("user32.dll")]
         private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
 
@@ -714,6 +943,24 @@ internal static class Program
         private static extern bool IsWindowVisible(IntPtr hwnd);
 
         [DllImport("user32.dll")]
+        public static extern bool IsZoomed(IntPtr hwnd);
+
+        [DllImport("user32.dll")]
+        public static extern bool ShowWindow(IntPtr hwnd, int cmdShow);
+
+        [DllImport("user32.dll")]
+        public static extern uint GetDpiForWindow(IntPtr hwnd);
+
+        [DllImport("user32.dll")]
+        public static extern bool SetWindowPos(IntPtr hwnd, IntPtr hwndInsertAfter, int x, int y, int cx, int cy, uint flags);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+        [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")]
+        private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MonitorInfo lpmi);
+
+        [DllImport("user32.dll")]
         public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
 
         [DllImport("user32.dll")]
@@ -721,6 +968,21 @@ internal static class Program
 
         [DllImport("user32.dll")]
         public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr dpiContext);
+
+        public static Rect GetMonitorWorkArea(IntPtr hwnd)
+        {
+            var monitor = MonitorFromWindow(hwnd, MonitorDefaultToNearest);
+            if (monitor != IntPtr.Zero)
+            {
+                var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+                if (GetMonitorInfo(monitor, ref info))
+                {
+                    return info.Work;
+                }
+            }
+
+            return default;
+        }
 
         public static IntPtr FindMainWindow(uint targetProcessId)
         {

@@ -47,6 +47,32 @@ public sealed record OneCClusterInfo
     public IReadOnlyDictionary<string, string> Properties { get; init; } =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+    public bool HasSameClusterMetadata(OneCClusterInfo? other)
+    {
+        if (ReferenceEquals(this, other)) return true;
+        if (other is null) return false;
+
+        return string.Equals(Uuid, other.Uuid, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Name, other.Name, StringComparison.Ordinal)
+            && string.Equals(Host, other.Host, StringComparison.Ordinal)
+            && Port == other.Port
+            && string.Equals(SecurityLevel, other.SecurityLevel, StringComparison.Ordinal)
+            && string.Equals(LoadBalancingMode, other.LoadBalancingMode, StringComparison.Ordinal)
+            && ExpirationTimeout == other.ExpirationTimeout
+            && LifetimeLimit == other.LifetimeLimit
+            && MaxMemorySizeKb == other.MaxMemorySizeKb
+            && MaxMemoryTimeLimit == other.MaxMemoryTimeLimit
+            && SessionFaultToleranceLevel == other.SessionFaultToleranceLevel
+            && ErrorsCountThreshold == other.ErrorsCountThreshold
+            && KillProblemProcesses == other.KillProblemProcesses
+            && KillByMemoryWithDump == other.KillByMemoryWithDump
+            && AllowAccessRightAuditEventsRecording == other.AllowAccessRightAuditEventsRecording
+            && PingPeriodMs == other.PingPeriodMs
+            && PingTimeoutMs == other.PingTimeoutMs
+            && string.Equals(RestartSchedule, other.RestartSchedule, StringComparison.Ordinal)
+            && string.Equals(DetailsMessage, other.DetailsMessage, StringComparison.Ordinal);
+    }
+
     public string NameText => string.IsNullOrWhiteSpace(Name) ? "Кластер 1С" : Name;
 
     public string UuidText => string.IsNullOrWhiteSpace(Uuid) ? "-" : Uuid;

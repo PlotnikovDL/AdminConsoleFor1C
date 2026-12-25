@@ -48,6 +48,7 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
             viewModel.InfobasesRebuilding += ViewModel_InfobasesRebuilding;
             viewModel.InfobasesRebuilt += ViewModel_InfobasesRebuilt;
             SyncMessageInfoBar();
+            UpdateResponsiveWorkspace();
             await viewModel.ActivateAsync();
             if (!isPageActive || generation != activationGeneration) return;
             if (!viewModel.IsUpdating)
@@ -56,6 +57,7 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
             SyncLockControlsFromDetails();
             timer.Start();
             UpdateEmptyState();
+            UpdateWorkspaceHeight();
         };
         Unloaded += (_, _) =>
         {
@@ -87,6 +89,40 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
 
     private void SettingsStore_SettingsChanged(object? sender, AppSettings settings)
         => DispatcherQueue?.TryEnqueue(() => ApplySettings(settings));
+
+    private void WorkspaceScroll_SizeChanged(object sender, SizeChangedEventArgs e)
+        => UpdateResponsiveWorkspace();
+
+    private void WorkspaceHeaderStack_SizeChanged(object sender, SizeChangedEventArgs e)
+        => UpdateWorkspaceHeight();
+
+    private void UpdateResponsiveWorkspace()
+    {
+        if (WorkspaceScroll is not null && DetailsPane is not null && WorkspaceScroll.ActualWidth > 0)
+        {
+            var width = WorkspaceScroll.ActualWidth;
+            var desiredPaneWidth = width < 880
+                ? Math.Max(280d, Math.Min(330d, Math.Floor(width * 0.45)))
+                : 390d;
+            if (Math.Abs(DetailsPane.Width - desiredPaneWidth) >= 1d)
+                DetailsPane.Width = desiredPaneWidth;
+        }
+        UpdateWorkspaceHeight();
+    }
+
+    // Keep a finite height inside ScrollViewer so WinUI.TableView stays virtualized on normal windows,
+    // while compact windows (e.g. 800x600) or expanded error bars scroll instead of collapsing the table.
+    private void UpdateWorkspaceHeight()
+    {
+        if (WorkspaceScroll is null || WorkspaceContentGrid is null || WorkspaceHeaderStack is null) return;
+        var viewport = WorkspaceScroll.ViewportHeight > 0 ? WorkspaceScroll.ViewportHeight : WorkspaceScroll.ActualHeight;
+        if (viewport <= 0 || !double.IsFinite(viewport)) return;
+        var footerHeight = WorkspaceFooter is { ActualHeight: > 0 } ? WorkspaceFooter.ActualHeight : 38d;
+        var minBodyHeight = viewModel.ShowDetailsPane ? 280d : 180d;
+        var target = Math.Max(viewport, WorkspaceHeaderStack.ActualHeight + footerHeight + minBodyHeight);
+        if (double.IsNaN(WorkspaceContentGrid.Height) || Math.Abs(WorkspaceContentGrid.Height - target) >= 1d)
+            WorkspaceContentGrid.Height = target;
+    }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
@@ -205,6 +241,8 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
             SyncTableSelectionFromViewModel();
         if (e.PropertyName is null or nameof(InfobasesPageViewModel.HasMessage))
             SyncMessageInfoBar();
+        if (e.PropertyName is null or nameof(InfobasesPageViewModel.ShowDetailsPane))
+            UpdateWorkspaceHeight();
     }
 
     private void SyncMessageInfoBar()
@@ -569,6 +607,12 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
         finally { dialogOpen = false; }
     }
 
+    private void CreateBackupJobForInfobase_Click(object sender, RoutedEventArgs e)
+    {
+        if (viewModel.SelectedInfobase is not { } row) return;
+        navigationService.NavigateToBackups(row.Profile.Id, row.Cluster.Uuid, row.Infobase.Uuid, openHistory: false, openNewJobDialog: true);
+    }
+
     private async void RestoreInfobase_Click(object sender, RoutedEventArgs e)
     {
         if (dialogOpen || viewModel.SelectedInfobase is not { } row) return;
@@ -667,12 +711,21 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
         finally { dialogOpen = false; }
     }
 
-    private async void AddServer_Click(object sender, RoutedEventArgs e) => await EditServerAsync(null);
-
-    private async void EditServer_Click(object sender, RoutedEventArgs e)
+    private void ConnectionFlyout_Opening(object? sender, object e)
     {
-        if (viewModel.SelectedServer is { } server) await EditServerAsync(server.Profile);
+        if (sender is not MenuFlyout flyout) return;
+        AdminDialogHelpers.PopulateServerConnectionMenu(
+            flyout,
+            viewModel.Connections,
+            viewModel.SelectedServer,
+            viewModel.CanEdit,
+            () => viewModel.RefreshAllCommand.ExecuteAsync(null),
+            EditServerAsync,
+            RemoveConnectionAsync,
+            serviceName => navigationService.NavigateToAgents(serviceName));
     }
+
+    private async void AddServer_Click(object sender, RoutedEventArgs e) => await EditServerAsync(null);
 
     private async Task EditServerAsync(OneCServerConnectionProfile? profile)
     {
@@ -691,24 +744,13 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
         finally { dialogOpen = false; }
     }
 
-    private async void RemoveConnection_Click(object sender, RoutedEventArgs e)
+    private async Task RemoveConnectionAsync(ServerConnectionItemViewModel target)
     {
-        if (dialogOpen || !viewModel.CanRemoveSelected || viewModel.SelectedServer is not { } selected) return;
+        if (dialogOpen || !viewModel.CanEdit || target.IsDiscovered) return;
         dialogOpen = true;
         try
         {
-            var dialog = new ContentDialog
-            {
-                XamlRoot = XamlRoot,
-                RequestedTheme = AdminDialogHelpers.ResolveTheme(XamlRoot),
-                Title = "Удалить подключение?",
-                Content = $"{selected.Name}\n{selected.AddressText}\n\nБудет удалена только запись в этой консоли."
-                    + (selected.LocalService is null ? "" : " Локальная служба продолжит отображаться автоматически."),
-                PrimaryButtonText = "Удалить подключение",
-                CloseButtonText = "Отмена",
-                DefaultButton = ContentDialogButton.Close
-            };
-            if (await dialog.ShowAsync() == ContentDialogResult.Primary) await viewModel.RemoveSelectedServerAsync();
+            await AdminDialogHelpers.ConfirmRemoveServerConnectionAsync(XamlRoot, target, viewModel.RemoveConnectionByIdAsync);
         }
         finally { dialogOpen = false; }
     }

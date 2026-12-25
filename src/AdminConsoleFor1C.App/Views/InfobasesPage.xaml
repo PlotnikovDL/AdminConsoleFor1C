@@ -40,16 +40,18 @@
             BorderThickness="1"
             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
             Background="{ThemeResource LayerFillColorDefaultBrush}">
-            <Grid>
+            <ScrollViewer
+                x:Name="WorkspaceScroll"
+                HorizontalScrollBarVisibility="Disabled"
+                VerticalScrollBarVisibility="Auto"
+                SizeChanged="WorkspaceScroll_SizeChanged">
+            <Grid x:Name="WorkspaceContentGrid">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
+                    <RowDefinition Height="*" MinHeight="180" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
+                <StackPanel x:Name="WorkspaceHeaderStack" SizeChanged="WorkspaceHeaderStack_SizeChanged">
                 <CommandBar Padding="4,0" HorizontalAlignment="Left" Background="Transparent" DefaultLabelPosition="Right" IsDynamicOverflowEnabled="True">
                     <AppBarButton Label="Обновить" Command="{Binding RefreshCommand}" ToolTipService.ToolTip="Получить свежие данные для выбранных серверов, кластера и базы (F5)" AutomationProperties.AutomationId="RefreshInfobases">
                         <AppBarButton.Icon><ic:FluentIcon Icon="ArrowClockwise" IconSize="Size20" /></AppBarButton.Icon>
@@ -63,12 +65,7 @@
                     <AppBarButton Label="Подключение" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="ServerConnectionMenu">
                         <AppBarButton.Icon><ic:FluentIcon Icon="Settings" IconSize="Size20" /></AppBarButton.Icon>
                         <AppBarButton.Flyout>
-                            <MenuFlyout>
-                                <MenuFlyoutItem Text="Обновить все серверы" Command="{Binding RefreshAllCommand}" />
-                                <MenuFlyoutSeparator />
-                                <MenuFlyoutItem Text="Изменить подключение…" Click="EditServer_Click" IsEnabled="{Binding CanManageSelected}" />
-                                <MenuFlyoutItem Text="Удалить подключение…" Click="RemoveConnection_Click" IsEnabled="{Binding CanRemoveSelected}" />
-                            </MenuFlyout>
+                            <MenuFlyout Opening="ConnectionFlyout_Opening" />
                         </AppBarButton.Flyout>
                     </AppBarButton>
                     <AppBarToggleButton x:Name="AutoRefresh" Label="Автообновление" IsChecked="{Binding IsAutoRefreshEnabled, Mode=TwoWay}" ToolTipService.ToolTip="Обновлять выбранную область автоматически, пока раздел открыт. При входе данные обновляются всегда.">
@@ -126,9 +123,8 @@
                         </AppBarButton.Flyout>
                     </AppBarButton>
                 </CommandBar>
-                <InfoBar x:Name="MessageInfoBar" Grid.Row="1" Margin="12,4,12,4" IsOpen="False" Message="{Binding Message}" Severity="{Binding MessageSeverity}" IsClosable="True" Closed="MessageInfoBar_Closed" Visibility="{Binding HasMessage, Converter={StaticResource BoolToVisibilityConverter}}" />
+                <InfoBar x:Name="MessageInfoBar" Margin="12,4,12,4" IsOpen="False" Message="{Binding Message}" Severity="{Binding MessageSeverity}" IsClosable="True" Closed="MessageInfoBar_Closed" Visibility="{Binding HasMessage, Converter={StaticResource BoolToVisibilityConverter}}" />
                 <controls:CollapsibleErrorInfoBar
-                    Grid.Row="2"
                     Title="Подключение"
                     IsOpen="{Binding HasConnectionError}"
                     Message="{Binding ConnectionErrors}"
@@ -137,7 +133,6 @@
                     ToggleAutomationId="ToggleInfobaseConnectionErrors"
                     CopyAutomationId="CopyInfobaseConnectionErrors" />
                 <controls:CollapsibleErrorInfoBar
-                    Grid.Row="3"
                     Title="Версия платформы"
                     IsOpen="{Binding HasConnectionWarning}"
                     Message="{Binding ConnectionWarnings}"
@@ -147,15 +142,15 @@
                     CopyAutomationId="CopyInfobaseConnectionWarnings" />
                 <controls:ServerScopeFilterBar
                     x:Name="ScopeFilterBar"
-                    Grid.Row="4"
                     ClusterAutomationId="InfobaseClusterFilter"
                     DataContext="{Binding Scope}"
                     InfobaseAutomationId="InfobaseFilter"
                     SearchAutomationId="InfobaseSearch" />
+                </StackPanel>
 
-                <Grid Grid.Row="5" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                <Grid Grid.Row="1" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" MinWidth="460" />
+                        <ColumnDefinition Width="*" MinWidth="260" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
@@ -257,6 +252,9 @@
                                     <MenuFlyoutItem Text="Резервная копия…" Click="BackupInfobase_Click">
                                         <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Save" IconSize="Size16" /></MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
+                                    <MenuFlyoutItem Text="Создать задание бэкапа…" Click="CreateBackupJobForInfobase_Click">
+                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Clock" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
                                     <MenuFlyoutItem Text="Восстановить из копии…" Click="RestoreInfobase_Click">
                                         <MenuFlyoutItem.Icon><ic:FluentIcon Icon="ArrowUndo" IconSize="Size16" /></MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
@@ -270,7 +268,7 @@
                                 </MenuFlyout>
                             </tv:TableView.RowContextFlyout>
                         </tv:TableView>
-                        <TextBlock x:Name="EmptyState" TextWrapping="Wrap" MaxWidth="520" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock x:Name="EmptyState" TextWrapping="Wrap" MaxWidth="520" Margin="24,48,24,24" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </Grid>
 
                     <Border
@@ -455,7 +453,7 @@
                     </Border>
                 </Grid>
 
-                <Grid Grid.Row="6" Padding="16,10" ColumnSpacing="12" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                <Grid x:Name="WorkspaceFooter" Grid.Row="2" Padding="16,10" ColumnSpacing="12" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
@@ -464,6 +462,7 @@
                     <ProgressRing Grid.Column="1" IsActive="{Binding IsUpdating}" Width="16" Height="16" />
                 </Grid>
             </Grid>
+            </ScrollViewer>
         </Border>
     </Grid>
 </Page>

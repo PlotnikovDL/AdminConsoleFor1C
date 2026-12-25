@@ -208,7 +208,7 @@ public static class OneCLicensePoolBuilder
     public const int ExpiringSoonThresholdDays = 14;
     public const string LocalSourceLabel = "Этот ПК";
     private const string StationKeyNote = "Локальный ключ на одну рабочую станцию (1 ПК). Точное число сеансов на станции определяется лицензионной политикой 1С.";
-    private const string DeveloperLicenseNote = "Комбинированная лицензия (для разработчиков): остаток рассчитан по клиентским местам; серверная лицензия рабочего процесса не вычитается из клиентского лимита.";
+    private const string DeveloperLicenseNote = "Комбинированная лицензия (для разработчиков): остаток рассчитан по клиентским местам, серверная лицензия рабочего процесса не вычитается из клиентского лимита.";
 
     public static IReadOnlyList<OneCAvailableLicensePool> Build(
         OneCLocalLicenseInventorySnapshot? localInventory,
@@ -523,7 +523,7 @@ public static class OneCLicensePoolBuilder
                 : first.ServerLabel;
 
             var note = first.IsLocalServer
-                ? "Получено из rac; соответствующий локальный файл .lic или ключ HASP не найден."
+                ? "Получено из rac - соответствующий локальный файл .lic или ключ HASP не найден."
                 : "Удалённый пул, восстановленный по занятым лицензиям из rac (срок действия и полностью свободные пулы rac не отдаёт).";
 
             pools.Add(new OneCAvailableLicensePool
@@ -662,7 +662,7 @@ public static class OneCLicensePoolBuilder
                     IsPrimaryFeatureForDevice: true,
                     StatusOverride: deviceStatus ?? "Активен",
                     StatusOverrideSeverity: deviceSeverity ?? OneCLicenseExpirationState.None,
-                    Note: "Sentinel ACC не вернул список функций (features) для этого ключа; ёмкость недоступна.",
+                    Note: "Sentinel ACC не вернул список функций (features) для этого ключа - ёмкость недоступна.",
                     Device: device,
                     Feature: null,
                     PnpDevice: null));
@@ -793,7 +793,7 @@ public static class OneCLicensePoolBuilder
             _ => (
                 "Статус hasplms неизвестен",
                 OneCLicenseExpirationState.ExpiringSoon,
-                "Ключ обнаружен через Windows PnP; состояние службы hasplms определить не удалось.")
+                "Ключ обнаружен через Windows PnP, но состояние службы hasplms определить не удалось.")
         };
     }
 

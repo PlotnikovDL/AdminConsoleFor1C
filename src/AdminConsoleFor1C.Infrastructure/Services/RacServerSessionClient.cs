@@ -117,7 +117,7 @@ public sealed class RacServerSessionClient(IOneCRasSessionFactory factory) : IOn
                 var current = OneCRacOutputParser.ParseObjects(text).Select(OneCSessionInfo.FromProperties)
                     .SingleOrDefault(s => string.Equals(s.Uuid, target.Session.Uuid, StringComparison.OrdinalIgnoreCase));
                 if (current is null || !target.Matches(current))
-                    throw new InvalidOperationException("Сеанс исчез или изменился. Обновите список; завершение отменено.");
+                    throw new InvalidOperationException("Сеанс исчез или изменился. Обновите список - завершение отменено.");
                 await RunAsync(connection, WithAuthentication(profile, password, target.ClusterUuid,
                     ["session", "terminate", $"--session={target.Session.Uuid}", $"--error-message={message}"]), password, cancellationToken);
                 results.Add(new(target.Session.Uuid, true, "Сеанс завершён"));

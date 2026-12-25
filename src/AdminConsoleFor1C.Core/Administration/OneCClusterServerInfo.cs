@@ -43,6 +43,31 @@ public sealed record OneCClusterServerInfo
     public IReadOnlyDictionary<string, string> Properties { get; init; } =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+    public bool HasSameContent(OneCClusterServerInfo? other)
+    {
+        if (ReferenceEquals(this, other)) return true;
+        if (other is null) return false;
+
+        return string.Equals(Uuid, other.Uuid, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Name, other.Name, StringComparison.Ordinal)
+            && string.Equals(AgentHost, other.AgentHost, StringComparison.Ordinal)
+            && AgentPort == other.AgentPort
+            && ClusterPort == other.ClusterPort
+            && string.Equals(PortRange, other.PortRange, StringComparison.Ordinal)
+            && string.Equals(Using, other.Using, StringComparison.Ordinal)
+            && string.Equals(DedicateManagers, other.DedicateManagers, StringComparison.Ordinal)
+            && InfobasesLimit == other.InfobasesLimit
+            && ConnectionsLimit == other.ConnectionsLimit
+            && MemoryLimitKb == other.MemoryLimitKb
+            && SafeWorkingProcessesMemoryLimitBytes == other.SafeWorkingProcessesMemoryLimitBytes
+            && SafeCallMemoryLimitBytes == other.SafeCallMemoryLimitBytes
+            && CriticalTotalMemoryBytes == other.CriticalTotalMemoryBytes
+            && TemporaryAllowedTotalMemoryBytes == other.TemporaryAllowedTotalMemoryBytes
+            && TemporaryAllowedTotalMemoryTimeLimitSec == other.TemporaryAllowedTotalMemoryTimeLimitSec
+            && string.Equals(ServicePrincipalName, other.ServicePrincipalName, StringComparison.Ordinal)
+            && string.Equals(RestartSchedule, other.RestartSchedule, StringComparison.Ordinal);
+    }
+
     public string NameText => string.IsNullOrWhiteSpace(Name) ? "Рабочий сервер" : Name;
 
     public string AgentAddressText => AgentHost is null || AgentPort is null ? "-" : $"{AgentHost}:{AgentPort}";

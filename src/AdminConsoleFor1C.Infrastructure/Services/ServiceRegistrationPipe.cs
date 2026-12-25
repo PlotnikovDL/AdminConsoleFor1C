@@ -7,6 +7,7 @@ using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text.Json;
+using AdminConsoleFor1C.Core.Backups;
 using AdminConsoleFor1C.Core.Services;
 using Microsoft.Win32.SafeHandles;
 
@@ -73,6 +74,10 @@ public static class ServiceRegistrationPipe
         OneCServiceUpdateRequest request, string? password, CancellationToken cancellationToken)
         => await SendPayloadAsync(pipe, expectedWorkerId, new ServiceUpdatePayload { Request = request, Password = password }, cancellationToken);
 
+    public static async Task SendTaskRegistrationAsync(NamedPipeServerStream pipe, int expectedWorkerId,
+        BackupTaskRegistrationRequest request, string? password, CancellationToken cancellationToken)
+        => await SendPayloadAsync(pipe, expectedWorkerId, new BackupTaskRegistrationPayload { Request = request, Password = password }, cancellationToken);
+
     private static async Task SendPayloadAsync<T>(NamedPipeServerStream pipe, int expectedWorkerId,
         T envelope, CancellationToken cancellationToken)
     {
@@ -103,6 +108,10 @@ public static class ServiceRegistrationPipe
     public static Task<ServiceUpdatePayload> ReceiveUpdateAsync(string pipeName, int expectedParentId,
         CancellationToken cancellationToken = default)
         => ReceivePayloadAsync<ServiceUpdatePayload>(pipeName, expectedParentId, cancellationToken);
+
+    public static Task<BackupTaskRegistrationPayload> ReceiveTaskRegistrationAsync(string pipeName, int expectedParentId,
+        CancellationToken cancellationToken = default)
+        => ReceivePayloadAsync<BackupTaskRegistrationPayload>(pipeName, expectedParentId, cancellationToken);
 
     private static async Task<T> ReceivePayloadAsync<T>(string pipeName, int expectedParentId,
         CancellationToken cancellationToken)
@@ -157,5 +166,11 @@ public sealed class ServiceRegistrationPayload
 public sealed class ServiceUpdatePayload
 {
     public required OneCServiceUpdateRequest Request { get; init; }
+    public string? Password { get; set; }
+}
+
+public sealed class BackupTaskRegistrationPayload
+{
+    public required BackupTaskRegistrationRequest Request { get; init; }
     public string? Password { get; set; }
 }

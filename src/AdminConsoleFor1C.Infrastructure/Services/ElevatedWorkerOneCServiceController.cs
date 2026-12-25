@@ -5,6 +5,7 @@ using System.IO.Pipes;
 using System.Runtime.Versioning;
 using System.Text.Json;
 using AdminConsoleFor1C.Application.Services;
+using AdminConsoleFor1C.Core.Backups;
 using AdminConsoleFor1C.Core.Services;
 
 namespace AdminConsoleFor1C.Infrastructure.Services;
@@ -283,6 +284,83 @@ public sealed class ElevatedWorkerOneCServiceController : IOneCServiceController
             cancellationToken);
     }
 
+    public Task RegisterBackupTaskAsync(
+        BackupTaskRegistrationRequest request,
+        string? windowsPassword = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        BackupTaskSchedulerXmlBuilder.ExtractTaskLeafName(request.TaskName);
+        var effectivePassword = request.LogonMode == BackupSchedulerLogonMode.StoredPassword ? windowsPassword : null;
+
+        if (IsProcessElevated)
+            return new WindowsTaskSchedulerService().RegisterOrUpdateTaskAsync(request, effectivePassword, cancellationToken);
+
+        return ExecuteServiceOrSessionAsync(
+            new ElevatedWorkerSessionRequest
+            {
+                Action = "task-register",
+                TaskRegistration = request,
+                Password = effectivePassword
+            },
+            () => ExecuteTaskRegisterOneShotAsync(request, effectivePassword, cancellationToken),
+            cancellationToken);
+    }
+
+    public Task SetBackupTaskEnabledAsync(
+        string taskName,
+        bool enabled,
+        CancellationToken cancellationToken = default)
+    {
+        BackupTaskSchedulerXmlBuilder.ExtractTaskLeafName(taskName);
+
+        if (IsProcessElevated)
+            return new WindowsTaskSchedulerService().SetTaskEnabledAsync(taskName, enabled, cancellationToken);
+
+        return ExecuteServiceOrSessionAsync(
+            new ElevatedWorkerSessionRequest
+            {
+                Action = "task-set-enabled",
+                TaskName = taskName.Trim(),
+                TaskEnabled = enabled
+            },
+            () => ExecuteSimpleOneShotAsync(["task", enabled ? "enable" : "disable", "--task-name", taskName.Trim()], cancellationToken),
+            cancellationToken);
+    }
+
+    public Task DeleteBackupTaskAsync(
+        string taskName,
+        CancellationToken cancellationToken = default)
+    {
+        BackupTaskSchedulerXmlBuilder.ExtractTaskLeafName(taskName);
+
+        if (IsProcessElevated)
+            return new WindowsTaskSchedulerService().DeleteTaskAsync(taskName, cancellationToken);
+
+        return ExecuteServiceOrSessionAsync(
+            new ElevatedWorkerSessionRequest
+            {
+                Action = "task-delete",
+                TaskName = taskName.Trim()
+            },
+            () => ExecuteSimpleOneShotAsync(["task", "delete", "--task-name", taskName.Trim()], cancellationToken),
+            cancellationToken);
+    }
+
+    public Task RegisterEventLogSourceAsync(CancellationToken cancellationToken = default)
+    {
+        if (IsProcessElevated)
+        {
+            WindowsEventLogBackupNotifier.RegisterSourceDirect();
+            return Task.CompletedTask;
+        }
+
+        return ExecuteServiceOrSessionAsync(
+            new ElevatedWorkerSessionRequest { Action = "eventlog-register-source" },
+            () => ExecuteSimpleOneShotAsync(["eventlog", "register-source"], cancellationToken),
+            cancellationToken);
+    }
+
     private async Task ExecuteServiceOrSessionAsync(
         ElevatedWorkerSessionRequest sessionRequest,
         Func<Task> oneShotFallback,
@@ -408,6 +486,117 @@ public sealed class ElevatedWorkerOneCServiceController : IOneCServiceController
             resultCts.Cancel();
             exitMonitorCts.Cancel();
             registrationPipe?.Dispose();
+            resultPipe.Dispose();
+            TryTerminateWorker(process);
+            ObserveTask(receiveTask);
+            ObserveTask(exitTask);
+            throw;
+        }
+    }
+
+    private async Task ExecuteTaskRegisterOneShotAsync(
+        BackupTaskRegistrationRequest request,
+        string? password,
+        CancellationToken cancellationToken)
+    {
+        if (!File.Exists(workerPath))
+            throw new FileNotFoundException("Не найден elevated worker для Планировщика заданий Windows.", workerPath);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        using var resultPipe = ElevatedWorkerResultPipe.CreateServer(out var resultPipeName);
+        using var registrationPipe = ServiceRegistrationPipe.CreateServer(out var registrationPipeName);
+
+        var startInfo = CreateBaseStartInfo();
+        startInfo.ArgumentList.Add("task");
+        startInfo.ArgumentList.Add("register");
+        startInfo.ArgumentList.Add("--registration-pipe");
+        startInfo.ArgumentList.Add(registrationPipeName);
+        startInfo.ArgumentList.Add("--result-pipe");
+        startInfo.ArgumentList.Add(resultPipeName);
+        startInfo.ArgumentList.Add("--parent-pid");
+        startInfo.ArgumentList.Add(Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
+
+        using var process = StartProcess(startInfo);
+        using var operationCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        operationCts.CancelAfter(operationTimeout);
+        using var resultCts = CancellationTokenSource.CreateLinkedTokenSource(operationCts.Token);
+        using var exitMonitorCts = new CancellationTokenSource();
+
+        var exitTask = process.WaitForExitAsync(exitMonitorCts.Token);
+        var receiveTask = ElevatedWorkerResultPipe.ReceiveAsync(resultPipe, process.Id, resultCts.Token);
+
+        try
+        {
+            using (var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(operationCts.Token, cancellationToken))
+            {
+                timeoutCts.CancelAfter(registrationPipeTimeout);
+                var sendTask = ServiceRegistrationPipe.SendTaskRegistrationAsync(registrationPipe, process.Id, request, password, timeoutCts.Token);
+                var completed = await Task.WhenAny(sendTask, exitTask);
+                if (completed == sendTask)
+                {
+                    await sendTask;
+                }
+                else
+                {
+                    timeoutCts.Cancel();
+                    ObserveTask(sendTask);
+                }
+            }
+            registrationPipe.Dispose();
+
+            var result = await ReceiveResultAsync(receiveTask, exitTask, resultCts, operationCts.Token, cancellationToken);
+            await WaitForWorkerExitAsync(exitTask, cancellationToken);
+            ValidateResult(process.ExitCode, result);
+        }
+        catch
+        {
+            resultCts.Cancel();
+            exitMonitorCts.Cancel();
+            registrationPipe.Dispose();
+            resultPipe.Dispose();
+            TryTerminateWorker(process);
+            ObserveTask(receiveTask);
+            ObserveTask(exitTask);
+            throw;
+        }
+    }
+
+    private async Task ExecuteSimpleOneShotAsync(IReadOnlyList<string> leadingArgs, CancellationToken cancellationToken)
+    {
+        if (!File.Exists(workerPath))
+            throw new FileNotFoundException("Не найден elevated worker для повышенного действия.", workerPath);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        using var resultPipe = ElevatedWorkerResultPipe.CreateServer(out var resultPipeName);
+        var startInfo = CreateBaseStartInfo();
+        foreach (var arg in leadingArgs)
+            startInfo.ArgumentList.Add(arg);
+        startInfo.ArgumentList.Add("--result-pipe");
+        startInfo.ArgumentList.Add(resultPipeName);
+        startInfo.ArgumentList.Add("--parent-pid");
+        startInfo.ArgumentList.Add(Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
+
+        using var process = StartProcess(startInfo);
+        using var operationCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        operationCts.CancelAfter(operationTimeout);
+        using var resultCts = CancellationTokenSource.CreateLinkedTokenSource(operationCts.Token);
+        using var exitMonitorCts = new CancellationTokenSource();
+
+        var exitTask = process.WaitForExitAsync(exitMonitorCts.Token);
+        var receiveTask = ElevatedWorkerResultPipe.ReceiveAsync(resultPipe, process.Id, resultCts.Token);
+
+        try
+        {
+            var result = await ReceiveResultAsync(receiveTask, exitTask, resultCts, operationCts.Token, cancellationToken);
+            await WaitForWorkerExitAsync(exitTask, cancellationToken);
+            ValidateResult(process.ExitCode, result);
+        }
+        catch
+        {
+            resultCts.Cancel();
+            exitMonitorCts.Cancel();
             resultPipe.Dispose();
             TryTerminateWorker(process);
             ObserveTask(receiveTask);

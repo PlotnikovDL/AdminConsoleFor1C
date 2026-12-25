@@ -1,8 +1,10 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AdminConsoleFor1C.Application.Services;
+using AdminConsoleFor1C.Core.Backups;
 using AdminConsoleFor1C.Core.Settings;
 
 namespace AdminConsoleFor1C.Infrastructure.Services;
@@ -229,8 +231,8 @@ public sealed class JsonAppSettingsStore : IAppSettingsStore
             if (File.Exists(temporary))
             {
                 try { File.Delete(temporary); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
+                catch (IOException ex) { Trace.WriteLine($"Settings temp cleanup IO error: {ex.Message}"); }
+                catch (UnauthorizedAccessException ex) { Trace.WriteLine($"Settings temp cleanup access error: {ex.Message}"); }
             }
         }
     }
@@ -262,6 +264,11 @@ public sealed class JsonAppSettingsStore : IAppSettingsStore
             BackupDefaultTrustServerCertificate = ReadBool(root, "backupDefaultTrustServerCertificate", defaults.BackupDefaultTrustServerCertificate, warnings),
             BackupDefaultUnlockInFinally = ReadBool(root, "backupDefaultUnlockInFinally", defaults.BackupDefaultUnlockInFinally, warnings),
             BackupCommandTimeoutMinutes = ReadInt(root, "backupCommandTimeoutMinutes", defaults.BackupCommandTimeoutMinutes, warnings),
+            BackupEventLogEnabled = ReadBool(root, "backupEventLogEnabled", defaults.BackupEventLogEnabled, warnings),
+            BackupDefaultSchedulerLogonMode = ReadEnum(root, "backupDefaultSchedulerLogonMode", defaults.BackupDefaultSchedulerLogonMode, warnings),
+            BackupDefaultRetentionKind = ReadEnum(root, "backupDefaultRetentionKind", defaults.BackupDefaultRetentionKind, warnings),
+            BackupDefaultRetentionCount = ReadInt(root, "backupDefaultRetentionCount", defaults.BackupDefaultRetentionCount, warnings),
+            BackupDefaultRetentionDays = ReadInt(root, "backupDefaultRetentionDays", defaults.BackupDefaultRetentionDays, warnings),
             TableVisibleColumns = ReadTableVisibleColumns(root, "tableVisibleColumns", warnings)
         };
     }
@@ -282,17 +289,24 @@ public sealed class JsonAppSettingsStore : IAppSettingsStore
     }
 
     private static AppThemePreference ReadTheme(JsonElement root, string name, AppThemePreference fallback, List<string> warnings)
+        => ReadEnum(root, name, fallback, warnings);
+
+    private static TEnum ReadEnum<TEnum>(JsonElement root, string name, TEnum fallback, List<string> warnings)
+        where TEnum : struct, Enum
     {
         if (!TryGetPropertyIgnoreCase(root, name, out var el) || el.ValueKind == JsonValueKind.Null)
             return fallback;
         if (el.ValueKind == JsonValueKind.String
-            && Enum.TryParse<AppThemePreference>(el.GetString(), ignoreCase: true, out var parsed)
+            && Enum.TryParse<TEnum>(el.GetString(), ignoreCase: true, out var parsed)
             && Enum.IsDefined(parsed))
             return parsed;
         if (el.ValueKind == JsonValueKind.Number
-            && el.TryGetInt32(out var numeric)
-            && Enum.IsDefined((AppThemePreference)numeric))
-            return (AppThemePreference)numeric;
+            && el.TryGetInt32(out var numeric))
+        {
+            var converted = (TEnum)Enum.ToObject(typeof(TEnum), numeric);
+            if (Enum.IsDefined(converted))
+                return converted;
+        }
 
         warnings.Add(name);
         return fallback;
@@ -460,6 +474,6 @@ public sealed class JsonAppSettingsStore : IAppSettingsStore
     private void NotifyWarning(string message)
     {
         try { onWarning?.Invoke(message); }
-        catch (Exception) { }
+        catch (Exception ex) { Trace.WriteLine($"Settings warning callback failed: {ex.Message}"); }
     }
 }

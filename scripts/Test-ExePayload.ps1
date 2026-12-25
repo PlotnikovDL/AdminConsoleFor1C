@@ -27,6 +27,7 @@ $unexpected = @(Get-ChildItem -LiteralPath $PublishDirectory -Recurse -File | Wh
     $_.Extension -in @('.pfx', '.pdb', '.binlog', '.cs', '.csproj', '.ps1', '.msix', '.appx') -or
     $_.Name -in @(
         'server-connections.json', 'credentials.dat', 'auth.json',
+        'backup-jobs.json', 'backup-history.json', 'backup-credentials.dat',
         'ragent.exe', 'ras.exe', 'rac.exe', 'AppxSignature.p7x',
         'onnxruntime.dll', 'onnxruntime_providers_shared.dll', 'Microsoft.ML.OnnxRuntime.dll',
         'DirectML.dll', 'NPUDetect.dll', 'SessionHandleIPCProxyStub.dll',

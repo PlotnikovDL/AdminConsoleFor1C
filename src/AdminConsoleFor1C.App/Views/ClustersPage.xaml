@@ -68,12 +68,7 @@
                     <AppBarButton Label="Подключение" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="ServerConnectionMenu">
                         <AppBarButton.Icon><ic:FluentIcon Icon="Settings" IconSize="Size20" /></AppBarButton.Icon>
                         <AppBarButton.Flyout>
-                            <MenuFlyout>
-                                <MenuFlyoutItem Text="Обновить все серверы" Command="{Binding RefreshAllCommand}" />
-                                <MenuFlyoutSeparator />
-                                <MenuFlyoutItem Text="Изменить подключение…" Click="EditServer_Click" IsEnabled="{Binding CanManageSelected}" />
-                                <MenuFlyoutItem Text="Удалить подключение…" Click="RemoveConnection_Click" IsEnabled="{Binding CanRemoveSelected}" />
-                            </MenuFlyout>
+                            <MenuFlyout Opening="ConnectionFlyout_Opening" />
                         </AppBarButton.Flyout>
                     </AppBarButton>
                     <AppBarToggleButton x:Name="AutoRefresh" Label="Автообновление" IsChecked="{Binding IsAutoRefreshEnabled, Mode=TwoWay}" ToolTipService.ToolTip="Обновлять кластеры автоматически, пока раздел открыт">
@@ -176,7 +171,7 @@
                             CopyToClipboard="Table_CopyToClipboard"
                             AutomationProperties.AutomationId="ClustersList">
                             <tv:TableView.Columns>
-                                <tv:TableViewTemplateColumn Tag="name" Header="Кластер" CanSort="True" SortMemberPath="NameText" ClipboardContentBinding="{Binding NameText}" Width="178" MinWidth="130">
+                                <tv:TableViewTemplateColumn Tag="name" Header="Кластер" CanSort="True" SortMemberPath="NameText" ClipboardContentBinding="{Binding NameText}" Width="*" MinWidth="150">
                                     <tv:TableViewTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding NameText}" Style="{StaticResource AdminConsoleTableCellStrongTextStyle}" ToolTipService.ToolTip="{Binding NameTooltip}" />
@@ -220,10 +215,20 @@
                                     <MenuFlyoutItem Text="Копировать строку" Click="CopyClusterRow_Click">
                                         <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Copy" IconSize="Size16" /></MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem x:Name="ContextEditClusterServerItem" Text="Изменить подключение сервера…" Click="ContextEditClusterServer_Click">
+                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Edit" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem x:Name="ContextOpenClusterServiceItem" Text="Перейти к службе Windows…" Click="ContextOpenClusterService_Click">
+                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Server" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem x:Name="ContextRemoveClusterServerItem" Text="Удалить подключение из консоли…" Click="ContextRemoveClusterServer_Click">
+                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Delete" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
                                 </MenuFlyout>
                             </tv:TableView.RowContextFlyout>
                         </tv:TableView>
-                        <TextBlock x:Name="EmptyState" TextWrapping="Wrap" MaxWidth="520" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
+                        <TextBlock x:Name="EmptyState" TextWrapping="Wrap" MaxWidth="520" Margin="24,48,24,24" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
                     </Grid>
 
                     <Border
@@ -316,18 +321,18 @@
                                         CopyToClipboard="Table_CopyToClipboard"
                                         AutomationProperties.AutomationId="ClusterServersList">
                                         <tv:TableView.Columns>
-                                            <tv:TableViewTemplateColumn Header="Рабочий сервер" CanSort="True" SortMemberPath="NameText" ClipboardContentBinding="{Binding NameText}" Width="175" MinWidth="130">
+                                            <tv:TableViewTemplateColumn Header="Рабочий сервер" CanSort="True" SortMemberPath="NameText" ClipboardContentBinding="{Binding NameText}" Width="*" MinWidth="145">
                                                 <tv:TableViewTemplateColumn.CellTemplate>
                                                     <DataTemplate>
                                                         <TextBlock Text="{Binding NameText}" Style="{StaticResource AdminConsoleTableCellStrongTextStyle}" ToolTipService.ToolTip="{Binding NameTooltip}" />
                                                     </DataTemplate>
                                                 </tv:TableViewTemplateColumn.CellTemplate>
                                             </tv:TableViewTemplateColumn>
-                                            <tv:TableViewTextColumn Header="Агент" Binding="{Binding AgentAddressText}" SortMemberPath="AgentAddressText" Width="152" MinWidth="115" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
-                                            <tv:TableViewTextColumn Header="Кластер" Binding="{Binding ClusterPortText}" SortMemberPath="ClusterPortSort" Width="92" MinWidth="82" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
-                                            <tv:TableViewTextColumn Header="Порты процессов" Binding="{Binding PortRangeText}" SortMemberPath="PortRangeText" Width="156" MinWidth="130" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
-                                            <tv:TableViewTextColumn Header="Роль" Binding="{Binding UsageText}" SortMemberPath="UsageText" Width="120" MinWidth="95" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
-                                            <tv:TableViewTextColumn Header="Менеджеры сервисов" Binding="{Binding DedicateManagersText}" SortMemberPath="DedicateManagersText" Width="190" MinWidth="155" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
+                                            <tv:TableViewTextColumn Header="Агент" Binding="{Binding AgentAddressText}" SortMemberPath="AgentAddressText" Width="142" MinWidth="115" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
+                                            <tv:TableViewTextColumn Header="Кластер" Binding="{Binding ClusterPortText}" SortMemberPath="ClusterPortSort" Width="88" MinWidth="78" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
+                                            <tv:TableViewTextColumn Header="Порты процессов" Binding="{Binding PortRangeText}" SortMemberPath="PortRangeText" Width="144" MinWidth="124" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
+                                            <tv:TableViewTextColumn Header="Роль" Binding="{Binding UsageText}" SortMemberPath="UsageText" Width="112" MinWidth="90" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
+                                            <tv:TableViewTextColumn Header="Менеджеры сервисов" Binding="{Binding DedicateManagersText}" SortMemberPath="DedicateManagersText" Width="168" MinWidth="145" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
                                             <tv:TableViewTextColumn Header="ИБ / процесс" Binding="{Binding InfobasesLimitText}" SortMemberPath="InfobasesLimitSort" Width="120" MinWidth="102" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
                                             <tv:TableViewTextColumn Header="Соединения" Binding="{Binding ConnectionsLimitText}" SortMemberPath="ConnectionsLimitSort" Width="118" MinWidth="100" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
                                             <tv:TableViewTemplateColumn Header="Лимит памяти" CanSort="True" SortMemberPath="MemoryLimitSort" ClipboardContentBinding="{Binding MemoryLimitText}" Width="146" MinWidth="122">
@@ -346,7 +351,7 @@
                                             </MenuFlyout>
                                         </tv:TableView.RowContextFlyout>
                                     </tv:TableView>
-                                    <TextBlock x:Name="ServersEmptyState" Text="{Binding ServersEmptyText}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
+                                    <TextBlock x:Name="ServersEmptyState" Text="{Binding ServersEmptyText}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24,48,24,24" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
                                 </Grid>
 
                                 <Grid x:Name="ManagersPanel" Visibility="Collapsed">
@@ -400,7 +405,7 @@
                                             </MenuFlyout>
                                         </tv:TableView.RowContextFlyout>
                                     </tv:TableView>
-                                    <TextBlock x:Name="ManagersEmptyState" Text="{Binding ManagersEmptyText}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
+                                    <TextBlock x:Name="ManagersEmptyState" Text="{Binding ManagersEmptyText}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24,48,24,24" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
                                 </Grid>
 
                                 <Grid x:Name="ProcessesPanel" Visibility="Collapsed">
@@ -472,7 +477,7 @@
                                             </MenuFlyout>
                                         </tv:TableView.RowContextFlyout>
                                     </tv:TableView>
-                                    <TextBlock x:Name="ProcessesEmptyState" Text="{Binding ProcessesEmptyText}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
+                                    <TextBlock x:Name="ProcessesEmptyState" Text="{Binding ProcessesEmptyText}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24,48,24,24" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
                                 </Grid>
 
                                 <ScrollViewer x:Name="ParametersPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">

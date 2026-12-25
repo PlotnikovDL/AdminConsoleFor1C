@@ -71,6 +71,48 @@ public sealed record OneCSessionInfo
     public IReadOnlyDictionary<string, string> Properties { get; init; } =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+    private string? EffectiveSessionId
+        => SessionId ?? (Properties.TryGetValue("session-id", out var sid) ? sid : null);
+
+    public bool HasSameContent(OneCSessionInfo? other)
+    {
+        if (ReferenceEquals(this, other)) return true;
+        if (other is null) return false;
+
+        return string.Equals(Uuid, other.Uuid, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(EffectiveSessionId, other.EffectiveSessionId, StringComparison.Ordinal)
+            && string.Equals(InfobaseUuid, other.InfobaseUuid, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(UserName, other.UserName, StringComparison.Ordinal)
+            && string.Equals(Host, other.Host, StringComparison.Ordinal)
+            && string.Equals(Application, other.Application, StringComparison.Ordinal)
+            && string.Equals(StartedAt, other.StartedAt, StringComparison.Ordinal)
+            && string.Equals(LastActiveAt, other.LastActiveAt, StringComparison.Ordinal)
+            && BlockedByDbms == other.BlockedByDbms
+            && BlockedByLs == other.BlockedByLs
+            && Hibernate == other.Hibernate
+            && DurationCurrent == other.DurationCurrent
+            && DurationCurrentDbms == other.DurationCurrentDbms
+            && DurationLast5Min == other.DurationLast5Min
+            && DurationAll == other.DurationAll
+            && CpuTimeCurrent == other.CpuTimeCurrent
+            && CpuTimeLast5Min == other.CpuTimeLast5Min
+            && CpuTimeAll == other.CpuTimeAll
+            && MemoryCurrent == other.MemoryCurrent
+            && MemoryLast5Min == other.MemoryLast5Min
+            && MemoryTotal == other.MemoryTotal
+            && BytesAll == other.BytesAll
+            && BytesLast5Min == other.BytesLast5Min
+            && string.Equals(ClientIp, other.ClientIp, StringComparison.Ordinal)
+            && string.Equals(ProcessUuid, other.ProcessUuid, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(ProcessPresentation, other.ProcessPresentation, StringComparison.Ordinal)
+            && string.Equals(LicenseType, other.LicenseType, StringComparison.Ordinal)
+            && LicenseIssuedByServer == other.LicenseIssuedByServer
+            && LicenseNet == other.LicenseNet
+            && string.Equals(LicenseSeries, other.LicenseSeries, StringComparison.Ordinal)
+            && string.Equals(LicenseShortPresentation, other.LicenseShortPresentation, StringComparison.Ordinal)
+            && string.Equals(LicenseFullPresentation, other.LicenseFullPresentation, StringComparison.Ordinal);
+    }
+
     public string UserText => string.IsNullOrWhiteSpace(UserName) ? "Пользователь" : UserName;
 
     public string InfobaseText => string.IsNullOrWhiteSpace(InfobaseUuid) ? "-" : InfobaseUuid;

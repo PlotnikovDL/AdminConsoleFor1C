@@ -121,6 +121,40 @@ public sealed record OneCOccupiedLicenseInfo
     public IReadOnlyDictionary<string, string> Properties { get; init; } =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+    public bool HasSameContent(OneCOccupiedLicenseInfo? other)
+    {
+        if (ReferenceEquals(this, other)) return true;
+        if (other is null) return false;
+
+        return OwnerKind == other.OwnerKind
+            && string.Equals(ProcessUuid, other.ProcessUuid, StringComparison.OrdinalIgnoreCase)
+            && Pid == other.Pid
+            && string.Equals(ProcessHost, other.ProcessHost, StringComparison.Ordinal)
+            && ProcessPort == other.ProcessPort
+            && string.Equals(SessionUuid, other.SessionUuid, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(SessionId, other.SessionId, StringComparison.Ordinal)
+            && string.Equals(InfobaseUuid, other.InfobaseUuid, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(InfobaseName, other.InfobaseName, StringComparison.Ordinal)
+            && string.Equals(UserName, other.UserName, StringComparison.Ordinal)
+            && string.Equals(Host, other.Host, StringComparison.Ordinal)
+            && string.Equals(AppId, other.AppId, StringComparison.Ordinal)
+            && string.Equals(ClientIp, other.ClientIp, StringComparison.Ordinal)
+            && string.Equals(License, other.License, StringComparison.Ordinal)
+            && string.Equals(LicenseFile, other.LicenseFile, StringComparison.Ordinal)
+            && string.Equals(FullName, other.FullName, StringComparison.Ordinal)
+            && string.Equals(Series, other.Series, StringComparison.Ordinal)
+            && IssuedByServer == other.IssuedByServer
+            && string.Equals(LicenseType, other.LicenseType, StringComparison.Ordinal)
+            && Net == other.Net
+            && MaxUsersAll == other.MaxUsersAll
+            && MaxUsersCurrent == other.MaxUsersCurrent
+            && string.Equals(RmngrAddress, other.RmngrAddress, StringComparison.Ordinal)
+            && RmngrPort == other.RmngrPort
+            && RmngrPid == other.RmngrPid
+            && string.Equals(ShortPresentation, other.ShortPresentation, StringComparison.Ordinal)
+            && string.Equals(FullPresentation, other.FullPresentation, StringComparison.Ordinal);
+    }
+
     public string? EffectiveLicenseFile => LicenseFile ?? FullName;
 
     public OneCLicenseKind LicenseKind

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
@@ -7,30 +8,43 @@ using AdminConsoleFor1C.Application.Services;
 namespace AdminConsoleFor1C.Infrastructure.Services;
 
 [SupportedOSPlatform("windows")]
-public sealed class DpapiBackupCredentialStore(string filePath, Action<string>? onWarning = null) : IBackupCredentialStore
+public sealed class DpapiBackupCredentialStore : IBackupCredentialStore
 {
     private const string EntropyPrefix = "AdminConsoleFor1C.BackupCredential.v1:";
+    private static readonly TimeSpan MutexTimeout = TimeSpan.FromSeconds(15);
+    private static readonly JsonSerializerOptions WriteIndentedOptions = new() { WriteIndented = true };
+
     private readonly Lock sync = new();
+    private readonly string filePath;
+    private readonly string mutexName;
+    private readonly Action<string>? onWarning;
     private Dictionary<string, string>? cache;
+    private DateTime cachedLastWriteUtc;
+    private long cachedFileLength = -1;
+
+    public DpapiBackupCredentialStore(string filePath, Action<string>? onWarning = null)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+            throw new ArgumentException("Путь к хранилищу учётных данных СУБД не может быть пустым.", nameof(filePath));
+        this.filePath = Path.GetFullPath(filePath);
+        this.onWarning = onWarning;
+        mutexName = JsonBackupHistoryStore.BuildMutexName("BackupCreds", this.filePath);
+    }
 
     public bool HasPassword(string key)
     {
         if (string.IsNullOrWhiteSpace(key)) return false;
-        lock (sync)
-        {
-            return LoadMapLocked().TryGetValue(key, out var encoded) && !string.IsNullOrEmpty(encoded);
-        }
+        return WithCrossProcessLock(() =>
+            LoadMapLocked().TryGetValue(key, out var encoded) && !string.IsNullOrEmpty(encoded));
     }
 
     public string? GetPassword(string key)
     {
         if (string.IsNullOrWhiteSpace(key)) return null;
-        string? encoded;
-        lock (sync)
-        {
-            if (!LoadMapLocked().TryGetValue(key, out encoded) || string.IsNullOrEmpty(encoded))
-                return null;
-        }
+        var encoded = WithCrossProcessLock(() =>
+            LoadMapLocked().TryGetValue(key, out var value) ? value : null);
+        if (string.IsNullOrEmpty(encoded))
+            return null;
 
         try
         {
@@ -68,7 +82,7 @@ public sealed class DpapiBackupCredentialStore(string filePath, Action<string>? 
             CryptographicOperations.ZeroMemory(plainBytes);
         }
 
-        lock (sync)
+        WithCrossProcessLock(() =>
         {
             var next = new Dictionary<string, string>(LoadMapLocked(throwOnIoError: true), StringComparer.Ordinal)
             {
@@ -76,29 +90,70 @@ public sealed class DpapiBackupCredentialStore(string filePath, Action<string>? 
             };
             PersistMapLocked(next);
             cache = next;
-        }
+            return 0;
+        });
     }
 
     public void DeletePassword(string key)
     {
         if (string.IsNullOrWhiteSpace(key)) return;
-        lock (sync)
+        WithCrossProcessLock(() =>
         {
             var map = LoadMapLocked(throwOnIoError: true);
-            if (!map.ContainsKey(key)) return;
+            if (!map.ContainsKey(key)) return 0;
             var next = new Dictionary<string, string>(map, StringComparer.Ordinal);
             next.Remove(key);
             PersistMapLocked(next);
             cache = next;
+            return 0;
+        });
+    }
+
+    private T WithCrossProcessLock<T>(Func<T> action)
+    {
+        lock (sync)
+        {
+            using var mutex = new Mutex(initiallyOwned: false, mutexName);
+            var acquired = false;
+            try
+            {
+                try
+                {
+                    acquired = mutex.WaitOne(MutexTimeout);
+                }
+                catch (AbandonedMutexException)
+                {
+                    acquired = true;
+                }
+
+                if (!acquired)
+                    NotifyWarning("Таймаут ожидания блокировки хранилища паролей СУБД.");
+
+                return action();
+            }
+            finally
+            {
+                if (acquired)
+                    mutex.ReleaseMutex();
+            }
         }
     }
 
     private Dictionary<string, string> LoadMapLocked(bool throwOnIoError = false)
     {
-        if (cache is not null) return cache;
-        if (!File.Exists(filePath))
+        var fileInfo = new FileInfo(filePath);
+        if (!fileInfo.Exists)
         {
             cache = new Dictionary<string, string>(StringComparer.Ordinal);
+            cachedLastWriteUtc = default;
+            cachedFileLength = -1;
+            return cache;
+        }
+
+        if (cache is not null
+            && fileInfo.LastWriteTimeUtc == cachedLastWriteUtc
+            && fileInfo.Length == cachedFileLength)
+        {
             return cache;
         }
 
@@ -109,29 +164,35 @@ public sealed class DpapiBackupCredentialStore(string filePath, Action<string>? 
             cache = parsed is null
                 ? new Dictionary<string, string>(StringComparer.Ordinal)
                 : new Dictionary<string, string>(parsed, StringComparer.Ordinal);
+            cachedLastWriteUtc = fileInfo.LastWriteTimeUtc;
+            cachedFileLength = fileInfo.Length;
             return cache;
         }
         catch (Exception ex) when (ex is JsonException or NotSupportedException)
         {
             NotifyWarning($"Не удалось прочитать хранилище паролей СУБД: {ex.Message}");
             cache = new Dictionary<string, string>(StringComparer.Ordinal);
+            cachedLastWriteUtc = default;
+            cachedFileLength = -1;
             return cache;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             NotifyWarning($"Не удалось прочитать хранилище паролей СУБД: {ex.Message}");
             if (throwOnIoError) throw;
-            return new Dictionary<string, string>(StringComparer.Ordinal);
+            return cache is not null
+                ? new Dictionary<string, string>(cache, StringComparer.Ordinal)
+                : new Dictionary<string, string>(StringComparer.Ordinal);
         }
     }
-
-    private static readonly JsonSerializerOptions WriteIndentedOptions = new() { WriteIndented = true };
 
     private void PersistMapLocked(Dictionary<string, string> map)
     {
         if (map.Count == 0)
         {
             if (File.Exists(filePath)) File.Delete(filePath);
+            cachedLastWriteUtc = default;
+            cachedFileLength = -1;
             return;
         }
 
@@ -145,11 +206,23 @@ public sealed class DpapiBackupCredentialStore(string filePath, Action<string>? 
             var json = JsonSerializer.Serialize(map, WriteIndentedOptions);
             File.WriteAllText(tempPath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             File.Move(tempPath, filePath, overwrite: true);
+            var updated = new FileInfo(filePath);
+            cachedLastWriteUtc = updated.Exists ? updated.LastWriteTimeUtc : default;
+            cachedFileLength = updated.Exists ? updated.Length : -1;
         }
         finally
         {
-            try { if (File.Exists(tempPath)) File.Delete(tempPath); }
-            catch (Exception) { }
+            if (File.Exists(tempPath))
+            {
+                try
+                {
+                    File.Delete(tempPath);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    NotifyWarning($"Не удалось удалить временный файл паролей СУБД: {ex.Message}");
+                }
+            }
         }
     }
 
@@ -157,7 +230,15 @@ public sealed class DpapiBackupCredentialStore(string filePath, Action<string>? 
 
     private void NotifyWarning(string msg)
     {
-        try { onWarning?.Invoke(msg); }
-        catch (Exception) { }
+        if (onWarning is null)
+            return;
+        try
+        {
+            onWarning(msg);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Trace.WriteLine($"DpapiBackupCredentialStore warning callback failed: {ex.Message}");
+        }
     }
 }

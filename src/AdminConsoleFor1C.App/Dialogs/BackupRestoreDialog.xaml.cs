@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using AdminConsoleFor1C.App.ViewModels;
 using AdminConsoleFor1C.Core.Administration;
 using AdminConsoleFor1C.Core.Backups;
@@ -16,6 +17,7 @@ public sealed partial class BackupRestoreDialog : ContentDialog
     private string? savedDbPassword;
     private bool isBusy;
     private bool isInitialized;
+    private bool suppressFormEvents;
 
     internal BackupRestoreRequest? ResultRequest { get; private set; }
 
@@ -71,30 +73,14 @@ public sealed partial class BackupRestoreDialog : ContentDialog
         {
             loadedTargetDetails = await backupsVm.InfobasesViewModel.LoadInfobaseDetailsAsync(target, forceRefresh: false);
             var dbms = BackupCommandBuilder.ParseDbmsKind(loadedTargetDetails.Dbms);
+            ApplyTargetDbFields(target, loadedTargetDetails, fallbackSource: null, racError: null);
             TargetDbSummaryText.Text = $"СУБД: {BackupCommandBuilder.FormatDbmsDisplayName(dbms, loadedTargetDetails.Dbms)} · Сервер БД: {loadedTargetDetails.DbServerText} · Имя БД: {loadedTargetDetails.DbNameText}";
-            DbUserBox.Text = loadedTargetDetails.DbUser ?? string.Empty;
-            WindowsAuthCheck.Visibility = dbms == BackupDbmsKind.MsSqlServer ? Visibility.Visible : Visibility.Collapsed;
-            TrustCertCheck.Visibility = dbms == BackupDbmsKind.MsSqlServer ? Visibility.Visible : Visibility.Collapsed;
-            WindowsAuthCheck.IsChecked = dbms == BackupDbmsKind.MsSqlServer && string.IsNullOrWhiteSpace(loadedTargetDetails.DbUser);
-
-            var credKey = BackupCommandBuilder.BuildDatabaseCredentialKey(dbms, loadedTargetDetails.DbServer, loadedTargetDetails.DbName, DbUserBox.Text);
-            savedDbPassword = backupsVm.CredentialStore.GetPassword(credKey);
-            if (!string.IsNullOrEmpty(savedDbPassword))
-            {
-                DbPasswordBox.PlaceholderText = "Сохранён в Windows DPAPI";
-                SavedPwdHintText.Text = "Используется сохранённый пароль СУБД из Windows DPAPI (введите новый, если нужно заменить).";
-                SavedPwdHintText.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                DbPasswordBox.PlaceholderText = string.Empty;
-                SavedPwdHintText.Visibility = Visibility.Collapsed;
-            }
         }
         catch (Exception ex)
         {
-            loadedTargetDetails = target.KnownDetails ?? target.Infobase;
-            TargetDbSummaryText.Text = $"Не удалось загрузить параметры СУБД из rac: {ex.Message}";
+            var (fallback, fallbackSource) = backupsVm.ResolveBestKnownInfobaseDetails(target);
+            loadedTargetDetails = fallback;
+            ApplyTargetDbFields(target, fallback, fallbackSource, ex.Message);
         }
         finally
         {
@@ -105,11 +91,116 @@ public sealed partial class BackupRestoreDialog : ContentDialog
         }
     }
 
+    private void ApplyTargetDbFields(
+        ServerInfobaseRow target,
+        OneCInfobaseSummaryInfo info,
+        string? fallbackSource,
+        string? racError)
+    {
+        suppressFormEvents = true;
+        try
+        {
+            var dbms = BackupCommandBuilder.ParseDbmsKind(info.Dbms);
+            DbNameBox.PlaceholderText = $"Например, {target.NameText}";
+
+            if (dbms is BackupDbmsKind.MsSqlServer or BackupDbmsKind.PostgreSql)
+            {
+                DbmsKindComboBox.SelectedIndex = dbms == BackupDbmsKind.PostgreSql ? 1 : 0;
+                DbServerBox.Text = info.DbServer ?? string.Empty;
+                DbNameBox.Text = info.DbName ?? string.Empty;
+                DbUserBox.Text = info.DbUser ?? string.Empty;
+            }
+            else
+            {
+                var suggested = backupsVm.SuggestServerDbDefaults(target.Profile, target.ServerText);
+                var fileFormat = BackupCommandBuilder.DetectArtifactFormat(SourceFileBox.Text);
+                dbms = fileFormat switch
+                {
+                    BackupArtifactFormat.MsSqlBak => BackupDbmsKind.MsSqlServer,
+                    BackupArtifactFormat.PostgreSqlDump => BackupDbmsKind.PostgreSql,
+                    _ => suggested.DbmsKind
+                };
+                DbmsKindComboBox.SelectedIndex = dbms == BackupDbmsKind.PostgreSql ? 1 : 0;
+                DbServerBox.Text = !string.IsNullOrWhiteSpace(info.DbServer) ? info.DbServer : suggested.DbServer;
+                DbNameBox.Text = info.DbName ?? string.Empty;
+                DbUserBox.Text = info.DbUser ?? suggested.DbUser ?? string.Empty;
+            }
+
+            WindowsAuthCheck.Visibility = dbms == BackupDbmsKind.MsSqlServer ? Visibility.Visible : Visibility.Collapsed;
+            TrustCertCheck.Visibility = dbms == BackupDbmsKind.MsSqlServer ? Visibility.Visible : Visibility.Collapsed;
+            WindowsAuthCheck.IsChecked = dbms == BackupDbmsKind.MsSqlServer && string.IsNullOrWhiteSpace(DbUserBox.Text);
+            LoadSavedCredentialHints();
+
+            if (!string.IsNullOrWhiteSpace(racError))
+            {
+                TargetDbSummaryText.Text = !string.IsNullOrWhiteSpace(fallbackSource)
+                    ? $"Кластер 1С не ответил на rac infobase info. Параметры СУБД подставлены из {fallbackSource} - при необходимости проверьте их ниже."
+                    : $"Кластер 1С не вернул параметры базы ({racError}). Укажите СУБД, сервер и имя целевой базы вручную ниже.";
+            }
+        }
+        finally
+        {
+            suppressFormEvents = false;
+        }
+    }
+
+    private BackupDbmsKind GetSelectedDbmsKind() => ((DbmsKindComboBox.SelectedItem as ComboBoxItem)?.Tag as string) switch
+    {
+        "pgsql" => BackupDbmsKind.PostgreSql,
+        _ => BackupDbmsKind.MsSqlServer
+    };
+
+    private void LoadSavedCredentialHints()
+    {
+        var dbms = GetSelectedDbmsKind();
+        var dbServer = DbServerBox.Text.Trim();
+        var dbName = DbNameBox.Text.Trim();
+        var dbUser = DbUserBox.Text.Trim();
+        if (!string.IsNullOrWhiteSpace(dbServer) && !string.IsNullOrWhiteSpace(dbName) && !string.IsNullOrWhiteSpace(dbUser))
+        {
+            var credKey = BackupCommandBuilder.BuildDatabaseCredentialKey(dbms, dbServer, dbName, dbUser);
+            savedDbPassword = backupsVm.CredentialStore.GetPassword(credKey);
+        }
+        else
+        {
+            savedDbPassword = null;
+        }
+
+        if (!string.IsNullOrEmpty(savedDbPassword))
+        {
+            DbPasswordBox.PlaceholderText = "Уже сохранён";
+            SavedPwdHintText.Text = "Используется сохранённый пароль СУБД из зашифрованного хранилища Windows (введите новый, если нужно заменить).";
+            SavedPwdHintText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            DbPasswordBox.PlaceholderText = string.Empty;
+            SavedPwdHintText.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private OneCInfobaseSummaryInfo BuildEffectiveTargetInfobase(ServerInfobaseRow target)
+    {
+        var baseInfo = loadedTargetDetails ?? target.KnownDetails ?? target.Infobase;
+        var dbms = GetSelectedDbmsKind();
+        var dbServer = string.IsNullOrWhiteSpace(DbServerBox.Text) ? null : DbServerBox.Text.Trim();
+        var dbName = string.IsNullOrWhiteSpace(DbNameBox.Text) ? null : DbNameBox.Text.Trim();
+        var dbUser = string.IsNullOrWhiteSpace(DbUserBox.Text) ? null : DbUserBox.Text.Trim();
+        return baseInfo with
+        {
+            Dbms = BackupCommandBuilder.FormatRacDbmsCode(dbms, baseInfo.Dbms),
+            DbServer = dbServer,
+            DbName = dbName,
+            DbUser = dbUser ?? baseInfo.DbUser,
+            HasDetailedInfo = !string.IsNullOrWhiteSpace(dbServer) && !string.IsNullOrWhiteSpace(dbName)
+        };
+    }
+
     private BackupRestoreRequest? BuildRequest()
     {
         if (SelectedTarget is not { } target) return null;
-        var info = loadedTargetDetails ?? target.KnownDetails ?? target.Infobase;
-        var dbms = BackupCommandBuilder.ParseDbmsKind(info.Dbms);
+        var info = BuildEffectiveTargetInfobase(target);
+        var dbms = GetSelectedDbmsKind();
         var useWinAuth = dbms == BackupDbmsKind.MsSqlServer && WindowsAuthCheck.IsChecked == true;
         var effectivePwd = !string.IsNullOrEmpty(DbPasswordBox.Password) ? DbPasswordBox.Password : savedDbPassword;
 
@@ -140,14 +231,16 @@ public sealed partial class BackupRestoreDialog : ContentDialog
     {
         if (!isInitialized) return;
         var target = SelectedTarget;
-        var info = loadedTargetDetails ?? target?.KnownDetails ?? target?.Infobase;
+        var info = target is not null ? BuildEffectiveTargetInfobase(target) : null;
         var expectedName = info?.Name ?? target?.NameText ?? string.Empty;
         ConfirmBaseNameBox.Header = string.IsNullOrWhiteSpace(expectedName)
             ? "Для подтверждения введите точное имя целевой базы"
             : $"Для подтверждения введите точное имя целевой базы: {expectedName}";
         ConfirmBaseNameBox.PlaceholderText = expectedName;
 
-        var dbms = BackupCommandBuilder.ParseDbmsKind(info?.Dbms);
+        var dbms = GetSelectedDbmsKind();
+        WindowsAuthCheck.Visibility = dbms == BackupDbmsKind.MsSqlServer ? Visibility.Visible : Visibility.Collapsed;
+        TrustCertCheck.Visibility = dbms == BackupDbmsKind.MsSqlServer ? Visibility.Visible : Visibility.Collapsed;
         var useWinAuth = dbms == BackupDbmsKind.MsSqlServer && WindowsAuthCheck.IsChecked == true;
         SqlCredsGrid.Visibility = useWinAuth ? Visibility.Collapsed : Visibility.Visible;
 
@@ -175,17 +268,32 @@ public sealed partial class BackupRestoreDialog : ContentDialog
 
         var nameMatches = !string.IsNullOrWhiteSpace(expectedName)
             && string.Equals(ConfirmBaseNameBox.Text.Trim(), expectedName, StringComparison.Ordinal);
+        var hasDbTarget = !string.IsNullOrWhiteSpace(DbServerBox.Text) && !string.IsNullOrWhiteSpace(DbNameBox.Text);
         IsPrimaryButtonEnabled = !isBusy
             && target is not null
+            && hasDbTarget
             && !string.IsNullOrWhiteSpace(SourceFileBox.Text)
             && format != BackupArtifactFormat.Unknown
             && string.IsNullOrWhiteSpace(mismatch)
             && nameMatches;
     }
 
+    private void DbmsKindComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!isInitialized || suppressFormEvents) return;
+        LoadSavedCredentialHints();
+        SyncState();
+    }
+
+    private void DbTargetField_Changed(object sender, TextChangedEventArgs e)
+    {
+        if (!isInitialized || suppressFormEvents) return;
+        LoadSavedCredentialHints();
+        SyncState();
+    }
+
     private void SourceFileBox_TextChanged(object sender, TextChangedEventArgs e) => SyncState();
     private void ConfirmBaseNameBox_TextChanged(object sender, TextChangedEventArgs e) => SyncState();
-    private void AuthField_Changed(object sender, TextChangedEventArgs e) => SyncState();
     private void AuthOption_Changed(object sender, RoutedEventArgs e) => SyncState();
 
     private async void TargetBaseComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -210,8 +318,9 @@ public sealed partial class BackupRestoreDialog : ContentDialog
             if (file is not null)
                 SourceFileBox.Text = file.Path;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            Trace.WriteLine($"BackupRestoreDialog file picker failed: {ex.Message}");
         }
     }
 

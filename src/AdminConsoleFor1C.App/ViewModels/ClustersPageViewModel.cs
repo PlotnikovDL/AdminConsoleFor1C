@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Globalization;
 using AdminConsoleFor1C.Application.Services;
 using AdminConsoleFor1C.Core.Administration;
+using AdminConsoleFor1C.Core.Collections;
 using AdminConsoleFor1C.Core.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -217,16 +218,24 @@ public sealed partial class ClustersPageViewModel : ObservableObject, IDisposabl
             ShowError(registry.LoadError ?? "Не удалось загрузить подключения.");
     }
 
-    public async Task RemoveSelectedServerAsync()
+    public async Task RemoveConnectionByIdAsync(Guid connectionId)
     {
-        if (!CanRemoveSelected || SelectedServer is not { } selected) return;
+        if (!CanEdit) return;
         try
         {
-            await registry.RemoveConnectionAsync(selected.Profile.Id);
+            var wasSelected = SelectedServer?.Profile.Id == connectionId;
+            await registry.RemoveConnectionAsync(connectionId);
             SynchronizeConnections();
-            SelectServer(null);
+            if (wasSelected)
+                SelectServer(null);
         }
         catch (Exception ex) { ShowError(ex.Message); }
+    }
+
+    public Task RemoveSelectedServerAsync()
+    {
+        if (!CanRemoveSelected || SelectedServer is not { } selected) return Task.CompletedTask;
+        return RemoveConnectionByIdAsync(selected.Profile.Id);
     }
 
     [RelayCommand(CanExecute = nameof(CanEdit))]
@@ -380,12 +389,26 @@ public sealed partial class ClustersPageViewModel : ObservableObject, IDisposabl
     private void ApplySnapshot(ServerConnectionItemViewModel connection, OneCClusterServerInventory result)
     {
         var snapshot = result.Snapshot!;
+        var profileChanged = snapshots.TryGetValue(connection.Profile.Id, out var previous)
+            && previous.Profile != result.Profile;
         snapshots[connection.Profile.Id] = result;
-        InvalidateServerTopologies(connection.Profile.Id);
+        if (profileChanged)
+            InvalidateServerTopologies(connection.Profile.Id);
+        else
+            PruneRemovedServerTopologies(connection.Profile.Id, snapshot.Clusters);
         connection.IsConnected = true;
         connection.Warning = snapshot.Warning;
         connection.Error = null;
         connection.Status = $"Кластеров: {snapshot.Clusters.Count} · {snapshot.UpdatedAt:HH:mm:ss}";
+    }
+
+    private void PruneRemovedServerTopologies(Guid connectionId, IReadOnlyList<OneCClusterInfo> clusters)
+    {
+        var activeClusterUuids = new HashSet<string>(
+            clusters.Select(static c => c.Uuid),
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var key in topologies.Keys.Where(k => k.ConnectionId == connectionId && !activeClusterUuids.Contains(k.ClusterUuid)).ToArray())
+            topologies.Remove(key);
     }
 
     private void SetFailure(ServerConnectionItemViewModel connection, string error)
@@ -445,16 +468,26 @@ public sealed partial class ClustersPageViewModel : ObservableObject, IDisposabl
         synchronizingFilters = true;
         try
         {
-            ConnectionFilters.Clear();
-            ConnectionFilters.Add(CreateAllServersFilter());
+            var desiredFilters = new List<ServerConnectionFilter>(Connections.Count + 1)
+            {
+                CreateAllServersFilter()
+            };
             foreach (var connection in ServerConnectionPresentation.OrderForDisplay(
                 Connections,
                 static c => c.Profile,
                 static c => c.LocalService is not null || c.IsDiscovered,
                 Environment.MachineName))
             {
-                ConnectionFilters.Add(new(connection.Profile.Id, connection.Name, connection, "Общий список кластеров"));
+                desiredFilters.Add(new(connection.Profile.Id, connection.Name, connection, "Общий список кластеров"));
             }
+
+            ObservableCollectionReconciler.SyncByKey(
+                ConnectionFilters,
+                desiredFilters,
+                static f => f.Id?.ToString("N") ?? "all",
+                static (a, b) => a.HasSamePresentation(b),
+                StringComparer.OrdinalIgnoreCase);
+
             ConnectionFilter = ConnectionFilters.FirstOrDefault(f => f.Id == selectedId) ?? ConnectionFilters[0];
             SelectedServer = Connections.FirstOrDefault(c => c.Profile.Id == ConnectionFilter.Id);
         }
@@ -502,8 +535,16 @@ public sealed partial class ClustersPageViewModel : ObservableObject, IDisposabl
         ClustersRebuilding?.Invoke(this, EventArgs.Empty);
         try
         {
-            Clusters.Clear();
-            foreach (var row in rows) Clusters.Add(row);
+            ObservableCollectionReconciler.SyncByKey(
+                Clusters,
+                rows,
+                static r => r.ClusterKey,
+                static (a, b) => a.HasSamePresentation(b),
+                StringComparer.OrdinalIgnoreCase);
+
+            nextSelected = nextSelected is not null
+                ? Clusters.FirstOrDefault(r => string.Equals(r.ClusterKey, nextSelected.ClusterKey, StringComparison.OrdinalIgnoreCase))
+                : null;
             SelectedCluster = nextSelected;
         }
         finally
@@ -557,7 +598,8 @@ public sealed partial class ClustersPageViewModel : ObservableObject, IDisposabl
         }
 
         var key = (row.Profile.Id, row.Cluster.Uuid.ToUpperInvariant());
-        if (!forceRefresh && topologies.TryGetValue(key, out var cached))
+        var hasCached = topologies.TryGetValue(key, out var cached);
+        if (!forceRefresh && hasCached && cached is not null)
         {
             IsLoadingTopology = false;
             ApplyTopologyPresentation(row, cached);
@@ -566,7 +608,15 @@ public sealed partial class ClustersPageViewModel : ObservableObject, IDisposabl
 
         IsLoadingTopology = true;
         TopologyError = null;
-        ApplyTopologyPresentation(row, topology: null);
+        if (hasCached && cached is not null)
+        {
+            // Stale-while-revalidate: keep existing topology visible while refreshing in the background.
+            SelectedParameters = ClusterParametersPresentation.Create(cached.ClusterInfo ?? row.Cluster);
+        }
+        else
+        {
+            ApplyTopologyPresentation(row, topology: null);
+        }
         var cts = new CancellationTokenSource();
         topologyCts = cts;
         var password = registry.GetPassword(row.Profile.Id);
@@ -586,11 +636,13 @@ public sealed partial class ClustersPageViewModel : ObservableObject, IDisposabl
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
+            System.Diagnostics.Trace.TraceInformation($"Cluster topology load cancelled for {row.ClusterKey}.");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             if (ReferenceEquals(topologyCts, cts) && SelectedCluster?.ClusterKey == row.ClusterKey)
             {
+                topologies.Remove(key);
                 TopologyError = SecretRedactor.Redact(ex.Message, password);
                 ApplyTopologyPresentation(row, topology: null, hasError: true);
             }
@@ -673,29 +725,41 @@ public sealed partial class ClustersPageViewModel : ObservableObject, IDisposabl
         HasLoadedTopology = true;
         TopologyError = topology.DetailsMessage;
 
-        SelectedServers.Clear();
-        foreach (var server in topology.Servers
+        var desiredServers = topology.Servers
             .OrderBy(static s => string.Equals(s.Using, "main", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
-            .ThenBy(static s => s.NameText, StringComparer.CurrentCultureIgnoreCase))
-        {
-            SelectedServers.Add(new ClusterServerRow(server));
-        }
+            .ThenBy(static s => s.NameText, StringComparer.CurrentCultureIgnoreCase)
+            .Select(static s => new ClusterServerRow(s))
+            .ToArray();
+        ObservableCollectionReconciler.SyncByKey(
+            SelectedServers,
+            desiredServers,
+            static r => r.Server.Uuid,
+            static (a, b) => a.HasSamePresentation(b),
+            StringComparer.OrdinalIgnoreCase);
 
-        SelectedManagers.Clear();
-        foreach (var manager in topology.Managers
+        var desiredManagers = topology.Managers
             .OrderBy(static m => string.Equals(m.Using, "main", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
-            .ThenBy(static m => m.Port ?? 0))
-        {
-            SelectedManagers.Add(new ClusterManagerRow(manager));
-        }
+            .ThenBy(static m => m.Port ?? 0)
+            .Select(static m => new ClusterManagerRow(m))
+            .ToArray();
+        ObservableCollectionReconciler.SyncByKey(
+            SelectedManagers,
+            desiredManagers,
+            static r => r.Manager.Uuid,
+            static (a, b) => a.HasSamePresentation(b),
+            StringComparer.OrdinalIgnoreCase);
 
-        SelectedProcesses.Clear();
-        foreach (var process in topology.Processes
+        var desiredProcesses = topology.Processes
             .OrderBy(static p => p.Host ?? string.Empty, StringComparer.CurrentCultureIgnoreCase)
-            .ThenBy(static p => p.Port ?? 0))
-        {
-            SelectedProcesses.Add(new ClusterProcessRow(process));
-        }
+            .ThenBy(static p => p.Port ?? 0)
+            .Select(static p => new ClusterProcessRow(p))
+            .ToArray();
+        ObservableCollectionReconciler.SyncByKey(
+            SelectedProcesses,
+            desiredProcesses,
+            static r => r.Process.Uuid,
+            static (a, b) => a.HasSamePresentation(b),
+            StringComparer.OrdinalIgnoreCase);
 
         ServersTabText = $"Рабочие серверы ({SelectedServers.Count})";
         ManagersTabText = $"Менеджеры ({SelectedManagers.Count})";
@@ -790,7 +854,6 @@ public sealed partial class ClustersPageViewModel : ObservableObject, IDisposabl
             if (cts is null) continue;
             try { cts.Cancel(); }
             catch (ObjectDisposedException ex) { System.Diagnostics.Trace.TraceInformation($"Cluster CTS already disposed: {ex.Message}"); }
-            cts.Dispose();
         }
         operationGate.Dispose();
     }
@@ -968,6 +1031,10 @@ public sealed record ClusterRow(OneCServerConnectionProfile Profile, OneCCluster
         SecurityLevelText);
 
     public override string ToString() => $"{NameText} ({AddressText}) · {ServerCellText}";
+
+    public bool HasSamePresentation(ClusterRow? other)
+        => ReferenceEquals(this, other)
+            || (other is not null && Profile == other.Profile && Cluster.HasSameClusterMetadata(other.Cluster));
 }
 
 public sealed record ClusterServerRow(OneCClusterServerInfo Server)
@@ -998,6 +1065,9 @@ public sealed record ClusterServerRow(OneCClusterServerInfo Server)
         $"Время превышения допустимого: {ClusterFormatting.OptionalSeconds(Server.TemporaryAllowedTotalMemoryTimeLimitSec)}");
 
     public override string ToString() => $"{NameText} ({AgentAddressText}) · {UsageText}";
+
+    public bool HasSamePresentation(ClusterServerRow? other)
+        => ReferenceEquals(this, other) || (other is not null && Server.HasSameContent(other.Server));
 }
 
 public sealed record ClusterManagerRow(OneCClusterManagerInfo Manager)
@@ -1012,6 +1082,9 @@ public sealed record ClusterManagerRow(OneCClusterManagerInfo Manager)
     public string UuidText => string.IsNullOrWhiteSpace(Manager.Uuid) ? "-" : Manager.Uuid;
 
     public override string ToString() => $"{HostText}:{PortText} · {UsageText}";
+
+    public bool HasSamePresentation(ClusterManagerRow? other)
+        => ReferenceEquals(this, other) || (other is not null && Manager.HasSameContent(other.Manager));
 }
 
 public sealed record ClusterProcessRow(OneCWorkingProcessInfo Process)
@@ -1064,6 +1137,9 @@ public sealed record ClusterProcessRow(OneCWorkingProcessInfo Process)
     public string UuidTooltip => string.IsNullOrWhiteSpace(Process.Uuid) ? "-" : $"UUID: {Process.Uuid}";
 
     public override string ToString() => $"{HostText}:{PortText} (PID {PidText}) · {StateText}";
+
+    public bool HasSamePresentation(ClusterProcessRow? other)
+        => ReferenceEquals(this, other) || (other is not null && Process.HasSameContent(other.Process));
 }
 
 public sealed record ClusterParametersPresentation(

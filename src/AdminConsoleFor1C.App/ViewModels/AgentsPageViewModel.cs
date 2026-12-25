@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using AdminConsoleFor1C.Application.Services;
 using AdminConsoleFor1C.Core.Administration;
+using AdminConsoleFor1C.Core.Collections;
 using AdminConsoleFor1C.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -537,17 +538,19 @@ public sealed partial class AgentsPageViewModel : ObservableObject
             var candidateItems = componentBuilder.BuildServiceCandidateItems(candidates);
             knownServices = services;
 
-            Components.Clear();
-            foreach (var component in components)
-            {
-                Components.Add(component);
-            }
+            ObservableCollectionReconciler.SyncByKey(
+                Components,
+                components,
+                static c => c.Id,
+                static (a, b) => a.HasSamePresentation(b),
+                StringComparer.OrdinalIgnoreCase);
 
-            ServiceCandidates.Clear();
-            foreach (var candidate in candidateItems)
-            {
-                ServiceCandidates.Add(candidate);
-            }
+            ObservableCollectionReconciler.SyncByKey(
+                ServiceCandidates,
+                candidateItems,
+                static c => c.ExecutablePathText,
+                EqualityComparer<AgentServiceCandidateItemViewModel>.Default.Equals,
+                StringComparer.OrdinalIgnoreCase);
 
             ServiceCount = services.Count;
             RunningServiceCount = services.Count(static service =>
@@ -599,6 +602,19 @@ public sealed partial class AgentsPageViewModel : ObservableObject
             currentRoute = AgentsPageRoute.ComponentDetails;
             SelectedComponent = component;
         });
+    }
+
+    public bool TrySelectServiceByName(string? serviceName)
+    {
+        if (string.IsNullOrWhiteSpace(serviceName))
+            return false;
+        var match = Components.FirstOrDefault(c =>
+            !string.IsNullOrWhiteSpace(c.ServiceName)
+            && string.Equals(c.ServiceName, serviceName, StringComparison.OrdinalIgnoreCase));
+        if (match is null)
+            return false;
+        OpenComponentDetails(match);
+        return true;
     }
 
     [RelayCommand(CanExecute = nameof(CanStartSelectedService))]

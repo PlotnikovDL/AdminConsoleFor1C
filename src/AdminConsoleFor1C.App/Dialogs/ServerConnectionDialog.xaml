@@ -141,7 +141,7 @@
                     <TextBlock
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         Style="{StaticResource CaptionTextBlockStyle}"
-                        Text="Если администраторы в кластере не заданы, оставьте поля пустыми. Сохранённый пароль шифруется Windows DPAPI для текущего пользователя и хранится отдельно от server-connections.json; без флажка пароль действует только до закрытия приложения."
+                        Text="Если администраторы в кластере не заданы, оставьте поля пустыми. Сохранённый пароль шифруется средствами Windows для текущего пользователя и хранится отдельно от server-connections.json. Без флажка пароль действует только до закрытия приложения."
                         TextWrapping="Wrap" />
                 </StackPanel>
 
@@ -175,7 +175,7 @@
                         <TextBlock
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             Style="{StaticResource CaptionTextBlockStyle}"
-                            Text="Используется для операций на уровне информационной базы. Хранится отдельно в зашифрованном виде (DPAPI), если включено сохранение."
+                            Text="Используется для операций на уровне информационной базы. При включённом сохранении шифруется средствами Windows отдельно от настроек."
                             TextWrapping="Wrap" />
                     </StackPanel>
                 </Expander>

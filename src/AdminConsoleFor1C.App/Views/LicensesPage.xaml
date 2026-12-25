@@ -68,12 +68,7 @@
                     <AppBarButton Label="Подключение" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="ServerConnectionMenu">
                         <AppBarButton.Icon><ic:FluentIcon Icon="Settings" IconSize="Size20" /></AppBarButton.Icon>
                         <AppBarButton.Flyout>
-                            <MenuFlyout>
-                                <MenuFlyoutItem Text="Обновить все серверы" Command="{Binding RefreshAllCommand}" />
-                                <MenuFlyoutSeparator />
-                                <MenuFlyoutItem Text="Изменить подключение…" Click="EditServer_Click" IsEnabled="{Binding CanManageSelected}" />
-                                <MenuFlyoutItem Text="Удалить подключение…" Click="RemoveConnection_Click" IsEnabled="{Binding CanRemoveSelected}" />
-                            </MenuFlyout>
+                            <MenuFlyout Opening="ConnectionFlyout_Opening" />
                         </AppBarButton.Flyout>
                     </AppBarButton>
                     <AppBarToggleButton x:Name="AutoRefresh" Label="Автообновление" IsChecked="{Binding IsAutoRefreshEnabled, Mode=TwoWay}" ToolTipService.ToolTip="Обновлять лицензии автоматически, пока раздел открыт">
@@ -88,6 +83,12 @@
                         AutomationProperties.AutomationId="LicensesToggleDetailsButton">
                         <AppBarToggleButton.Icon><ic:FluentIcon Icon="PanelRight" IconSize="Size20" /></AppBarToggleButton.Icon>
                     </AppBarToggleButton>
+                    <AppBarButton Label="Колонки" ToolTipService.ToolTip="Выбрать видимые колонки таблицы" AutomationProperties.AutomationId="LicensesColumnsButton">
+                        <AppBarButton.Icon><ic:FluentIcon Icon="TableSettings" IconSize="Size20" /></AppBarButton.Icon>
+                        <AppBarButton.Flyout>
+                            <MenuFlyout Opening="ColumnsFlyout_Opening" />
+                        </AppBarButton.Flyout>
+                    </AppBarButton>
                 </CommandBar>
 
                 <Border BorderThickness="0,1,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Padding="8,0,8,0">
@@ -418,57 +419,57 @@
                                 </MenuFlyout>
                             </tv:TableView.RowContextFlyout>
                             <tv:TableView.Columns>
-                                <tv:TableViewTemplateColumn Header="Всего" CanSort="True" SortMemberPath="TotalSort" ClipboardContentBinding="{Binding TotalText}" Width="68" MinWidth="60">
+                                <tv:TableViewTemplateColumn Tag="total" Header="Всего" CanSort="True" SortMemberPath="TotalSort" ClipboardContentBinding="{Binding TotalText}" Width="60" MinWidth="56">
                                     <tv:TableViewTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding TotalText}" Style="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" ToolTipService.ToolTip="{Binding TotalTooltip}" />
                                         </DataTemplate>
                                     </tv:TableViewTemplateColumn.CellTemplate>
                                 </tv:TableViewTemplateColumn>
-                                <tv:TableViewTemplateColumn Header="Занято" CanSort="True" SortMemberPath="OccupiedSort" ClipboardContentBinding="{Binding OccupiedText}" Width="122" MinWidth="84">
+                                <tv:TableViewTemplateColumn Tag="occupied" Header="Занято" CanSort="True" SortMemberPath="OccupiedSort" ClipboardContentBinding="{Binding OccupiedText}" Width="68" MinWidth="64">
                                     <tv:TableViewTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding OccupiedText}" Style="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" ToolTipService.ToolTip="{Binding OccupiedTooltip}" />
                                         </DataTemplate>
                                     </tv:TableViewTemplateColumn.CellTemplate>
                                 </tv:TableViewTemplateColumn>
-                                <tv:TableViewTemplateColumn Header="Осталось" CanSort="True" SortMemberPath="RemainingSort" ClipboardContentBinding="{Binding RemainingText}" Width="84" MinWidth="74">
+                                <tv:TableViewTemplateColumn Tag="remaining" Header="Осталось" CanSort="True" SortMemberPath="RemainingSort" ClipboardContentBinding="{Binding RemainingText}" Width="86" MinWidth="78">
                                     <tv:TableViewTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding RemainingText}" Style="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" FontWeight="SemiBold" ToolTipService.ToolTip="{Binding RemainingTooltip}" />
                                         </DataTemplate>
                                     </tv:TableViewTemplateColumn.CellTemplate>
                                 </tv:TableViewTemplateColumn>
-                                <tv:TableViewTextColumn Header="Тип" Binding="{Binding LicenseKindText}" SortMemberPath="LicenseKindText" Width="158" MinWidth="120" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
-                                <tv:TableViewTemplateColumn Header="Категория/назначение" CanSort="True" SortMemberPath="CategoryText" ClipboardContentBinding="{Binding CategoryText}" Width="184" MinWidth="140">
-                                    <tv:TableViewTemplateColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding CategoryText}" Style="{StaticResource AdminConsoleTableCellTextStyle}" ToolTipService.ToolTip="{Binding CategoryDetailText}" />
-                                        </DataTemplate>
-                                    </tv:TableViewTemplateColumn.CellTemplate>
-                                </tv:TableViewTemplateColumn>
-                                <tv:TableViewTemplateColumn Header="Источник" CanSort="True" SortMemberPath="SourceText" ClipboardContentBinding="{Binding SourceText}" Width="92" MinWidth="84">
-                                    <tv:TableViewTemplateColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding SourceText}" Style="{StaticResource AdminConsoleTableCellTextStyle}" ToolTipService.ToolTip="{Binding SourceTooltip}" />
-                                        </DataTemplate>
-                                    </tv:TableViewTemplateColumn.CellTemplate>
-                                </tv:TableViewTemplateColumn>
-                                <tv:TableViewTemplateColumn Header="Срок действия / статус" CanSort="True" SortMemberPath="ExpirationSort" ClipboardContentBinding="{Binding ExpirationStatusText}" Width="180" MinWidth="145">
-                                    <tv:TableViewTemplateColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding ExpirationStatusText}" Style="{Binding ExpirationState, Converter={StaticResource LicenseExpirationStateToStyleConverter}}" ToolTipService.ToolTip="{Binding ExpirationStatusTooltip}" />
-                                        </DataTemplate>
-                                    </tv:TableViewTemplateColumn.CellTemplate>
-                                </tv:TableViewTemplateColumn>
-                                <tv:TableViewTemplateColumn Header="Название / модель" CanSort="True" SortMemberPath="TitleText" ClipboardContentBinding="{Binding TitleText}" Width="240" MinWidth="150">
+                                <tv:TableViewTemplateColumn Tag="title" Header="Название / модель" CanSort="True" SortMemberPath="TitleText" ClipboardContentBinding="{Binding TitleText}" Width="*" MinWidth="150">
                                     <tv:TableViewTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding TitleText}" Style="{StaticResource AdminConsoleTableCellStrongTextStyle}" ToolTipService.ToolTip="{Binding TitleText}" />
                                         </DataTemplate>
                                     </tv:TableViewTemplateColumn.CellTemplate>
                                 </tv:TableViewTemplateColumn>
-                                <tv:TableViewTemplateColumn Header="Серия / рег. №" CanSort="True" SortMemberPath="SeriesText" ClipboardContentBinding="{Binding SeriesText}" Width="140" MinWidth="105">
+                                <tv:TableViewTextColumn Tag="kind" Header="Тип" Binding="{Binding LicenseKindText}" SortMemberPath="LicenseKindText" Width="118" MinWidth="100" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
+                                <tv:TableViewTemplateColumn Tag="category" Header="Категория" CanSort="True" SortMemberPath="CategoryText" ClipboardContentBinding="{Binding CategoryText}" Width="126" MinWidth="105">
+                                    <tv:TableViewTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding CategoryText}" Style="{StaticResource AdminConsoleTableCellTextStyle}" ToolTipService.ToolTip="{Binding CategoryDetailText}" />
+                                        </DataTemplate>
+                                    </tv:TableViewTemplateColumn.CellTemplate>
+                                </tv:TableViewTemplateColumn>
+                                <tv:TableViewTemplateColumn Tag="source" Header="Источник" CanSort="True" SortMemberPath="SourceText" ClipboardContentBinding="{Binding SourceText}" Width="82" MinWidth="76">
+                                    <tv:TableViewTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding SourceText}" Style="{StaticResource AdminConsoleTableCellTextStyle}" ToolTipService.ToolTip="{Binding SourceTooltip}" />
+                                        </DataTemplate>
+                                    </tv:TableViewTemplateColumn.CellTemplate>
+                                </tv:TableViewTemplateColumn>
+                                <tv:TableViewTemplateColumn Tag="expiration" Header="Срок действия / статус" CanSort="True" SortMemberPath="ExpirationSort" ClipboardContentBinding="{Binding ExpirationStatusText}" Width="176" MinWidth="145">
+                                    <tv:TableViewTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding ExpirationStatusText}" Style="{Binding ExpirationState, Converter={StaticResource LicenseExpirationStateToStyleConverter}}" ToolTipService.ToolTip="{Binding ExpirationStatusTooltip}" />
+                                        </DataTemplate>
+                                    </tv:TableViewTemplateColumn.CellTemplate>
+                                </tv:TableViewTemplateColumn>
+                                <tv:TableViewTemplateColumn Tag="series" Header="Серия / рег. №" CanSort="True" SortMemberPath="SeriesText" ClipboardContentBinding="{Binding SeriesText}" Width="124" MinWidth="100" Visibility="Collapsed">
                                     <tv:TableViewTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding SeriesText}" Style="{StaticResource AdminConsoleTableCellTabularTextStyle}" ToolTipService.ToolTip="{Binding SeriesText}" />
@@ -477,7 +478,7 @@
                                 </tv:TableViewTemplateColumn>
                             </tv:TableView.Columns>
                         </tv:TableView>
-                        <TextBlock x:Name="AvailableEmptyState" TextWrapping="Wrap" MaxWidth="520" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
+                        <TextBlock x:Name="AvailableEmptyState" TextWrapping="Wrap" MaxWidth="520" Margin="24,48,24,24" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
                     </Grid>
 
                     <Border
@@ -653,57 +654,57 @@
                                 </MenuFlyout>
                             </tv:TableView.RowContextFlyout>
                             <tv:TableView.Columns>
-                                <tv:TableViewTextColumn Header="Категория" Binding="{Binding CategoryText}" SortMemberPath="CategoryText" Width="116" MinWidth="98" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
-                                <tv:TableViewTextColumn Header="Тип" Binding="{Binding LicenseKindText}" SortMemberPath="LicenseKindText" Width="136" MinWidth="108" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
-                                <tv:TableViewTemplateColumn Header="Владелец" CanSort="True" SortMemberPath="OwnerText" ClipboardContentBinding="{Binding OwnerText}" Width="210" MinWidth="130">
+                                <tv:TableViewTextColumn Tag="category" Header="Категория" Binding="{Binding CategoryText}" SortMemberPath="CategoryText" Width="110" MinWidth="96" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
+                                <tv:TableViewTextColumn Tag="kind" Header="Тип" Binding="{Binding LicenseKindText}" SortMemberPath="LicenseKindText" Width="130" MinWidth="105" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
+                                <tv:TableViewTemplateColumn Tag="owner" Header="Владелец" CanSort="True" SortMemberPath="OwnerText" ClipboardContentBinding="{Binding OwnerText}" Width="*" MinWidth="150">
                                     <tv:TableViewTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding OwnerText}" Style="{StaticResource AdminConsoleTableCellStrongTextStyle}" ToolTipService.ToolTip="{Binding OwnerTooltip}" />
                                         </DataTemplate>
                                     </tv:TableViewTemplateColumn.CellTemplate>
                                 </tv:TableViewTemplateColumn>
-                                <tv:TableViewTemplateColumn Header="База / процесс" CanSort="True" SortMemberPath="TargetText" ClipboardContentBinding="{Binding TargetText}" Width="165" MinWidth="110">
+                                <tv:TableViewTemplateColumn Tag="target" Header="База / процесс" CanSort="True" SortMemberPath="TargetText" ClipboardContentBinding="{Binding TargetText}" Width="155" MinWidth="110">
                                     <tv:TableViewTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding TargetText}" Style="{StaticResource AdminConsoleTableCellTextStyle}" ToolTipService.ToolTip="{Binding TargetTooltip}" />
                                         </DataTemplate>
                                     </tv:TableViewTemplateColumn.CellTemplate>
                                 </tv:TableViewTemplateColumn>
-                                <tv:TableViewTextColumn Header="Компьютер" Binding="{Binding HostText}" SortMemberPath="HostText" Width="130" MinWidth="95" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
-                                <tv:TableViewTextColumn Header="Выдана" Binding="{Binding IssuedByText}" SortMemberPath="IssuedByText" Width="100" MinWidth="86" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
-                                <tv:TableViewTextColumn Header="Режим" Binding="{Binding NetText}" SortMemberPath="NetText" Width="100" MinWidth="86" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
-                                <tv:TableViewTemplateColumn Header="Лимит" CanSort="True" SortMemberPath="MaxUsersSort" ClipboardContentBinding="{Binding MaxUsersText}" Width="78" MinWidth="68">
+                                <tv:TableViewTextColumn Tag="host" Header="Компьютер" Binding="{Binding HostText}" SortMemberPath="HostText" Width="124" MinWidth="95" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
+                                <tv:TableViewTextColumn Tag="issuedBy" Header="Выдана" Binding="{Binding IssuedByText}" SortMemberPath="IssuedByText" Width="96" MinWidth="84" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
+                                <tv:TableViewTextColumn Tag="net" Header="Режим" Binding="{Binding NetText}" SortMemberPath="NetText" Width="96" MinWidth="84" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
+                                <tv:TableViewTemplateColumn Tag="limit" Header="Лимит" CanSort="True" SortMemberPath="MaxUsersSort" ClipboardContentBinding="{Binding MaxUsersText}" Width="74" MinWidth="66">
                                     <tv:TableViewTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding MaxUsersText}" Style="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" ToolTipService.ToolTip="{Binding MaxUsersDetailText}" />
                                         </DataTemplate>
                                     </tv:TableViewTemplateColumn.CellTemplate>
                                 </tv:TableViewTemplateColumn>
-                                <tv:TableViewTemplateColumn Header="Серия" CanSort="True" SortMemberPath="SeriesText" ClipboardContentBinding="{Binding SeriesText}" Width="125" MinWidth="90">
+                                <tv:TableViewTemplateColumn Tag="series" Header="Серия" CanSort="True" SortMemberPath="SeriesText" ClipboardContentBinding="{Binding SeriesText}" Width="120" MinWidth="90">
                                     <tv:TableViewTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding SeriesText}" Style="{StaticResource AdminConsoleTableCellTabularTextStyle}" ToolTipService.ToolTip="{Binding SeriesText}" />
                                         </DataTemplate>
                                     </tv:TableViewTemplateColumn.CellTemplate>
                                 </tv:TableViewTemplateColumn>
-                                <tv:TableViewTemplateColumn Header="Представление" CanSort="True" SortMemberPath="ShortPresentationText" ClipboardContentBinding="{Binding ShortPresentationText}" Width="210" MinWidth="130">
+                                <tv:TableViewTemplateColumn Tag="presentation" Header="Представление" CanSort="True" SortMemberPath="ShortPresentationText" ClipboardContentBinding="{Binding ShortPresentationText}" Width="200" MinWidth="130">
                                     <tv:TableViewTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding ShortPresentationText}" Style="{StaticResource AdminConsoleTableCellTextStyle}" ToolTipService.ToolTip="{Binding FullPresentationText}" />
                                         </DataTemplate>
                                     </tv:TableViewTemplateColumn.CellTemplate>
                                 </tv:TableViewTemplateColumn>
-                                <tv:TableViewTemplateColumn Header="Сервер" CanSort="True" SortMemberPath="ServerCellText" ClipboardContentBinding="{Binding ServerCellText}" Width="175" MinWidth="120">
+                                <tv:TableViewTemplateColumn Tag="server" Header="Сервер" CanSort="True" SortMemberPath="ServerCellText" ClipboardContentBinding="{Binding ServerCellText}" Width="165" MinWidth="120">
                                     <tv:TableViewTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding ServerCellText}" Style="{StaticResource AdminConsoleTableCellTabularTextStyle}" ToolTipService.ToolTip="{Binding ServerDetails}" />
                                         </DataTemplate>
                                     </tv:TableViewTemplateColumn.CellTemplate>
                                 </tv:TableViewTemplateColumn>
-                                <tv:TableViewTextColumn Header="Кластер" Binding="{Binding ClusterDisplayText}" SortMemberPath="ClusterDisplayText" Width="165" MinWidth="115" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
+                                <tv:TableViewTextColumn Tag="cluster" Header="Кластер" Binding="{Binding ClusterDisplayText}" SortMemberPath="ClusterDisplayText" Width="155" MinWidth="115" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
                             </tv:TableView.Columns>
                         </tv:TableView>
-                        <TextBlock x:Name="EmptyState" TextWrapping="Wrap" MaxWidth="520" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
+                        <TextBlock x:Name="EmptyState" TextWrapping="Wrap" MaxWidth="520" Margin="24,48,24,24" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
                     </Grid>
 
                     <Border
