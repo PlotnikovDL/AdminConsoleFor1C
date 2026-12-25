@@ -22,6 +22,16 @@ public sealed class TableCellToneToStyleConverter : IValueConverter
                 _ => "AdminConsoleLockIconNeutralStyle"
             };
         }
+        else if (string.Equals(mode, "Summary", StringComparison.OrdinalIgnoreCase))
+        {
+            key = tone switch
+            {
+                TableCellTone.Critical => "AdminConsoleSummaryMetricValueCriticalTextBlockStyle",
+                TableCellTone.Attention => "AdminConsoleSummaryMetricValueAttentionTextBlockStyle",
+                TableCellTone.Success => "AdminConsoleSummaryMetricValueSuccessTextBlockStyle",
+                _ => "AdminConsoleSummaryMetricValueTextBlockStyle"
+            };
+        }
         else if (string.Equals(mode, "Right", StringComparison.OrdinalIgnoreCase))
         {
             key = tone switch
@@ -38,6 +48,7 @@ public sealed class TableCellToneToStyleConverter : IValueConverter
             {
                 TableCellTone.Critical => "AdminConsoleTableCellStatusCriticalTextBlockStyle",
                 TableCellTone.Attention => "AdminConsoleTableCellStatusAttentionTextBlockStyle",
+                TableCellTone.Success => "AdminConsoleTableCellStatusSuccessTextBlockStyle",
                 TableCellTone.Accent => "AdminConsoleTableCellStatusAccentTextBlockStyle",
                 TableCellTone.Neutral => "AdminConsoleTableCellStatusNeutralTextBlockStyle",
                 _ => "AdminConsoleTableCellTextStyle"

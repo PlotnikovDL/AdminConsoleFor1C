@@ -5,6 +5,7 @@ public static class AdminConsoleSections
     public const string AgentsTag = "agents";
     public const string ProcessesTag = "processes";
     public const string InfobasesTag = "infobases";
+    public const string BackupsTag = "backups";
     public const string ClustersTag = "clusters";
     public const string LicensesTag = "licenses";
     public const string SettingsTag = "settings";
@@ -17,6 +18,7 @@ public static class AdminConsoleSections
             AgentsTag => AdminConsoleSection.Agents,
             ProcessesTag => AdminConsoleSection.Processes,
             InfobasesTag => AdminConsoleSection.Infobases,
+            BackupsTag => AdminConsoleSection.Backups,
             ClustersTag => AdminConsoleSection.Clusters,
             LicensesTag => AdminConsoleSection.Licenses,
             SettingsTag => AdminConsoleSection.Settings,
@@ -32,6 +34,7 @@ public static class AdminConsoleSections
             AdminConsoleSection.Agents => AgentsTag,
             AdminConsoleSection.Processes => ProcessesTag,
             AdminConsoleSection.Infobases => InfobasesTag,
+            AdminConsoleSection.Backups => BackupsTag,
             AdminConsoleSection.Clusters => ClustersTag,
             AdminConsoleSection.Licenses => LicensesTag,
             AdminConsoleSection.Settings => SettingsTag,
@@ -46,6 +49,7 @@ public static class AdminConsoleSections
             or AdminConsoleSection.Processes
             or AdminConsoleSection.Clusters
             or AdminConsoleSection.Infobases
+            or AdminConsoleSection.Backups
             or AdminConsoleSection.Sessions
             or AdminConsoleSection.Licenses
             or AdminConsoleSection.Settings;

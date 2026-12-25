@@ -147,6 +147,52 @@
                         </StackPanel>
                     </StackPanel>
                 </Border>
+
+                <Border Padding="14" CornerRadius="6" BorderThickness="1"
+                    BorderBrush="{ThemeResource AccentControlElevationBorderBrush}"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="3. Резервная копия перед обновлением" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock x:Name="BackupDbSummaryText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="16">
+                            <CheckBox x:Name="BackupSqlCheck" Content="Сделать SQL-бэкап" IsChecked="True" Click="BackupOption_Click" />
+                            <CheckBox x:Name="BackupDtCheck" Content="Выгрузить .dt через ibcmd" IsChecked="True" Click="BackupOption_Click" />
+                        </StackPanel>
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="BackupSqlFolderBox" Header="Папка SQL-копии" />
+                            <TextBox x:Name="BackupDtFolderBox" Grid.Column="1" Header="Папка .dt (ibcmd)" />
+                        </Grid>
+                        <CheckBox x:Name="BackupWindowsAuthCheck" Content="Windows-аутентификация СУБД" Click="BackupOption_Click" />
+                        <Grid x:Name="BackupDbCredsGrid" ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="BackupDbUserBox" Header="Пользователь СУБД" />
+                            <PasswordBox x:Name="BackupDbPasswordBox" Grid.Column="1" Header="Пароль СУБД" />
+                        </Grid>
+                        <ProgressBar x:Name="InlineBackupProgressBar" Minimum="0" Maximum="100" Visibility="Collapsed" />
+                        <TextBlock x:Name="InlineBackupStatusText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="RunInlineBackupButton" Style="{StaticResource AccentButtonStyle}" Click="RunInlineBackup_Click" AutomationProperties.AutomationId="PrepareUpdateRunBackup">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <ic:FluentIcon Icon="Save" IconSize="Size16" />
+                                    <TextBlock Text="Снять копию (сохранив блокировку)" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="CancelInlineBackupButton" Content="Отменить копию" Click="CancelInlineBackup_Click" Visibility="Collapsed" />
+                        </StackPanel>
+                        <TextBlock
+                            Text="После завершения копирования блокировка ИБ остаётся активной, чтобы сразу открыть Конфигуратор. Запись сохраняется в «Резервные копии → История и файлы»."
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </ScrollViewer>
 

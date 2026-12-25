@@ -820,6 +820,35 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
                 return new ServerInfobaseRow(x.Profile, x.Cluster, infobase, cachedDetails);
             }));
 
+    public IReadOnlyList<ServerInfobaseRow> GetAllDiscoveredRows()
+        => Connections
+            .Where(c => c.IsConnected && snapshots.TryGetValue(c.Profile.Id, out var snapshot) && snapshot.Profile == c.Profile)
+            .SelectMany(c => snapshots[c.Profile.Id].Clusters.Select(cluster => (c.Profile, cluster)))
+            .SelectMany(x => x.cluster.Infobases.Select(infobase =>
+            {
+                detailsCache.TryGetValue((x.Profile.Id, infobase.Uuid.ToUpperInvariant()), out var cachedDetails);
+                return new ServerInfobaseRow(x.Profile, x.cluster, infobase, cachedDetails);
+            }))
+            .OrderBy(static r => r.NameText, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(static r => r.ServerText, StringComparer.CurrentCultureIgnoreCase)
+            .ToArray();
+
+    public async Task<OneCInfobaseSummaryInfo> LoadInfobaseDetailsAsync(
+        ServerInfobaseRow row,
+        bool forceRefresh = false,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        var key = (row.Profile.Id, row.Infobase.Uuid.ToUpperInvariant());
+        if (!forceRefresh && detailsCache.TryGetValue(key, out var cached) && cached.HasDetailedInfo)
+            return cached;
+
+        var clusterPwd = registry.GetPassword(row.Profile.Id);
+        var loaded = await client.ReadInfoAsync(row.Profile, row.Target, clusterPwd, GetEffectiveCredentials(row), cancellationToken);
+        detailsCache[key] = loaded;
+        return loaded;
+    }
+
     [RelayCommand(CanExecute = nameof(CanManageSelected))]
     private Task ConnectSelectedAsync() => ReadScopeAsync(SelectedServer?.Profile.Id);
 

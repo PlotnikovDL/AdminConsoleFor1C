@@ -5,6 +5,7 @@ public enum AdminConsoleSection
     Agents,
     Processes,
     Infobases,
+    Backups,
     Clusters,
     Licenses,
     Settings,

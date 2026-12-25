@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using AdminConsoleFor1C.App.ViewModels;
 using AdminConsoleFor1C.Application.Services;
 using AdminConsoleFor1C.Core.Administration;
+using AdminConsoleFor1C.Core.Backups;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -10,10 +11,13 @@ namespace AdminConsoleFor1C.App.Dialogs;
 public sealed partial class PrepareInfobaseUpdateDialog : ContentDialog
 {
     private readonly InfobasesPageViewModel owner;
+    private readonly BackupsPageViewModel backupsVm;
     private readonly IOneCServerSessionClient sessionClient;
     private readonly ServerInfobaseRow row;
     private readonly ObservableCollection<ServerSessionRow> activeSessions = [];
     private OneCInfobaseSummaryInfo? currentInfo;
+    private CancellationTokenSource? inlineBackupCts;
+    private string? savedBackupDbPassword;
     private bool isBusy;
     private bool pendingTerminateConfirm;
 
@@ -21,22 +25,30 @@ public sealed partial class PrepareInfobaseUpdateDialog : ContentDialog
 
     public PrepareInfobaseUpdateDialog(
         InfobasesPageViewModel owner,
+        BackupsPageViewModel backupsVm,
         IOneCServerSessionClient sessionClient,
         ServerInfobaseRow row,
         XamlRoot root)
     {
         this.owner = owner;
+        this.backupsVm = backupsVm;
         this.sessionClient = sessionClient;
         this.row = row;
         InitializeComponent();
         XamlRoot = root;
         AdminDialogHelpers.ApplyTheme(this, root);
-        DialogRoot.Width = Math.Max(320, Math.Min(700, root.Size.Width - 96));
+        DialogRoot.Width = Math.Max(320, Math.Min(720, root.Size.Width - 96));
         TargetSubtitle.Text = $"{row.NameText} · {row.ServerText} · {row.ClusterDisplayText}";
         ActiveSessionsList.ItemsSource = activeSessions;
         TerminatePresetBox.ItemsSource = AdminDialogHelpers.TerminationReasonPresets;
         TerminatePresetBox.SelectedIndex = 1;
-        Closed += (_, _) => InlineAuthPassword.Password = string.Empty;
+        Closed += (_, _) =>
+        {
+            InlineAuthPassword.Password = string.Empty;
+            BackupDbPasswordBox.Password = string.Empty;
+            inlineBackupCts?.Dispose();
+            inlineBackupCts = null;
+        };
         Loaded += async (_, _) => await RefreshAllAsync();
     }
 
@@ -48,6 +60,7 @@ public sealed partial class PrepareInfobaseUpdateDialog : ContentDialog
         ReleaseLockButton.IsEnabled = !busy;
         RefreshSessionsButton.IsEnabled = !busy;
         AuthButton.IsEnabled = !busy;
+        SyncBackupControlsState();
         UpdateSessionSelectionState();
     }
 
@@ -86,6 +99,7 @@ public sealed partial class PrepareInfobaseUpdateDialog : ContentDialog
                 PermissionCodeBox.Text = currentInfo.PermissionCode;
             if (!string.IsNullOrWhiteSpace(currentInfo.DeniedMessage))
                 DeniedMessageBox.Text = currentInfo.DeniedMessage;
+            InitializeBackupSectionFromInfo(currentInfo);
             AuthButton.Visibility = Visibility.Collapsed;
             return true;
         }
@@ -337,6 +351,166 @@ public sealed partial class PrepareInfobaseUpdateDialog : ContentDialog
         {
             SetBusy(false);
         }
+    }
+
+    private void InitializeBackupSectionFromInfo(OneCInfobaseSummaryInfo info)
+    {
+        var dbms = BackupCommandBuilder.ParseDbmsKind(info.Dbms);
+        var settings = backupsVm.SettingsStore.Current;
+        var localRoot = settings.BackupDefaultRootDirectory ?? BackupCommandBuilder.DefaultLocalBackupRoot;
+
+        BackupDbSummaryText.Text = $"{BackupCommandBuilder.FormatDbmsDisplayName(dbms, info.Dbms)} · {info.DbServerText} / {info.DbNameText}";
+        if (string.IsNullOrWhiteSpace(BackupSqlFolderBox.Text))
+        {
+            BackupSqlFolderBox.Text = dbms == BackupDbmsKind.MsSqlServer && !string.IsNullOrWhiteSpace(settings.BackupDefaultSqlDirectory)
+                ? Path.Combine(settings.BackupDefaultSqlDirectory, BackupCommandBuilder.SanitizeFileNamePart(row.NameText))
+                : BackupCommandBuilder.BuildDefaultSubdirectory(localRoot, dbms == BackupDbmsKind.PostgreSql ? "pg" : "sql", row.NameText);
+        }
+
+        if (string.IsNullOrWhiteSpace(BackupDtFolderBox.Text))
+            BackupDtFolderBox.Text = BackupCommandBuilder.BuildDefaultSubdirectory(localRoot, "dt", row.NameText);
+
+        if (dbms == BackupDbmsKind.Unknown)
+        {
+            BackupSqlCheck.IsChecked = false;
+            BackupSqlCheck.IsEnabled = false;
+        }
+        else
+        {
+            BackupSqlCheck.IsEnabled = true;
+        }
+
+        BackupWindowsAuthCheck.Visibility = dbms == BackupDbmsKind.MsSqlServer ? Visibility.Visible : Visibility.Collapsed;
+        if (string.IsNullOrWhiteSpace(BackupDbUserBox.Text))
+        {
+            BackupDbUserBox.Text = info.DbUser ?? string.Empty;
+            BackupWindowsAuthCheck.IsChecked = dbms == BackupDbmsKind.MsSqlServer && string.IsNullOrWhiteSpace(info.DbUser);
+        }
+
+        var credKey = BackupCommandBuilder.BuildDatabaseCredentialKey(dbms, info.DbServer, info.DbName, BackupDbUserBox.Text);
+        savedBackupDbPassword = backupsVm.CredentialStore.GetPassword(credKey);
+        if (!string.IsNullOrEmpty(savedBackupDbPassword))
+            BackupDbPasswordBox.PlaceholderText = "Сохранён в Windows DPAPI";
+
+        SyncBackupControlsState();
+    }
+
+    private void SyncBackupControlsState()
+    {
+        if (RunInlineBackupButton is null) return;
+        var doSql = BackupSqlCheck.IsChecked == true;
+        var doDt = BackupDtCheck.IsChecked == true;
+        var dbms = BackupCommandBuilder.ParseDbmsKind(currentInfo?.Dbms);
+        var useWinAuth = dbms == BackupDbmsKind.MsSqlServer && BackupWindowsAuthCheck.IsChecked == true;
+
+        BackupSqlFolderBox.IsEnabled = !isBusy && doSql;
+        BackupDtFolderBox.IsEnabled = !isBusy && doDt;
+        BackupDbCredsGrid.Visibility = useWinAuth ? Visibility.Collapsed : Visibility.Visible;
+        BackupDbUserBox.IsEnabled = !isBusy;
+        BackupDbPasswordBox.IsEnabled = !isBusy;
+        BackupWindowsAuthCheck.IsEnabled = !isBusy;
+        BackupSqlCheck.IsEnabled = !isBusy && dbms != BackupDbmsKind.Unknown;
+        BackupDtCheck.IsEnabled = !isBusy;
+        RunInlineBackupButton.IsEnabled = !isBusy && currentInfo is not null && (doSql || doDt) && !backupsVm.IsRunActive;
+    }
+
+    private void BackupOption_Click(object sender, RoutedEventArgs e) => SyncBackupControlsState();
+
+    private async void RunInlineBackup_Click(object sender, RoutedEventArgs e)
+    {
+        if (isBusy || currentInfo is null) return;
+        var doSql = BackupSqlCheck.IsChecked == true;
+        var doDt = BackupDtCheck.IsChecked == true;
+        if (!doSql && !doDt) return;
+
+        var mode = doSql && doDt ? BackupMode.SqlAndDt : doSql ? BackupMode.SqlOnly : BackupMode.DtOnly;
+        var dbms = BackupCommandBuilder.ParseDbmsKind(currentInfo.Dbms);
+        var useWinAuth = dbms == BackupDbmsKind.MsSqlServer && BackupWindowsAuthCheck.IsChecked == true;
+        var pwd = !string.IsNullOrEmpty(BackupDbPasswordBox.Password) ? BackupDbPasswordBox.Password : savedBackupDbPassword;
+        var settings = backupsVm.SettingsStore.Current;
+
+        var request = new BackupExecutionRequest
+        {
+            Profile = row.Profile,
+            Cluster = row.Cluster,
+            Infobase = currentInfo,
+            Mode = mode,
+            Trigger = "Подготовка к обновлению",
+            SqlDestinationDirectory = BackupSqlFolderBox.Text.Trim(),
+            DtDestinationDirectory = BackupDtFolderBox.Text.Trim(),
+            CopyOnly = settings.BackupDefaultCopyOnly,
+            Compression = settings.BackupDefaultCompression,
+            Checksum = settings.BackupDefaultChecksum,
+            VerifyAfter = settings.BackupDefaultVerifyAfter,
+            LockInfobaseBeforeDt = !currentInfo.AreSessionsDenied,
+            TerminateSessionsBeforeDt = false,
+            KeepLockAfterBackup = true,
+            PermissionCode = string.IsNullOrWhiteSpace(PermissionCodeBox.Text) ? "update" : PermissionCodeBox.Text.Trim(),
+            LockMessage = DeniedMessageBox.Text.Trim(),
+            DbAuth = new BackupDatabaseAuth
+            {
+                UseWindowsAuthentication = useWinAuth,
+                UserName = BackupDbUserBox.Text.Trim(),
+                Password = useWinAuth ? null : pwd,
+                TrustServerCertificate = settings.BackupDefaultTrustServerCertificate
+            },
+            ClusterAdminPassword = owner.Registry.GetPassword(row.Profile.Id),
+            InfobaseAdminCredentials = owner.GetEffectiveCredentials(row),
+            PreferredPgDumpPath = settings.PgDumpExecutablePath,
+            CommandTimeoutSeconds = settings.BackupCommandTimeoutMinutes * 60
+        };
+
+        inlineBackupCts?.Dispose();
+        inlineBackupCts = new CancellationTokenSource();
+        var ct = inlineBackupCts.Token;
+
+        SetBusy(true);
+        InlineBackupProgressBar.Value = 2;
+        InlineBackupProgressBar.Visibility = Visibility.Visible;
+        InlineBackupStatusText.Text = "Запуск резервного копирования перед обновлением…";
+        InlineBackupStatusText.Visibility = Visibility.Visible;
+        CancelInlineBackupButton.Visibility = Visibility.Visible;
+
+        var progress = new Progress<BackupProgressUpdate>(u =>
+        {
+            InlineBackupProgressBar.Value = u.Percent;
+            InlineBackupStatusText.Text = $"{u.CurrentStep} ({u.Percent}%)";
+        });
+
+        try
+        {
+            var entry = await Task.Run(() => backupsVm.Orchestrator.ExecuteBackupAsync(request, progress, ct), CancellationToken.None);
+            backupsVm.ReloadHistoryFromStore();
+            DidMutate = true;
+            await LoadInfoCoreAsync();
+            InlineBackupProgressBar.Value = 100;
+            InlineBackupStatusText.Text = entry.Status == BackupRunStatus.Succeeded
+                ? $"Готово: {BackupCommandBuilder.FormatByteSize(entry.TotalSizeBytes)}. Блокировка ИБ сохранена для обновления."
+                : entry.StatusSummary;
+            ShowStatus(
+                entry.Status == BackupRunStatus.Succeeded
+                    ? "Резервная копия перед обновлением создана. Блокировка ИБ сохранена."
+                    : entry.StatusSummary,
+                entry.Status == BackupRunStatus.Succeeded
+                    ? InfoBarSeverity.Success
+                    : entry.Status == BackupRunStatus.Cancelled ? InfoBarSeverity.Warning : InfoBarSeverity.Error);
+        }
+        catch (Exception ex)
+        {
+            InlineBackupStatusText.Text = $"Ошибка: {ex.Message}";
+            ShowStatus($"Ошибка резервного копирования: {ex.Message}", InfoBarSeverity.Error);
+        }
+        finally
+        {
+            CancelInlineBackupButton.Visibility = Visibility.Collapsed;
+            SetBusy(false);
+        }
+    }
+
+    private void CancelInlineBackup_Click(object sender, RoutedEventArgs e)
+    {
+        try { inlineBackupCts?.Cancel(); }
+        catch (ObjectDisposedException) { }
     }
 
     private void Dialog_Closing(ContentDialog sender, ContentDialogClosingEventArgs args)

@@ -252,6 +252,16 @@ public sealed class JsonAppSettingsStore : IAppSettingsStore
             WindowPlacement = ReadWindowPlacement(root, "windowPlacement", warnings),
             AutoCheckUpdatesOnStartup = ReadBool(root, "autoCheckUpdatesOnStartup", defaults.AutoCheckUpdatesOnStartup, warnings),
             LastUpdateCheckUtc = ReadOptionalDateTimeOffset(root, "lastUpdateCheckUtc", warnings),
+            BackupDefaultRootDirectory = ReadOptionalString(root, "backupDefaultRootDirectory", warnings),
+            BackupDefaultSqlDirectory = ReadOptionalString(root, "backupDefaultSqlDirectory", warnings),
+            PgDumpExecutablePath = ReadOptionalString(root, "pgDumpExecutablePath", warnings),
+            BackupDefaultCopyOnly = ReadBool(root, "backupDefaultCopyOnly", defaults.BackupDefaultCopyOnly, warnings),
+            BackupDefaultCompression = ReadBool(root, "backupDefaultCompression", defaults.BackupDefaultCompression, warnings),
+            BackupDefaultChecksum = ReadBool(root, "backupDefaultChecksum", defaults.BackupDefaultChecksum, warnings),
+            BackupDefaultVerifyAfter = ReadBool(root, "backupDefaultVerifyAfter", defaults.BackupDefaultVerifyAfter, warnings),
+            BackupDefaultTrustServerCertificate = ReadBool(root, "backupDefaultTrustServerCertificate", defaults.BackupDefaultTrustServerCertificate, warnings),
+            BackupDefaultUnlockInFinally = ReadBool(root, "backupDefaultUnlockInFinally", defaults.BackupDefaultUnlockInFinally, warnings),
+            BackupCommandTimeoutMinutes = ReadInt(root, "backupCommandTimeoutMinutes", defaults.BackupCommandTimeoutMinutes, warnings),
             TableVisibleColumns = ReadTableVisibleColumns(root, "tableVisibleColumns", warnings)
         };
     }

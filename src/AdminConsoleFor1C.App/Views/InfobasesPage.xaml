@@ -101,6 +101,12 @@
                     <AppBarButton Label="К обновлению…" Click="PrepareUpdate_Click" IsEnabled="{Binding CanMutateSelectedInfobase}" ToolTipService.ToolTip="Подготовить выбранную базу к обновлению" AutomationProperties.AutomationId="PrepareInfobaseUpdate">
                         <AppBarButton.Icon><ic:FluentIcon Icon="LockClosed" IconSize="Size20" /></AppBarButton.Icon>
                     </AppBarButton>
+                    <AppBarButton Label="Резервная копия…" Click="BackupInfobase_Click" IsEnabled="{Binding HasSelectedInfobase}" ToolTipService.ToolTip="Сделать SQL-бэкап и/или выгрузку .dt через ibcmd" AutomationProperties.AutomationId="BackupInfobase">
+                        <AppBarButton.Icon><ic:FluentIcon Icon="Save" IconSize="Size20" /></AppBarButton.Icon>
+                    </AppBarButton>
+                    <AppBarButton Label="Восстановить…" Click="RestoreInfobase_Click" IsEnabled="{Binding HasSelectedInfobase}" ToolTipService.ToolTip="Восстановить базу из .bak, .dump или .dt" AutomationProperties.AutomationId="RestoreInfobase">
+                        <AppBarButton.Icon><ic:FluentIcon Icon="ArrowUndo" IconSize="Size20" /></AppBarButton.Icon>
+                    </AppBarButton>
                     <AppBarButton Label="Удалить…" Click="DropInfobase_Click" IsEnabled="{Binding CanMutateSelectedInfobase}" ToolTipService.ToolTip="Удалить регистрацию выбранной базы (Delete)" AutomationProperties.AutomationId="DropInfobase">
                         <AppBarButton.Icon><ic:FluentIcon Icon="Delete" IconSize="Size20" /></AppBarButton.Icon>
                     </AppBarButton>
@@ -235,6 +241,12 @@
                                     <MenuFlyoutItem x:Name="ContextPrepareUpdateItem" Text="Подготовить к обновлению…" Click="PrepareUpdate_Click">
                                         <MenuFlyoutItem.Icon><ic:FluentIcon Icon="LockClosed" IconSize="Size16" /></MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
+                                    <MenuFlyoutItem Text="Резервная копия…" Click="BackupInfobase_Click">
+                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Save" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem Text="Восстановить из копии…" Click="RestoreInfobase_Click">
+                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="ArrowUndo" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
                                     <MenuFlyoutItem x:Name="ContextDropInfobaseItem" Text="Удалить регистрацию…" Click="DropInfobase_Click">
                                         <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Delete" IconSize="Size16" /></MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
@@ -299,6 +311,24 @@
                                                 <TextBlock Text="Подготовить к обновлению…" />
                                             </StackPanel>
                                         </Button>
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Button HorizontalAlignment="Stretch" Click="BackupInfobase_Click" AutomationProperties.AutomationId="DetailsBackupInfobase">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <ic:FluentIcon Icon="Save" IconSize="Size16" />
+                                                    <TextBlock Text="Резервная копия…" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="RestoreInfobase_Click" AutomationProperties.AutomationId="DetailsRestoreInfobase">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <ic:FluentIcon Icon="ArrowUndo" IconSize="Size16" />
+                                                    <TextBlock Text="Восстановить…" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                            </Button>
+                                        </Grid>
                                         <Grid ColumnSpacing="8">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />

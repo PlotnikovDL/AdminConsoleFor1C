@@ -39,11 +39,24 @@ public static partial class SecretRedactor
             return text ?? string.Empty;
         }
 
-        return PasswordFlagRegex().Replace(text, $"${{prefix}}{Replacement}");
+        var result = PasswordFlagRegex().Replace(text, $"${{prefix}}{Replacement}");
+        result = ShortPasswordFlagRegex().Replace(result, $"${{prefix}}{Replacement}");
+        result = ConnectionStringPasswordRegex().Replace(result, $"${{prefix}}{Replacement}");
+        return result;
     }
 
     [GeneratedRegex(
-        @"(?<prefix>--(?:(?:cluster|db|infobase|agent|sagent|admin)-)?pwd\s*=\s*)(?:""[^""]*""|\S+)",
+        @"(?<prefix>--(?:(?:cluster|db|database|infobase|agent|sagent|admin)-)?(?:pwd|password)\s*(?:=|\s)\s*)(?:""[^""]*""|\S+)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex PasswordFlagRegex();
+
+    [GeneratedRegex(
+        @"(?<prefix>(?:^|\s)-P\s+)(?:""[^""]*""|\S+)",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex ShortPasswordFlagRegex();
+
+    [GeneratedRegex(
+        @"(?<prefix>(?:^|[;\s])(?:PGPASSWORD|SQLCMDPASSWORD|Password|Pwd)\s*=\s*)(?:""[^""]*""|'[^']*'|[^;\r\n]+)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ConnectionStringPasswordRegex();
 }

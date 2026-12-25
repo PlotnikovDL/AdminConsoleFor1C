@@ -67,6 +67,18 @@
             </NavigationViewItem>
 
             <NavigationViewItem
+                x:Name="BackupsNavigationItem"
+                Content="Резервные копии"
+                Tag="backups">
+                <NavigationViewItem.Icon>
+                    <ic:FluentIcon
+                        Icon="History"
+                        IconSize="Size20"
+                        IconVariant="Regular" />
+                </NavigationViewItem.Icon>
+            </NavigationViewItem>
+
+            <NavigationViewItem
                 x:Name="SessionsNavigationItem"
                 Content="Сеансы"
                 Tag="sessions">

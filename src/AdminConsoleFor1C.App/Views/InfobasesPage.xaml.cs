@@ -16,6 +16,7 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
 {
     private const string ColumnsTableKey = "infobases";
     private readonly InfobasesPageViewModel viewModel = App.Services.GetRequiredService<InfobasesPageViewModel>();
+    private readonly BackupsPageViewModel backupsViewModel = App.Services.GetRequiredService<BackupsPageViewModel>();
     private readonly IOneCServerSessionClient sessionClient = App.Services.GetRequiredService<IOneCServerSessionClient>();
     private readonly IOneCClientExecutableResolver clientResolver = App.Services.GetRequiredService<IOneCClientExecutableResolver>();
     private readonly AppNavigationService navigationService = App.Services.GetRequiredService<AppNavigationService>();
@@ -516,10 +517,64 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
         dialogOpen = true;
         try
         {
-            var dialog = new PrepareInfobaseUpdateDialog(viewModel, sessionClient, row, XamlRoot);
+            var dialog = new PrepareInfobaseUpdateDialog(viewModel, backupsViewModel, sessionClient, row, XamlRoot);
             await dialog.ShowAsync();
             if (dialog.DidMutate)
                 await viewModel.LoadSelectedDetailsAsync(forceRefresh: true);
+        }
+        finally { dialogOpen = false; }
+    }
+
+    private async void BackupInfobase_Click(object sender, RoutedEventArgs e)
+    {
+        if (dialogOpen || viewModel.SelectedInfobase is not { } row) return;
+        if (backupsViewModel.IsRunActive)
+        {
+            viewModel.ShowMessage("Другая операция резервного копирования уже выполняется. Перейдите в раздел «Резервные копии».", InfoBarSeverity.Warning);
+            return;
+        }
+
+        dialogOpen = true;
+        try
+        {
+            var details = await EnsureDetailsLoadedForDialogAsync(row);
+            if (!isPageActive || details is null || XamlRoot is null
+                || viewModel.SelectedInfobase is not { } currentRow || currentRow.InfobaseKey != row.InfobaseKey)
+            {
+                return;
+            }
+
+            var dialog = new BackupRunDialog(backupsViewModel, currentRow, details, XamlRoot);
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary && dialog.ResultRequest is { } request)
+            {
+                navigationService.NavigateToBackups(currentRow.Profile.Id, currentRow.Cluster.Uuid, currentRow.Infobase.Uuid);
+                _ = backupsViewModel.RunBackupAsync(request);
+            }
+        }
+        finally { dialogOpen = false; }
+    }
+
+    private async void RestoreInfobase_Click(object sender, RoutedEventArgs e)
+    {
+        if (dialogOpen || viewModel.SelectedInfobase is not { } row) return;
+        if (backupsViewModel.IsRunActive)
+        {
+            viewModel.ShowMessage("Другая операция резервного копирования или восстановления уже выполняется.", InfoBarSeverity.Warning);
+            return;
+        }
+
+        dialogOpen = true;
+        try
+        {
+            var targets = viewModel.GetAllDiscoveredRows();
+            if (targets.Count == 0 || XamlRoot is null) return;
+
+            var dialog = new BackupRestoreDialog(backupsViewModel, targets, row, null, XamlRoot);
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary && dialog.ResultRequest is { } request)
+            {
+                navigationService.NavigateToBackups(row.Profile.Id, row.Cluster.Uuid, row.Infobase.Uuid, openHistory: true);
+                _ = backupsViewModel.RunRestoreAsync(request);
+            }
         }
         finally { dialogOpen = false; }
     }

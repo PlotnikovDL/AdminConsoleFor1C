@@ -204,8 +204,28 @@ public partial class App : Microsoft.UI.Xaml.Application
             return registry;
         });
 
+        services.AddSingleton<IBackupCredentialStore>(_ => new DpapiBackupCredentialStore(
+            Path.Combine(localDirectory, "backup-credentials.dat"),
+            static warning => Logger.Warning("BackupCredentialStore", warning)));
+        services.AddSingleton<IBackupHistoryStore>(_ => new JsonBackupHistoryStore(
+            Path.Combine(localDirectory, "backup-history.json"),
+            static warning => Logger.Warning("BackupHistoryStore", warning)));
+        services.AddSingleton<IBackupToolLocator>(sp =>
+            new BackupToolLocator(sp.GetRequiredService<IOneCAdministrationToolInventory>()));
+        services.AddSingleton<ISqlBackupEngine, SqlBackupEngine>();
+        services.AddSingleton<IIbcmdBackupEngine, IbcmdBackupEngine>();
+        services.AddSingleton<OneCBackupOrchestrator>(sp => new OneCBackupOrchestrator(
+            sp.GetRequiredService<IBackupToolLocator>(),
+            sp.GetRequiredService<ISqlBackupEngine>(),
+            sp.GetRequiredService<IIbcmdBackupEngine>(),
+            sp.GetRequiredService<IOneCInfobaseClient>(),
+            sp.GetRequiredService<IOneCServerSessionClient>(),
+            sp.GetRequiredService<IBackupHistoryStore>(),
+            sp.GetRequiredService<IBackupCredentialStore>()));
+
         services.AddSingleton<ClustersPageViewModel>();
         services.AddSingleton<InfobasesPageViewModel>();
+        services.AddSingleton<BackupsPageViewModel>();
         services.AddSingleton<SessionsPageViewModel>();
         services.AddSingleton<LicensesPageViewModel>(sp => new LicensesPageViewModel(
             sp.GetRequiredService<OneCLicenseInventoryReader>(),

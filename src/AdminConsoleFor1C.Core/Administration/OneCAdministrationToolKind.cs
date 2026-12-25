@@ -4,5 +4,6 @@ public enum OneCAdministrationToolKind
 {
     Rac,
     Ras,
-    Ragent
+    Ragent,
+    Ibcmd
 }

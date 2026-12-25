@@ -1,6 +1,7 @@
 namespace AdminConsoleFor1C.App;
 
 public sealed record ScopeNavigationRequest(Guid? ServerId, string? ClusterUuid = null, string? InfobaseUuid = null);
+public sealed record BackupNavigationRequest(Guid? ServerId = null, string? ClusterUuid = null, string? InfobaseUuid = null, bool OpenHistory = false);
 
 public sealed class AppNavigationService
 {
@@ -13,6 +14,9 @@ public sealed class AppNavigationService
 
     public void NavigateToInfobases(Guid? serverId = null, string? clusterUuid = null, string? infobaseUuid = null)
         => NavigationRequested?.Invoke(AdminConsoleSection.Infobases, new ScopeNavigationRequest(serverId, clusterUuid, infobaseUuid));
+
+    public void NavigateToBackups(Guid? serverId = null, string? clusterUuid = null, string? infobaseUuid = null, bool openHistory = false)
+        => NavigationRequested?.Invoke(AdminConsoleSection.Backups, new BackupNavigationRequest(serverId, clusterUuid, infobaseUuid, openHistory));
 
     public void NavigateToSessions(Guid? serverId = null, string? clusterUuid = null, string? infobaseUuid = null)
         => NavigationRequested?.Invoke(AdminConsoleSection.Sessions, new ScopeNavigationRequest(serverId, clusterUuid, infobaseUuid));

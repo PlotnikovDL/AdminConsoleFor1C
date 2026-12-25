@@ -50,6 +50,10 @@ public sealed record AppSettings
     public const int MinRasPoolIdleTtlMinutes = 1;
     public const int MaxRasPoolIdleTtlMinutes = 60;
 
+    public const int DefaultBackupCommandTimeoutMinutes = 60;
+    public const int MinBackupCommandTimeoutMinutes = 1;
+    public const int MaxBackupCommandTimeoutMinutes = 1440;
+
     public const int DefaultWindowWidthDip = 1360;
     public const int DefaultWindowHeightDip = 860;
     public const int MinWindowWidthDip = 800;
@@ -67,6 +71,16 @@ public sealed record AppSettings
     public WindowPlacementSettings? WindowPlacement { get; init; }
     public bool AutoCheckUpdatesOnStartup { get; init; } = true;
     public DateTimeOffset? LastUpdateCheckUtc { get; init; }
+    public string? BackupDefaultRootDirectory { get; init; }
+    public string? BackupDefaultSqlDirectory { get; init; }
+    public string? PgDumpExecutablePath { get; init; }
+    public bool BackupDefaultCopyOnly { get; init; } = true;
+    public bool BackupDefaultCompression { get; init; } = true;
+    public bool BackupDefaultChecksum { get; init; } = true;
+    public bool BackupDefaultVerifyAfter { get; init; } = true;
+    public bool BackupDefaultTrustServerCertificate { get; init; } = true;
+    public bool BackupDefaultUnlockInFinally { get; init; } = true;
+    public int BackupCommandTimeoutMinutes { get; init; } = DefaultBackupCommandTimeoutMinutes;
     public IReadOnlyDictionary<string, IReadOnlyList<string>> TableVisibleColumns { get; init; } =
         new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
 
@@ -100,6 +114,17 @@ public sealed record AppSettings
             WindowPlacement = normalizedPlacement,
             AutoCheckUpdatesOnStartup = AutoCheckUpdatesOnStartup,
             LastUpdateCheckUtc = normalizedLastCheck,
+            BackupDefaultRootDirectory = NormalizeOptionalPath(BackupDefaultRootDirectory),
+            BackupDefaultSqlDirectory = NormalizeOptionalPath(BackupDefaultSqlDirectory),
+            PgDumpExecutablePath = NormalizeOptionalPath(PgDumpExecutablePath),
+            BackupDefaultCopyOnly = BackupDefaultCopyOnly,
+            BackupDefaultCompression = BackupDefaultCompression,
+            BackupDefaultChecksum = BackupDefaultChecksum,
+            BackupDefaultVerifyAfter = BackupDefaultVerifyAfter,
+            BackupDefaultTrustServerCertificate = BackupDefaultTrustServerCertificate,
+            BackupDefaultUnlockInFinally = BackupDefaultUnlockInFinally,
+            BackupCommandTimeoutMinutes = ClampOrDefault(
+                BackupCommandTimeoutMinutes, MinBackupCommandTimeoutMinutes, MaxBackupCommandTimeoutMinutes, DefaultBackupCommandTimeoutMinutes),
             TableVisibleColumns = normalizedColumns
         };
     }
@@ -118,6 +143,16 @@ public sealed record AppSettings
             && RasPoolIdleTtlMinutes == other.RasPoolIdleTtlMinutes
             && AutoCheckUpdatesOnStartup == other.AutoCheckUpdatesOnStartup
             && LastUpdateCheckUtc == other.LastUpdateCheckUtc
+            && string.Equals(BackupDefaultRootDirectory, other.BackupDefaultRootDirectory, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(BackupDefaultSqlDirectory, other.BackupDefaultSqlDirectory, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(PgDumpExecutablePath, other.PgDumpExecutablePath, StringComparison.OrdinalIgnoreCase)
+            && BackupDefaultCopyOnly == other.BackupDefaultCopyOnly
+            && BackupDefaultCompression == other.BackupDefaultCompression
+            && BackupDefaultChecksum == other.BackupDefaultChecksum
+            && BackupDefaultVerifyAfter == other.BackupDefaultVerifyAfter
+            && BackupDefaultTrustServerCertificate == other.BackupDefaultTrustServerCertificate
+            && BackupDefaultUnlockInFinally == other.BackupDefaultUnlockInFinally
+            && BackupCommandTimeoutMinutes == other.BackupCommandTimeoutMinutes
             && string.Equals(LastSectionTag, other.LastSectionTag, StringComparison.OrdinalIgnoreCase)
             && Equals(WindowPlacement, other.WindowPlacement)
             && AdditionalPlatformDirectories.SequenceEqual(other.AdditionalPlatformDirectories, StringComparer.OrdinalIgnoreCase)
@@ -219,6 +254,22 @@ public sealed record AppSettings
 
     private static int ClampOrDefault(int value, int min, int max, int fallback)
         => value <= 0 ? fallback : Math.Clamp(value, min, max);
+
+    public static string? NormalizeOptionalPath(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var trimmed = raw.Trim().Trim('"').Trim();
+        if (trimmed.Length == 0 || trimmed.Any(char.IsControl)) return null;
+        if (trimmed.EndsWith('\\') || trimmed.EndsWith('/'))
+        {
+            var withoutTrailing = trimmed.TrimEnd('\\', '/');
+            if (withoutTrailing.Length == 0) return null;
+            trimmed = withoutTrailing.Length == 2 && withoutTrailing[1] == ':'
+                ? withoutTrailing + trimmed[2]
+                : withoutTrailing;
+        }
+        return trimmed;
+    }
 
     public static ResolvedWindowPlacement ResolveWindowPlacement(
         WindowPlacementSettings? saved,
