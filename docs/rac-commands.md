@@ -35,9 +35,12 @@
 ### Информационные базы
 
 - Краткий список ИБ: `rac <ras> infobase summary list --cluster=<cluster-uuid>`
+  - Обращается только к `rmngr` и возвращает лишь `infobase`, `name`, `descr` - без блокировок (`sessions-deny`, `scheduled-jobs-deny`) и параметров СУБД. Пакетной команды `infobase list` в `rac.exe` нет.
 - Полные сведения об ИБ: `rac <ras> infobase info --cluster=<cluster-uuid> --infobase=<infobase-uuid>` (таймаут 6 с)
   - Поля ответа: `infobase`, `name`, `descr`, `dbms`, `db-server`, `db-name`, `db-user`, `security-level`, `license-distribution`, `sessions-deny`, `scheduled-jobs-deny`, `locale`, `date-offset`.
   - В платформе 8.3 поля `date-offset` и `locale` могут отсутствовать в ответе.
+  - Команда обращается к рабочему процессу `rphost`: если на кластере 1С (подтверждено на `8.5.1.1529`) рабочий процесс остановлен (`running : no`), `infobase info` ждёт ~5 с и завершается с кодом `-1` и пустым выводом.
+  - При фоновом дочитывании сведений по списку баз опрашивать `infobase info` последовательно (`maxConcurrency = 1` на сервер) внутри одной сессии `ras.exe` с прогрессивным обновлением строк и остановкой опроса сервера после `2` подряд транспортных или пустых сбоев `rphost` (продолжая обход при диагностических ошибках авторизации конкретной ИБ), чтобы не упираться в `infobases-limit` (по умолчанию `8`) и не провоцировать создание лишних `rphost`.
 - Создание или регистрация ИБ (таймаут 2 мин):
   ```text
   rac <ras> infobase create --cluster=<cluster-uuid> [--create-database] \
