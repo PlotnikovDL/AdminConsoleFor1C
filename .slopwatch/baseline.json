@@ -1,0 +1,935 @@
+{
+  "version": 2,
+  "createdAt": "2026-12-25T14:39:58.8685237+00:00",
+  "updatedAt": "2026-12-25T14:39:58.8697318+00:00",
+  "description": "Initial baseline created by 'slopwatch init' on 2026-12-25 14:39:58 UTC",
+  "entries": [
+    {
+      "hash": "4ef5bbbf4371ec6b",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.App/MainWindow.xaml.cs",
+      "lineNumber": 77,
+      "codeSnippet": "catch (Exception ex) when (ex is NotImplementedException or COMException)\r\n        {\r\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8694085+00:00"
+    },
+    {
+      "hash": "5f65f3b78be8d007",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.App/MainWindow.xaml.cs",
+      "lineNumber": 174,
+      "codeSnippet": "catch (Exception)\r\n        {\r\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8694921+00:00"
+    },
+    {
+      "hash": "285a80d0605a06aa",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.App/MainWindow.xaml.cs",
+      "lineNumber": 193,
+      "codeSnippet": "catch (Exception)\r\n        {\r\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8694981+00:00"
+    },
+    {
+      "hash": "c299c425ea7d1e42",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.App/Dialogs/BackupRestoreDialog.xaml.cs",
+      "lineNumber": 213,
+      "codeSnippet": "catch (Exception)\r\n        {\r\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695011+00:00"
+    },
+    {
+      "hash": "722841698313a95e",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.App/Dialogs/PrepareInfobaseUpdateDialog.xaml.cs",
+      "lineNumber": 512,
+      "codeSnippet": "catch (ObjectDisposedException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695068+00:00"
+    },
+    {
+      "hash": "92c256e0ce3732fc",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.App/Dialogs/ServerConnectionDialog.xaml.cs",
+      "lineNumber": 126,
+      "codeSnippet": "catch (ObjectDisposedException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.869509+00:00"
+    },
+    {
+      "hash": "1d7a4461335b1a35",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.App/ViewModels/BackupsPageViewModel.cs",
+      "lineNumber": 587,
+      "codeSnippet": "catch (ObjectDisposedException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695113+00:00"
+    },
+    {
+      "hash": "3d6d2bd5e887f0e0",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.App/ViewModels/BackupsPageViewModel.cs",
+      "lineNumber": 660,
+      "codeSnippet": "catch (OperationCanceledException)\r\n        {\r\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695143+00:00"
+    },
+    {
+      "hash": "201704478d1e5d84",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.App/ViewModels/ClustersPageViewModel.cs",
+      "lineNumber": 245,
+      "codeSnippet": "catch (ObjectDisposedException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695165+00:00"
+    },
+    {
+      "hash": "71545c9ff1cf6503",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.App/ViewModels/ClustersPageViewModel.cs",
+      "lineNumber": 587,
+      "codeSnippet": "catch (OperationCanceledException) when (cts.IsCancellationRequested)\r\n        {\r\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.869519+00:00"
+    },
+    {
+      "hash": "e98c03e280893e49",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.App/ViewModels/ClustersPageViewModel.cs",
+      "lineNumber": 623,
+      "codeSnippet": "catch (ObjectDisposedException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.869521+00:00"
+    },
+    {
+      "hash": "e5bd812599560196",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.App/ViewModels/InfobasesPageViewModel.cs",
+      "lineNumber": 393,
+      "codeSnippet": "catch (OperationCanceledException) when (cts.IsCancellationRequested)\r\n        {\r\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695238+00:00"
+    },
+    {
+      "hash": "a78fb98e8c4cefa5",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.App/ViewModels/InfobasesPageViewModel.cs",
+      "lineNumber": 1145,
+      "codeSnippet": "catch (ObjectDisposedException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695255+00:00"
+    },
+    {
+      "hash": "9fb02e7262877587",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.App/ViewModels/LicensesPageViewModel.cs",
+      "lineNumber": 511,
+      "codeSnippet": "catch (ObjectDisposedException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695276+00:00"
+    },
+    {
+      "hash": "975021367fa46f0b",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.App/ViewModels/ServerConnectionEditorViewModel.cs",
+      "lineNumber": 150,
+      "codeSnippet": "catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695304+00:00"
+    },
+    {
+      "hash": "e8a6bd6ef438d9a0",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.App/ViewModels/SessionsPageViewModel.cs",
+      "lineNumber": 415,
+      "codeSnippet": "catch (ObjectDisposedException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695327+00:00"
+    },
+    {
+      "hash": "c1b625732cb735cc",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.App/ViewModels/SettingsPageViewModel.cs",
+      "lineNumber": 447,
+      "codeSnippet": "catch (Exception) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695348+00:00"
+    },
+    {
+      "hash": "a938d6f5d3a940e3",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.App/Views/BackupsPage.xaml.cs",
+      "lineNumber": 527,
+      "codeSnippet": "catch (Exception) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695406+00:00"
+    },
+    {
+      "hash": "f11a7dcfe95f2469",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.App/Views/BackupsPage.xaml.cs",
+      "lineNumber": 542,
+      "codeSnippet": "catch (Exception) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695425+00:00"
+    },
+    {
+      "hash": "8e8da293c2ffb00e",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.App/Views/InfobasesPage.xaml.cs",
+      "lineNumber": 429,
+      "codeSnippet": "catch (OperationCanceledException)\r\n        {\r\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695457+00:00"
+    },
+    {
+      "hash": "634aacdf46a46d4f",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Application/Services/AppUpdateCoordinator.cs",
+      "lineNumber": 553,
+      "codeSnippet": "catch (ObjectDisposedException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695479+00:00"
+    },
+    {
+      "hash": "0dff2be46e34839c",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Application/Services/AppUpdateCoordinator.cs",
+      "lineNumber": 571,
+      "codeSnippet": "catch (ObjectDisposedException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695497+00:00"
+    },
+    {
+      "hash": "12cfb48cf95b9c05",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Application/Services/AppUpdateCoordinator.cs",
+      "lineNumber": 575,
+      "codeSnippet": "catch (ObjectDisposedException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695519+00:00"
+    },
+    {
+      "hash": "bd0cea2bf9f4b2fc",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Application/Services/AppUpdateCoordinator.cs",
+      "lineNumber": 608,
+      "codeSnippet": "catch (ObjectDisposedException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695537+00:00"
+    },
+    {
+      "hash": "50eda34409ceb51b",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Application/Services/AppUpdateCoordinator.cs",
+      "lineNumber": 609,
+      "codeSnippet": "catch (ObjectDisposedException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695557+00:00"
+    },
+    {
+      "hash": "a14cffccbca1861f",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Application/Services/AppUpdateCoordinator.cs",
+      "lineNumber": 734,
+      "codeSnippet": "catch (ObjectDisposedException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695578+00:00"
+    },
+    {
+      "hash": "f45babc2780a8e0e",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Application/Services/OneCBackupOrchestrator.cs",
+      "lineNumber": 1018,
+      "codeSnippet": "catch (Exception) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695603+00:00"
+    },
+    {
+      "hash": "617c3f67bf91950f",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Application/Services/OneCInfobaseInventoryReader.cs",
+      "lineNumber": 55,
+      "codeSnippet": "catch (OperationCanceledException) when (linkedToken.IsCancellationRequested) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695627+00:00"
+    },
+    {
+      "hash": "a2f8e1a71ca273a2",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Application/Services/OneCInfobaseInventoryReader.cs",
+      "lineNumber": 56,
+      "codeSnippet": "catch (Exception) when (linkedToken.IsCancellationRequested) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695652+00:00"
+    },
+    {
+      "hash": "bd4060b69c3df4c7",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Application/Services/OneCServerSessionInventoryReader.cs",
+      "lineNumber": 44,
+      "codeSnippet": "catch (Exception) when (linkedToken.IsCancellationRequested) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695704+00:00"
+    },
+    {
+      "hash": "fa91848b03508e25",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Application/Services/ParallelServerInventoryReader.cs",
+      "lineNumber": 42,
+      "codeSnippet": "catch (Exception) when (linkedToken.IsCancellationRequested) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695736+00:00"
+    },
+    {
+      "hash": "27d2fe0cb043b966",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Application/Services/ServerConnectionRegistry.cs",
+      "lineNumber": 307,
+      "codeSnippet": "catch (Exception) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695763+00:00"
+    },
+    {
+      "hash": "bcae85a2c80f7bed",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Core/Administration/OneCSoftwareLicenseParser.cs",
+      "lineNumber": 257,
+      "codeSnippet": "catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)\r\n        {\r\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695799+00:00"
+    },
+    {
+      "hash": "378e070469fb1b5e",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Core/Administration/OneCSoftwareLicenseParser.cs",
+      "lineNumber": 312,
+      "codeSnippet": "catch (UriFormatException)\r\n                {\r\n                }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.869582+00:00"
+    },
+    {
+      "hash": "48d63d9261144bfc",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/BackupToolLocator.cs",
+      "lineNumber": 153,
+      "codeSnippet": "catch (Exception) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695847+00:00"
+    },
+    {
+      "hash": "d18184e76099ea6d",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/BackupToolLocator.cs",
+      "lineNumber": 187,
+      "codeSnippet": "catch (Exception) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695868+00:00"
+    },
+    {
+      "hash": "a7fd24c3775858d1",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/DpapiBackupCredentialStore.cs",
+      "lineNumber": 152,
+      "codeSnippet": "catch (Exception) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695893+00:00"
+    },
+    {
+      "hash": "0a95fa5c4230864e",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/DpapiBackupCredentialStore.cs",
+      "lineNumber": 161,
+      "codeSnippet": "catch (Exception) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.869591+00:00"
+    },
+    {
+      "hash": "b93c815fa497b805",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/DpapiOneCCredentialStore.cs",
+      "lineNumber": 173,
+      "codeSnippet": "catch (Exception) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695932+00:00"
+    },
+    {
+      "hash": "6e11517c01b30e35",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/DpapiOneCCredentialStore.cs",
+      "lineNumber": 183,
+      "codeSnippet": "catch (Exception) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695951+00:00"
+    },
+    {
+      "hash": "34083dea8678c4cb",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/ElevatedWorkerCommandRunner.cs",
+      "lineNumber": 202,
+      "codeSnippet": "catch (Exception)\r\n        {\r\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695973+00:00"
+    },
+    {
+      "hash": "9efbc29ea60b715e",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/ElevatedWorkerCommandRunner.cs",
+      "lineNumber": 207,
+      "codeSnippet": "catch (ObjectDisposedException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8695994+00:00"
+    },
+    {
+      "hash": "b7ffdced5cdb061e",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/ElevatedWorkerOneCServiceController.cs",
+      "lineNumber": 514,
+      "codeSnippet": "catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696041+00:00"
+    },
+    {
+      "hash": "6f828ab65180bbb9",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/ElevatedWorkerOneCServiceController.cs",
+      "lineNumber": 644,
+      "codeSnippet": "catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException)\r\n            {\r\n            }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696063+00:00"
+    },
+    {
+      "hash": "c2343d8e41fd1c90",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/ElevatedWorkerOneCServiceController.cs",
+      "lineNumber": 656,
+      "codeSnippet": "catch (ObjectDisposedException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696087+00:00"
+    },
+    {
+      "hash": "e71ccc5dbbc72193",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/ElevatedWorkerOneCServiceController.cs",
+      "lineNumber": 656,
+      "codeSnippet": "catch (IOException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696105+00:00"
+    },
+    {
+      "hash": "5b04cbe46e1e6fc5",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/ElevatedWorkerOneCServiceController.cs",
+      "lineNumber": 670,
+      "codeSnippet": "catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or ObjectDisposedException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696131+00:00"
+    },
+    {
+      "hash": "faa78f61812fab86",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/ElevatedWorkerOneCServiceController.cs",
+      "lineNumber": 721,
+      "codeSnippet": "catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or NotSupportedException)\r\n        {\r\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696152+00:00"
+    },
+    {
+      "hash": "f920a1b46943bb89",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/GitHubAppUpdater.cs",
+      "lineNumber": 179,
+      "codeSnippet": "catch (Exception)\r\n            {\r\n            }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696181+00:00"
+    },
+    {
+      "hash": "d7771c9e0fc1417a",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/GitHubAppUpdater.cs",
+      "lineNumber": 952,
+      "codeSnippet": "catch (Exception) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696197+00:00"
+    },
+    {
+      "hash": "51b0a481f17a7e29",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/IbcmdBackupEngine.cs",
+      "lineNumber": 161,
+      "codeSnippet": "catch (IOException)\r\n        {\r\n            // Process may have exited immediately with a validation error.\r\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696226+00:00"
+    },
+    {
+      "hash": "faa7963a46bbd8e9",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/IbcmdBackupEngine.cs",
+      "lineNumber": 219,
+      "codeSnippet": "catch (OperationCanceledException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696246+00:00"
+    },
+    {
+      "hash": "01a9d1adb6f700ff",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/IbcmdBackupEngine.cs",
+      "lineNumber": 244,
+      "codeSnippet": "catch (Exception) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696261+00:00"
+    },
+    {
+      "hash": "d07ca0f1d6ddafe4",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/IbcmdBackupEngine.cs",
+      "lineNumber": 254,
+      "codeSnippet": "catch (Exception) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696281+00:00"
+    },
+    {
+      "hash": "d4c8f7ad2d34b0d7",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/JsonAppSettingsStore.cs",
+      "lineNumber": 232,
+      "codeSnippet": "catch (IOException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696302+00:00"
+    },
+    {
+      "hash": "19fa4d7a9a214407",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/JsonAppSettingsStore.cs",
+      "lineNumber": 233,
+      "codeSnippet": "catch (UnauthorizedAccessException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696324+00:00"
+    },
+    {
+      "hash": "640fd4d1848d30fe",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/JsonAppSettingsStore.cs",
+      "lineNumber": 463,
+      "codeSnippet": "catch (Exception) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696342+00:00"
+    },
+    {
+      "hash": "517704e2b6dc8537",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/JsonBackupHistoryStore.cs",
+      "lineNumber": 141,
+      "codeSnippet": "catch (Exception) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696361+00:00"
+    },
+    {
+      "hash": "74716b066f03ba4b",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/JsonBackupHistoryStore.cs",
+      "lineNumber": 153,
+      "codeSnippet": "catch (Exception) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696379+00:00"
+    },
+    {
+      "hash": "aeabab2b3cf64144",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/JsonBackupHistoryStore.cs",
+      "lineNumber": 159,
+      "codeSnippet": "catch (Exception) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696395+00:00"
+    },
+    {
+      "hash": "06518c3dcc95b487",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/JsonOneCServerConnectionStore.cs",
+      "lineNumber": 100,
+      "codeSnippet": "catch (Exception) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696414+00:00"
+    },
+    {
+      "hash": "72e0f9d916165f90",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/OneCPlatformVersionResolver.cs",
+      "lineNumber": 29,
+      "codeSnippet": "catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or Win32Exception)\n        {\n            // A protected or unavailable executable can still have a version in its installation path.\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696438+00:00"
+    },
+    {
+      "hash": "3e25ad3b4cba3f1c",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/PooledRasSessionFactory.cs",
+      "lineNumber": 325,
+      "codeSnippet": "catch (Exception) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696458+00:00"
+    },
+    {
+      "hash": "5da014ad8e8d3eb4",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/PooledRasSessionFactory.cs",
+      "lineNumber": 338,
+      "codeSnippet": "catch (Exception) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696474+00:00"
+    },
+    {
+      "hash": "839a7802f6789406",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/PortableUpdateApplier.cs",
+      "lineNumber": 302,
+      "codeSnippet": "catch (IOException) when (DateTimeOffset.UtcNow < deadline)\r\n            {\r\n            }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696498+00:00"
+    },
+    {
+      "hash": "491ff59f699b1218",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/PortableUpdateApplier.cs",
+      "lineNumber": 305,
+      "codeSnippet": "catch (UnauthorizedAccessException) when (DateTimeOffset.UtcNow < deadline)\r\n            {\r\n            }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696522+00:00"
+    },
+    {
+      "hash": "2d5fea94e1e21f25",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/PortableUpdateApplier.cs",
+      "lineNumber": 452,
+      "codeSnippet": "catch (Exception)\r\n        {\r\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.869654+00:00"
+    },
+    {
+      "hash": "55974a11a17819d0",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/PortableUpdateApplier.cs",
+      "lineNumber": 503,
+      "codeSnippet": "catch (Exception)\r\n        {\r\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696557+00:00"
+    },
+    {
+      "hash": "177b23fb1736dabf",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/PortableUpdateApplier.cs",
+      "lineNumber": 555,
+      "codeSnippet": "catch (Exception)\r\n        {\r\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696577+00:00"
+    },
+    {
+      "hash": "a9b5a3d4082b51c5",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/PortableUpdateApplier.cs",
+      "lineNumber": 572,
+      "codeSnippet": "catch (Exception)\r\n                {\r\n                }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696597+00:00"
+    },
+    {
+      "hash": "8518bd0c4bd82dda",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/PortableUpdateApplier.cs",
+      "lineNumber": 581,
+      "codeSnippet": "catch (Exception)\r\n        {\r\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696617+00:00"
+    },
+    {
+      "hash": "5c61504f28a22eb7",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/PortableUpdateApplier.cs",
+      "lineNumber": 598,
+      "codeSnippet": "catch (Exception)\r\n        {\r\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696634+00:00"
+    },
+    {
+      "hash": "bc8fd860ffc4b3cf",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/PortableUpdateApplier.cs",
+      "lineNumber": 614,
+      "codeSnippet": "catch (Exception)\r\n        {\r\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696654+00:00"
+    },
+    {
+      "hash": "ee5a08b294c3b36f",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/PortableUpdateApplier.cs",
+      "lineNumber": 630,
+      "codeSnippet": "catch (Exception)\r\n        {\r\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696673+00:00"
+    },
+    {
+      "hash": "e4ab9a496bdc33c4",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/RacServerSessionClient.cs",
+      "lineNumber": 217,
+      "codeSnippet": "catch (Exception ex) when (ex is not OperationCanceledException)\r\n        {\r\n            // Best-effort enrichment; fall back to raw process UUID if `process list` fails.\r\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696698+00:00"
+    },
+    {
+      "hash": "110ef1373d8df40e",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/RollingFileLogger.cs",
+      "lineNumber": 92,
+      "codeSnippet": "catch (Exception)\r\n        {\r\n            // Logging must never crash the application or mask an unhandled exception.\r\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696721+00:00"
+    },
+    {
+      "hash": "946a6ce1558ea6db",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/SqlBackupEngine.cs",
+      "lineNumber": 83,
+      "codeSnippet": "catch (SqlException)\r\n            {\r\n                // Ignore if xp_create_subdir is unavailable or folder already exists; BACKUP DATABASE will report any actual I/O error.\r\n            }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696754+00:00"
+    },
+    {
+      "hash": "3d0059467e702095",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/SqlBackupEngine.cs",
+      "lineNumber": 127,
+      "codeSnippet": "catch (Exception)\r\n        {\r\n            // Size lookup is best-effort and must not fail a completed backup.\r\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696782+00:00"
+    },
+    {
+      "hash": "e4d4e5ab9936c5fe",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/SqlBackupEngine.cs",
+      "lineNumber": 209,
+      "codeSnippet": "catch (Exception)\r\n                {\r\n                    // Best-effort MULTI_USER recovery; original error (if any) must not be masked.\r\n                }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696803+00:00"
+    },
+    {
+      "hash": "4e8acbff8f9e9e79",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/SqlBackupEngine.cs",
+      "lineNumber": 376,
+      "codeSnippet": "catch (OperationCanceledException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696824+00:00"
+    },
+    {
+      "hash": "0dc0e4a78ab8af78",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/SqlBackupEngine.cs",
+      "lineNumber": 396,
+      "codeSnippet": "catch (Exception) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.869684+00:00"
+    },
+    {
+      "hash": "03801232e7e23205",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/TemporaryRasSessionFactory.cs",
+      "lineNumber": 283,
+      "codeSnippet": "catch (Exception exception) when (exception is OperationCanceledException or InvalidOperationException or Win32Exception or ObjectDisposedException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696863+00:00"
+    },
+    {
+      "hash": "50e696f16d5e53cc",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/TemporaryRasSessionFactory.cs",
+      "lineNumber": 335,
+      "codeSnippet": "catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or NotSupportedException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696885+00:00"
+    },
+    {
+      "hash": "b3df02e9318077f0",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/WindowsLocalLicenseInventory.cs",
+      "lineNumber": 572,
+      "codeSnippet": "catch (Exception)\r\n        {\r\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696905+00:00"
+    },
+    {
+      "hash": "8430d259a805296c",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/WindowsOneCServiceController.cs",
+      "lineNumber": 196,
+      "codeSnippet": "catch (IOException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696933+00:00"
+    },
+    {
+      "hash": "b4e4e6efe94553f7",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/WindowsOneCServiceController.cs",
+      "lineNumber": 197,
+      "codeSnippet": "catch (UnauthorizedAccessException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696952+00:00"
+    },
+    {
+      "hash": "9b25e962c07c994c",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/WindowsOneCServiceController.cs",
+      "lineNumber": 297,
+      "codeSnippet": "catch (IOException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696973+00:00"
+    },
+    {
+      "hash": "df2a2e89e99472cc",
+      "ruleId": "SW003",
+      "filePath": "src/AdminConsoleFor1C.Infrastructure/Services/WindowsOneCServiceController.cs",
+      "lineNumber": 298,
+      "codeSnippet": "catch (UnauthorizedAccessException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8696993+00:00"
+    },
+    {
+      "hash": "c9b1d54e8aef71f9",
+      "ruleId": "SW004",
+      "filePath": "tests/AdminConsoleFor1C.Application.Tests/AppUpdateTests.cs",
+      "lineNumber": 581,
+      "codeSnippet": "Task.Delay(Timeout.InfiniteTimeSpan, ct)",
+      "message": "Test uses Task.Delay(Timeout.InfiniteTimeSpan) which may indicate a timing-dependent test",
+      "baselinedAt": "2026-12-25T14:39:58.8697021+00:00"
+    },
+    {
+      "hash": "209f69f4f0b4bfab",
+      "ruleId": "SW004",
+      "filePath": "tests/AdminConsoleFor1C.Application.Tests/AppUpdateTests.cs",
+      "lineNumber": 645,
+      "codeSnippet": "Task.Delay(TimeSpan.FromSeconds(10), ct)",
+      "message": "Test uses Task.Delay(TimeSpan.FromSeconds(10)) which may indicate a timing-dependent test",
+      "baselinedAt": "2026-12-25T14:39:58.8697044+00:00"
+    },
+    {
+      "hash": "57330648e37c598a",
+      "ruleId": "SW004",
+      "filePath": "tests/AdminConsoleFor1C.Application.Tests/AppUpdateTests.cs",
+      "lineNumber": 675,
+      "codeSnippet": "Task.Delay(TimeSpan.FromSeconds(10), ct)",
+      "message": "Test uses Task.Delay(TimeSpan.FromSeconds(10)) which may indicate a timing-dependent test",
+      "baselinedAt": "2026-12-25T14:39:58.869707+00:00"
+    },
+    {
+      "hash": "e249c450f562bbe7",
+      "ruleId": "SW004",
+      "filePath": "tests/AdminConsoleFor1C.Application.Tests/AppUpdateTests.cs",
+      "lineNumber": 1086,
+      "codeSnippet": "Task.Delay(Timeout.InfiniteTimeSpan, ct)",
+      "message": "Test uses Task.Delay(Timeout.InfiniteTimeSpan) which may indicate a timing-dependent test",
+      "baselinedAt": "2026-12-25T14:39:58.869709+00:00"
+    },
+    {
+      "hash": "1dab40376c84d476",
+      "ruleId": "SW004",
+      "filePath": "tests/AdminConsoleFor1C.Application.Tests/AppUpdateTests.cs",
+      "lineNumber": 1125,
+      "codeSnippet": "Task.Delay(150)",
+      "message": "Test uses Task.Delay(150) which may indicate a timing-dependent test",
+      "baselinedAt": "2026-12-25T14:39:58.8697113+00:00"
+    },
+    {
+      "hash": "8a8bf34c53f504bd",
+      "ruleId": "SW003",
+      "filePath": "tests/AdminConsoleFor1C.Application.Tests/BackupOrchestratorAndStoresTests.cs",
+      "lineNumber": 25,
+      "codeSnippet": "catch (Exception) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.869713+00:00"
+    },
+    {
+      "hash": "8e17e4c203f1d416",
+      "ruleId": "SW003",
+      "filePath": "tests/AdminConsoleFor1C.Application.Tests/ElevatedWorkerTests.cs",
+      "lineNumber": 37,
+      "codeSnippet": "catch (IOException) { }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8697151+00:00"
+    },
+    {
+      "hash": "f79e781dc9218c9e",
+      "ruleId": "SW003",
+      "filePath": "tests/AdminConsoleFor1C.Application.Tests/Step2FeaturesTests.cs",
+      "lineNumber": 551,
+      "codeSnippet": "catch (InvalidOperationException)\r\n        {\r\n            // Worker completed the fast rejection before the 10 ms cancellation fired; test explicitly with pre-canceled token.\r\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8697178+00:00"
+    },
+    {
+      "hash": "72c3d0b17c3f87b0",
+      "ruleId": "SW003",
+      "filePath": "tests/AdminConsoleFor1C.Application.Tests/WindowsLocalLicenseInventoryTests.cs",
+      "lineNumber": 24,
+      "codeSnippet": "catch (IOException)\r\n        {\r\n        }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-25T14:39:58.8697202+00:00"
+    },
+    {
+      "hash": "fe0c3f9cde5672d3",
+      "ruleId": "SW004",
+      "filePath": "tests/AdminConsoleFor1C.ClusterLicenseStateChecks/Program.cs",
+      "lineNumber": 91,
+      "codeSnippet": "Task.Delay(50)",
+      "message": "Test uses Task.Delay(50) which may indicate a timing-dependent test",
+      "baselinedAt": "2026-12-25T14:39:58.8697227+00:00"
+    },
+    {
+      "hash": "f26d03af5e065f6c",
+      "ruleId": "SW004",
+      "filePath": "tests/AdminConsoleFor1C.ClusterLicenseStateChecks/Program.cs",
+      "lineNumber": 196,
+      "codeSnippet": "Task.Delay(50)",
+      "message": "Test uses Task.Delay(50) which may indicate a timing-dependent test",
+      "baselinedAt": "2026-12-25T14:39:58.8697244+00:00"
+    },
+    {
+      "hash": "0d1333ca6a46a5a2",
+      "ruleId": "SW004",
+      "filePath": "tests/AdminConsoleFor1C.ClusterLicenseStateChecks/Program.cs",
+      "lineNumber": 677,
+      "codeSnippet": "Task.Delay(15)",
+      "message": "Test uses Task.Delay(15) which may indicate a timing-dependent test",
+      "baselinedAt": "2026-12-25T14:39:58.8697259+00:00"
+    },
+    {
+      "hash": "e88c69b5f2522f9e",
+      "ruleId": "SW004",
+      "filePath": "tests/AdminConsoleFor1C.UiAudit/Program.cs",
+      "lineNumber": 103,
+      "codeSnippet": "Thread.Sleep(Math.Max(options.SettleMs, 1200))",
+      "message": "Test uses Thread.Sleep(Math.Max(options.SettleMs, 1200)) which may indicate a timing-dependent test",
+      "baselinedAt": "2026-12-25T14:39:58.8697283+00:00"
+    },
+    {
+      "hash": "0b6b884cccb55b56",
+      "ruleId": "SW004",
+      "filePath": "tests/AdminConsoleFor1C.UiAudit/Program.cs",
+      "lineNumber": 118,
+      "codeSnippet": "Thread.Sleep(options.SettleMs)",
+      "message": "Test uses Thread.Sleep(options.SettleMs) which may indicate a timing-dependent test",
+      "baselinedAt": "2026-12-25T14:39:58.8697302+00:00"
+    },
+    {
+      "hash": "2a42250d0f141670",
+      "ruleId": "SW004",
+      "filePath": "tests/AdminConsoleFor1C.UiAudit/Program.cs",
+      "lineNumber": 394,
+      "codeSnippet": "Thread.Sleep(250)",
+      "message": "Test uses Thread.Sleep(250) which may indicate a timing-dependent test",
+      "baselinedAt": "2026-12-25T14:39:58.8697318+00:00"
+    }
+  ]
+}

@@ -25,22 +25,18 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Build solution
+      - name: Run quality audit pipeline
         shell: pwsh
-        run: dotnet build AdminConsoleFor1C.slnx -c Release --nologo
+        run: ./scripts/Invoke-QualityAudit.ps1 -Configuration Release
 
-      - name: Run unit tests
+      - name: Verify live UI audit harness builds
         shell: pwsh
-        run: dotnet test AdminConsoleFor1C.slnx -c Release --no-build --nologo --verbosity normal
+        run: dotnet build tests/AdminConsoleFor1C.UiAudit/AdminConsoleFor1C.UiAudit.csproj -c Release --nologo
 
-      - name: Run InfobaseStateChecks
-        shell: pwsh
-        run: dotnet run --project tests/AdminConsoleFor1C.InfobaseStateChecks/AdminConsoleFor1C.InfobaseStateChecks.csproj -c Release
-
-      - name: Run SessionStateChecks
-        shell: pwsh
-        run: dotnet run --project tests/AdminConsoleFor1C.SessionStateChecks/AdminConsoleFor1C.SessionStateChecks.csproj -c Release
-
-      - name: Run ClusterLicenseStateChecks
-        shell: pwsh
-        run: dotnet run --project tests/AdminConsoleFor1C.ClusterLicenseStateChecks/AdminConsoleFor1C.ClusterLicenseStateChecks.csproj -c Release
+      - name: Upload quality audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-audit-report
+          path: artifacts/quality-audit/audit-report.*
+          if-no-files-found: ignore
