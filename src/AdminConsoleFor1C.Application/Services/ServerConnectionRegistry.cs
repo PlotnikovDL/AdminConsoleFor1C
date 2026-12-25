@@ -10,7 +10,7 @@ public sealed record OneCServerCredentialsInput(
     bool RememberInfobasePassword = false);
 
 // Single owner of saved profiles, discovered local services, and runtime/persisted credentials.
-public sealed class ServerConnectionRegistry : INotifyPropertyChanged
+public sealed class ServerConnectionRegistry : INotifyPropertyChanged, IDisposable
 {
     private readonly IOneCServerConnectionStore store;
     private readonly LocalServerConnectionCatalog localServers;
@@ -25,6 +25,7 @@ public sealed class ServerConnectionRegistry : INotifyPropertyChanged
     private bool isBusy;
     private string? discoveryError;
     private string? loadError;
+    private int disposed;
 
     public ServerConnectionRegistry(
         IOneCServerConnectionStore store,
@@ -280,13 +281,23 @@ public sealed class ServerConnectionRegistry : INotifyPropertyChanged
 
     private async Task RunOperationAsync(Func<Task> operation, CancellationToken cancellationToken)
     {
-        await operationGate.WaitAsync(cancellationToken);
+        if (Volatile.Read(ref disposed) != 0) return;
+        try { await operationGate.WaitAsync(cancellationToken); }
+        catch (ObjectDisposedException ex)
+        {
+            System.Diagnostics.Trace.TraceInformation($"ServerConnectionRegistry disposed before operation start: {ex.Message}");
+            return;
+        }
         IsBusy = true;
         try { await operation(); }
         finally
         {
             IsBusy = false;
-            operationGate.Release();
+            try { operationGate.Release(); }
+            catch (ObjectDisposedException ex)
+            {
+                System.Diagnostics.Trace.TraceInformation($"ServerConnectionRegistry disposed during operation: {ex.Message}");
+            }
         }
     }
 
@@ -298,4 +309,10 @@ public sealed class ServerConnectionRegistry : INotifyPropertyChanged
 
     private void OnPropertyChanged(string propertyName)
         => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref disposed, 1) != 0) return;
+        operationGate.Dispose();
+    }
 }

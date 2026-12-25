@@ -226,6 +226,7 @@
                         </controls:SettingsCard.HeaderIcon>
                         <Button
                             AutomationProperties.AutomationId="SettingsAddPlatformDirButton"
+                            AutomationProperties.Name="Добавить каталог платформы"
                             Click="AddPlatformDirectory_Click">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <ic:FluentIcon Icon="Add" IconSize="Size16" />
@@ -245,6 +246,7 @@
                         </controls:SettingsExpander.HeaderIcon>
                         <Button
                             AutomationProperties.AutomationId="SettingsAddPlatformDirExpanderButton"
+                            AutomationProperties.Name="Добавить каталог платформы"
                             Click="AddPlatformDirectory_Click">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <ic:FluentIcon Icon="Add" IconSize="Size16" />
@@ -294,6 +296,7 @@
                         </controls:SettingsCard.HeaderIcon>
                         <Button
                             AutomationProperties.AutomationId="SettingsOpenLogsButton"
+                            AutomationProperties.Name="Открыть логи"
                             Click="OpenLogs_Click">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <ic:FluentIcon Icon="FolderOpen" IconSize="Size16" />
@@ -310,6 +313,7 @@
                         </controls:SettingsCard.HeaderIcon>
                         <Button
                             AutomationProperties.AutomationId="SettingsOpenFolderButton"
+                            AutomationProperties.Name="Открыть папку настроек"
                             Click="OpenSettingsFolder_Click">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <ic:FluentIcon Icon="FolderOpen" IconSize="Size16" />

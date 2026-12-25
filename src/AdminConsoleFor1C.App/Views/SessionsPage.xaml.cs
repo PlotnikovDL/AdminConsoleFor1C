@@ -162,16 +162,28 @@ public sealed partial class SessionsPage : Page, ISectionShortcutHandler
         if (restoringSelection) return;
         if (e.AddedItems?.OfType<ServerSessionRow>().LastOrDefault() is { } added)
         {
-            viewModel.DetailsSession = added;
+            viewModel.PrimarySelectedSession = added;
+            if (viewModel.HasDetailsSession)
+                viewModel.DetailsSession = added;
         }
-        else if (viewModel.DetailsSession is { } current
-            && SessionsTable is not null
-            && e.RemovedItems?.OfType<ServerSessionRow>()
-                .Any(r => string.Equals(r.SessionKey, current.SessionKey, StringComparison.OrdinalIgnoreCase)) == true)
+        else if (SessionsTable is not null)
         {
-            viewModel.DetailsSession = SessionsTable.SelectedItems.OfType<ServerSessionRow>().LastOrDefault();
+            var fallback = SessionsTable.SelectedItems.OfType<ServerSessionRow>().LastOrDefault();
+            viewModel.PrimarySelectedSession = fallback;
+            if (viewModel.DetailsSession is { } current
+                && e.RemovedItems?.OfType<ServerSessionRow>()
+                    .Any(r => string.Equals(r.SessionKey, current.SessionKey, StringComparison.OrdinalIgnoreCase)) == true)
+            {
+                viewModel.DetailsSession = fallback;
+            }
         }
         UpdateSelection();
+    }
+
+    private void SessionsTable_RowDoubleTapped(object? sender, WinUI.TableView.TableViewRowDoubleTappedEventArgs e)
+    {
+        if (e.Item is not ServerSessionRow row) return;
+        viewModel.DetailsSession = row;
     }
 
     private void ColumnsFlyout_Opening(object? sender, object e)
@@ -351,6 +363,11 @@ public sealed partial class SessionsPage : Page, ISectionShortcutHandler
         var selectedRows = SessionsTable.SelectedItems.OfType<ServerSessionRow>().ToArray();
         var count = selectedRows.Length;
         var total = viewModel.Sessions.Count;
+        if (viewModel.PrimarySelectedSession is not { } primary
+            || !selectedRows.Any(r => string.Equals(r.SessionKey, primary.SessionKey, StringComparison.OrdinalIgnoreCase)))
+        {
+            viewModel.PrimarySelectedSession = selectedRows.LastOrDefault();
+        }
         var blockedByPatchWarning = count > 0 && viewModel.HasPatchWarningFor(selectedRows);
         TerminateButton.IsEnabled = viewModel.CanEdit && count > 0 && !blockedByPatchWarning;
         TerminateButton.Label = count == 0 ? "Завершить" : $"Завершить ({count})";

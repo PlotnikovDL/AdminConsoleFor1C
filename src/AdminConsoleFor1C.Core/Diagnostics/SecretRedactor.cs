@@ -47,16 +47,19 @@ public static partial class SecretRedactor
 
     [GeneratedRegex(
         @"(?<prefix>--(?:(?:cluster|db|database|infobase|agent|sagent|admin)-)?(?:pwd|password)\s*(?:=|\s)\s*)(?:""[^""]*""|\S+)",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        matchTimeoutMilliseconds: 1000)]
     private static partial Regex PasswordFlagRegex();
 
     [GeneratedRegex(
         @"(?<prefix>(?:^|\s)-P\s+)(?:""[^""]*""|\S+)",
-        RegexOptions.CultureInvariant)]
+        RegexOptions.CultureInvariant,
+        matchTimeoutMilliseconds: 1000)]
     private static partial Regex ShortPasswordFlagRegex();
 
     [GeneratedRegex(
         @"(?<prefix>(?:^|[;\s])(?:PGPASSWORD|SQLCMDPASSWORD|Password|Pwd)\s*=\s*)(?:""[^""]*""|'[^']*'|[^;\r\n]+)",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        matchTimeoutMilliseconds: 1000)]
     private static partial Regex ConnectionStringPasswordRegex();
 }

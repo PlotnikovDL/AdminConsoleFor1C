@@ -151,6 +151,21 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
         viewModel.SelectedInfobase = InfobasesTable.SelectedItem as ServerInfobaseRow;
     }
 
+    private void InfobasesTable_RowDoubleTapped(object? sender, WinUI.TableView.TableViewRowDoubleTappedEventArgs e)
+    {
+        if (e.Item is not ServerInfobaseRow row) return;
+        pendingSelectRequest = null;
+        if (!Equals(InfobasesTable.SelectedItem, row))
+            InfobasesTable.SelectedItem = row;
+        viewModel.OpenDetails(row);
+    }
+
+    private void OpenDetails_Click(object sender, RoutedEventArgs e)
+    {
+        if (viewModel.SelectedInfobase is { } row)
+            viewModel.OpenDetails(row);
+    }
+
     private void InfobasesTable_RowContextFlyoutOpening(object? sender, WinUI.TableView.TableViewRowContextFlyoutEventArgs e)
     {
         if (e.Item is not ServerInfobaseRow row)
@@ -232,10 +247,10 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
     }
 
     private async void RefreshDetails_Click(object sender, RoutedEventArgs e)
-        => await viewModel.LoadSelectedDetailsAsync(forceRefresh: true);
+        => await viewModel.OpenDetailsAndRefreshAsync();
 
     private void CloseDetails_Click(object sender, RoutedEventArgs e)
-        => viewModel.SelectedInfobase = null;
+        => viewModel.IsDetailsPaneOpen = false;
 
     private void MessageInfoBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
     {
@@ -734,6 +749,11 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
         if (viewModel.CanCancel)
         {
             viewModel.CancelRefreshCommand.Execute(null);
+            return true;
+        }
+        if (viewModel.ShowDetailsPane)
+        {
+            viewModel.IsDetailsPaneOpen = false;
             return true;
         }
         if (viewModel.HasSelectedInfobase)

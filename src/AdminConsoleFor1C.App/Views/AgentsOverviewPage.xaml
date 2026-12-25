@@ -47,6 +47,7 @@
                     <Button Grid.Column="1" Click="RegisterService_Click"
                         IsEnabled="{Binding CanRegisterService}"
                         AutomationProperties.AutomationId="RegisterServiceButton"
+                        AutomationProperties.Name="Зарегистрировать службу"
                         Style="{StaticResource AccentButtonStyle}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <ic:FluentIcon Icon="Add" IconSize="Size16" IconVariant="Regular" />

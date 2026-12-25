@@ -71,6 +71,7 @@
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                             <ToggleButton
                                 x:Name="AutoRefreshToggle"
+                                AutomationProperties.Name="Автообновление процессов"
                                 IsChecked="{Binding IsAutoRefreshEnabled, Mode=TwoWay}"
                                 ToolTipService.ToolTip="Обновлять список процессов и загрузку CPU автоматически">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
@@ -80,6 +81,7 @@
                             </ToggleButton>
                             <Button
                                 VerticalAlignment="Center"
+                                AutomationProperties.Name="Обновить список процессов"
                                 Command="{Binding RefreshCommand}"
                                 ToolTipService.ToolTip="Обновить список процессов (F5)">
                                 <StackPanel Orientation="Horizontal" Spacing="8">

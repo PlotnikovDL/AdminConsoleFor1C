@@ -228,7 +228,8 @@ public static partial class OneCServiceCommandLineParser
         var escapedName = Regex.Escape(optionName);
         return new Regex(
             $@"(?ix)(?:^|\s)(?:/|-{{1,2}}){escapedName}(?:\s+|[:=])(?:""(?<quoted>[^""]*)""|(?<value>\S+))",
-            RegexOptions.CultureInvariant);
+            RegexOptions.CultureInvariant,
+            TimeSpan.FromSeconds(1));
     }
 
     private static bool IsValidUnquotedExecutableCandidate(string candidate)
@@ -264,12 +265,12 @@ public static partial class OneCServiceCommandLineParser
             && !PrecedingLauncherExtensionRegex().IsMatch(candidate);
     }
 
-    [GeneratedRegex(@"[\\/](?<version>\d+\.\d+\.\d+\.\d+)[\\/]bin[\\/]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[\\/](?<version>\d+\.\d+\.\d+\.\d+)[\\/]bin[\\/]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex VersionInPathRegex();
 
-    [GeneratedRegex(@"\s[/\\-]", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\s[/\\-]", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex UnquotedSwitchOrPathRegex();
 
-    [GeneratedRegex(@"\.(?:bat|cmd|com|ps1|vbs|vbe|js|jse|wsf|wsh|msc|msi|dll|scr)\s", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\.(?:bat|cmd|com|ps1|vbs|vbe|js|jse|wsf|wsh|msc|msi|dll|scr)\s", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex PrecedingLauncherExtensionRegex();
 }

@@ -106,7 +106,8 @@
                                         Visibility="{Binding ElevationToggleVisibility}"
                                         ToolTipService.ToolTip="{Binding ElevationToggleToolTip}"
                                         Click="ElevationSessionToggle_Click"
-                                        AutomationProperties.AutomationId="ElevationSessionToggle">
+                                        AutomationProperties.AutomationId="ElevationSessionToggle"
+                                        AutomationProperties.Name="{Binding ElevationToggleLabel}">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <ic:FluentIcon Icon="ShieldKeyhole" IconSize="Size16" IconVariant="Regular" />
                                             <TextBlock Text="{Binding ElevationToggleLabel}" />
@@ -115,6 +116,7 @@
 
                                     <Button
                                         VerticalAlignment="Center"
+                                        AutomationProperties.Name="Обновить список служб"
                                         Command="{Binding RefreshCommand}"
                                         ToolTipService.ToolTip="Обновить список служб (F5)">
                                         <StackPanel Orientation="Horizontal" Spacing="8">

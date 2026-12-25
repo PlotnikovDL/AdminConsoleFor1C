@@ -153,7 +153,7 @@ public sealed class IbcmdBackupEngine : IIbcmdBackupEngine
             if (stdinDatabasePassword is not null)
             {
                 await process.StandardInput.WriteLineAsync(stdinDatabasePassword).ConfigureAwait(false);
-                await process.StandardInput.FlushAsync().ConfigureAwait(false);
+                await process.StandardInput.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
 
             process.StandardInput.Close();

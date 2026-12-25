@@ -607,9 +607,9 @@ public static partial class BackupCommandBuilder
     public static string BuildDatabaseCredentialKey(BackupDbmsKind dbms, string? dbServer, string? dbName, string? dbUser)
         => $"{dbms}|{(dbServer ?? string.Empty).Trim().ToLowerInvariant()}|{(dbName ?? string.Empty).Trim().ToLowerInvariant()}|{(dbUser ?? string.Empty).Trim().ToLowerInvariant()}";
 
-    [GeneratedRegex(@"\bport\s*=\s*(?<port>\d+)\s*;?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\bport\s*=\s*(?<port>\d+)\s*;?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex PgPortParamRegex();
 
-    [GeneratedRegex(@"(?:(?<pct>\d{1,3})\s*(?:percent|%|проц\.?)|Обработано\s+(?<pct>\d{1,3})\s*%?)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:(?<pct>\d{1,3})\s*(?:percent|%|проц\.?)|Обработано\s+(?<pct>\d{1,3})\s*%?)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex MsSqlPercentRegex();
 }

@@ -144,7 +144,7 @@ public sealed record OneCSessionInfo
                 var target = merged[^1];
                 foreach (var pair in obj)
                 {
-                    if (!target.ContainsKey(pair.Key) || string.IsNullOrWhiteSpace(NormalizeValue(target[pair.Key])))
+                    if (!target.TryGetValue(pair.Key, out var existing) || string.IsNullOrWhiteSpace(NormalizeValue(existing)))
                     {
                         target[pair.Key] = pair.Value;
                     }

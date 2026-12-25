@@ -84,6 +84,14 @@
                         <AppBarButton.Icon><ic:FluentIcon Icon="DismissCircle" IconSize="Size20" /></AppBarButton.Icon>
                     </AppBarButton>
                     <AppBarSeparator />
+                    <AppBarToggleButton
+                        Label="Подробности"
+                        IsChecked="{Binding IsDetailsPaneOpen, Mode=TwoWay}"
+                        IsEnabled="{Binding CanToggleDetailsPane}"
+                        ToolTipService.ToolTip="Показать или скрыть панель подробностей выбранного сеанса (или двойной клик по строке)"
+                        AutomationProperties.AutomationId="SessionsToggleDetailsButton">
+                        <AppBarToggleButton.Icon><ic:FluentIcon Icon="PanelRight" IconSize="Size20" /></AppBarToggleButton.Icon>
+                    </AppBarToggleButton>
                     <AppBarButton Label="Колонки" ToolTipService.ToolTip="Выбрать видимые колонки таблицы" AutomationProperties.AutomationId="SessionsColumnsButton">
                         <AppBarButton.Icon><ic:FluentIcon Icon="TableSettings" IconSize="Size20" /></AppBarButton.Icon>
                         <AppBarButton.Flyout>
@@ -133,7 +141,8 @@
                                 Padding="10,4"
                                 FontSize="12"
                                 ToolTipService.ToolTip="Показать сеансы Конфигуратора (Designer). С «Фоновые» объединяется через ИЛИ, со статусами - через И."
-                                AutomationProperties.AutomationId="FilterSessionsDesigner">
+                                AutomationProperties.AutomationId="FilterSessionsDesigner"
+                                AutomationProperties.Name="{Binding DesignerFilterLabel}">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <ic:FluentIcon Icon="Code" IconSize="Size16" />
                                     <TextBlock Text="{Binding DesignerFilterLabel}" />
@@ -145,7 +154,8 @@
                                 Padding="10,4"
                                 FontSize="12"
                                 ToolTipService.ToolTip="Показать фоновые задания (BackgroundJob / SystemBackgroundJob). С «Конфигуратор» объединяется через ИЛИ, со статусами - через И."
-                                AutomationProperties.AutomationId="FilterSessionsBackground">
+                                AutomationProperties.AutomationId="FilterSessionsBackground"
+                                AutomationProperties.Name="{Binding BackgroundJobFilterLabel}">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <ic:FluentIcon Icon="Wrench" IconSize="Size16" />
                                     <TextBlock Text="{Binding BackgroundJobFilterLabel}" />
@@ -157,7 +167,8 @@
                                 Padding="10,4"
                                 FontSize="12"
                                 ToolTipService.ToolTip="Показать сеансы с блокировками СУБД или 1С (&gt; 0). Объединяется с остальными фильтрами через И."
-                                AutomationProperties.AutomationId="FilterSessionsBlocked">
+                                AutomationProperties.AutomationId="FilterSessionsBlocked"
+                                AutomationProperties.Name="{Binding BlockedFilterLabel}">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <ic:FluentIcon Icon="Warning" IconSize="Size16" />
                                     <TextBlock Text="{Binding BlockedFilterLabel}" />
@@ -169,7 +180,8 @@
                                 Padding="10,4"
                                 FontSize="12"
                                 ToolTipService.ToolTip="Показать спящие сеансы. Объединяется с остальными фильтрами через И."
-                                AutomationProperties.AutomationId="FilterSessionsHibernate">
+                                AutomationProperties.AutomationId="FilterSessionsHibernate"
+                                AutomationProperties.Name="{Binding HibernateFilterLabel}">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <ic:FluentIcon Icon="WeatherMoon" IconSize="Size16" />
                                     <TextBlock Text="{Binding HibernateFilterLabel}" />
@@ -182,7 +194,8 @@
                                 Command="{Binding ClearQuickFiltersCommand}"
                                 Visibility="{Binding HasActiveQuickFilters, Converter={StaticResource BoolToVisibilityConverter}}"
                                 ToolTipService.ToolTip="Сбросить все быстрые фильтры"
-                                AutomationProperties.AutomationId="ClearSessionsQuickFilters">
+                                AutomationProperties.AutomationId="ClearSessionsQuickFilters"
+                                AutomationProperties.Name="Сбросить быстрые фильтры">
                                 <StackPanel Orientation="Horizontal" Spacing="4">
                                     <ic:FluentIcon Icon="FilterDismiss" IconSize="Size16" />
                                     <TextBlock Text="Сбросить" />
@@ -219,6 +232,7 @@
                             BorderThickness="0"
                             ItemsSource="{Binding Sessions}"
                             SelectionChanged="Sessions_SelectionChanged"
+                            RowDoubleTapped="SessionsTable_RowDoubleTapped"
                             RowContextFlyoutOpening="SessionsTable_RowContextFlyoutOpening"
                             CopyToClipboard="SessionsTable_CopyToClipboard"
                             AutomationProperties.AutomationId="ServerSessionsList">
@@ -370,7 +384,7 @@
                                     <TextBlock Text="{Binding DetailsSession.UserName}" Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding DetailsSession.UserName}" />
                                     <TextBlock Text="{Binding DetailsSession.DetailsSubtitle}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding DetailsSession.DetailsSubtitle}" />
                                 </StackPanel>
-                                <Button Grid.Column="1" Click="CloseDetails_Click" ToolTipService.ToolTip="Скрыть панель деталей (Esc)" Style="{StaticResource AdminConsoleIconButtonStyle}" Padding="6" AutomationProperties.AutomationId="CloseSessionDetails">
+                                <Button Grid.Column="1" Click="CloseDetails_Click" ToolTipService.ToolTip="Скрыть панель деталей (Esc)" Style="{StaticResource AdminConsoleIconButtonStyle}" Padding="6" AutomationProperties.AutomationId="CloseSessionDetails" AutomationProperties.Name="Скрыть панель деталей">
                                     <ic:FluentIcon Icon="Dismiss" IconSize="Size16" />
                                 </Button>
                             </Grid>
@@ -378,7 +392,7 @@
                             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" AutomationProperties.AutomationId="SessionDetailsScrollViewer">
                                 <StackPanel Padding="16,12,16,16" Spacing="10">
                                     <StackPanel Spacing="8">
-                                        <Button HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" Click="TerminateDetailsSession_Click" IsEnabled="{Binding CanTerminateDetailsSession}" AutomationProperties.AutomationId="DetailsTerminateSession">
+                                        <Button HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" Click="TerminateDetailsSession_Click" IsEnabled="{Binding CanTerminateDetailsSession}" AutomationProperties.AutomationId="DetailsTerminateSession" AutomationProperties.Name="Завершить сеанс">
                                             <StackPanel Orientation="Horizontal" Spacing="8">
                                                 <ic:FluentIcon Icon="DismissCircle" IconSize="Size16" />
                                                 <TextBlock Text="Завершить сеанс…" />
@@ -389,13 +403,13 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
-                                            <Button HorizontalAlignment="Stretch" Click="OpenDetailsInfobase_Click" IsEnabled="{Binding DetailsSession.CanOpenInfobase}" AutomationProperties.AutomationId="DetailsOpenInfobase">
+                                            <Button HorizontalAlignment="Stretch" Click="OpenDetailsInfobase_Click" IsEnabled="{Binding DetailsSession.CanOpenInfobase}" AutomationProperties.AutomationId="DetailsOpenInfobase" AutomationProperties.Name="Открыть базу">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <ic:FluentIcon Icon="Database" IconSize="Size16" />
                                                     <TextBlock Text="Открыть базу" />
                                                 </StackPanel>
                                             </Button>
-                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="CopyDetailsSummary_Click" AutomationProperties.AutomationId="DetailsCopySessionSummary">
+                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="CopyDetailsSummary_Click" AutomationProperties.AutomationId="DetailsCopySessionSummary" AutomationProperties.Name="Копировать сводку">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <ic:FluentIcon Icon="Copy" IconSize="Size16" />
                                                     <TextBlock Text="Копировать сводку" TextTrimming="CharacterEllipsis" />

@@ -921,6 +921,104 @@ await Case("ActivateAsync keeps IsUpdating true across prior and trailing regist
         $"Expected InfobasesRebuilt before IsUpdating:false, got: [{string.Join(", ", snapshot)}]");
 });
 
+await Case("Details pane stays closed on row selection, loads lazily on open, follows rows while open, and keeps selection on close", async () =>
+{
+    var fixture = await Fixture.Create(p1);
+    var b1 = Guid.NewGuid().ToString();
+    var b2 = Guid.NewGuid().ToString();
+    fixture.Client.Data[p1.Id] = [Cluster("One", Base("Alpha", b1), Base("Beta", b2))];
+    var readInfoCalls = new List<string>();
+    fixture.Client.ReadInfoOverride = (_, target, _, _, _) =>
+    {
+        readInfoCalls.Add(target.InfobaseUuid);
+        return Task.FromResult(new OneCInfobaseSummaryInfo
+        {
+            Uuid = target.InfobaseUuid,
+            Name = target.InfobaseUuid == b1 ? "Alpha" : "Beta",
+            Description = $"Info for {target.InfobaseUuid}",
+            HasDetailedInfo = true
+        });
+    };
+    await fixture.Vm.ConnectAllCommand.ExecuteAsync(null);
+    var row1 = fixture.Vm.Infobases.Single(r => r.NameText == "Alpha");
+    var row2 = fixture.Vm.Infobases.Single(r => r.NameText == "Beta");
+
+    // Single selection must NOT auto-open details pane or call rac infobase info.
+    fixture.Vm.SelectedInfobase = row1;
+    Require(!fixture.Vm.IsDetailsPaneOpen && !fixture.Vm.ShowDetailsPane, "Selecting a row must not open details pane");
+    Require(readInfoCalls.Count == 0, $"Selecting a row while pane is closed must not call ReadInfoAsync, got {readInfoCalls.Count}");
+
+    // Opening details pane loads info for the selected row.
+    fixture.Vm.OpenDetails(row1);
+    Require(fixture.Vm.IsDetailsPaneOpen && fixture.Vm.ShowDetailsPane, "OpenDetails must show details pane");
+    Require(readInfoCalls.Count == 1 && readInfoCalls[0] == b1, $"Expected single ReadInfoAsync for Alpha, got {readInfoCalls.Count}");
+    Require(fixture.Vm.SelectedInfobaseDetails?.Uuid == b1, "Loaded details must match Alpha");
+
+    // Switching rows while pane is open keeps it open and loads the new row.
+    fixture.Vm.SelectedInfobase = row2;
+    Require(fixture.Vm.ShowDetailsPane && fixture.Vm.SelectedInfobaseDetails?.Uuid == b2, "Switching rows while open must update details pane");
+    Require(readInfoCalls.Count == 2 && readInfoCalls[1] == b2, "Expected ReadInfoAsync for Beta while pane is open");
+
+    // Closing the pane preserves SelectedInfobase so toolbar actions stay enabled.
+    fixture.Vm.IsDetailsPaneOpen = false;
+    Require(!fixture.Vm.ShowDetailsPane && fixture.Vm.SelectedInfobase?.InfobaseKey == row2.InfobaseKey,
+        "Closing details pane must keep SelectedInfobase");
+
+    // Clearing selection while pane is open closes the pane.
+    fixture.Vm.OpenDetails(row2);
+    Require(fixture.Vm.ShowDetailsPane, "Pane should reopen on OpenDetails");
+    fixture.Vm.SelectedInfobase = null;
+    Require(!fixture.Vm.IsDetailsPaneOpen && !fixture.Vm.ShowDetailsPane, "Clearing selection must close details pane");
+});
+
+await Case("Background batch enrichment populates lock icons and DBMS across the whole list without selecting rows", async () =>
+{
+    var fixture = await Fixture.Create(p1);
+    var b1 = Guid.NewGuid().ToString();
+    var b2 = Guid.NewGuid().ToString();
+    var b3 = Guid.NewGuid().ToString();
+    fixture.Client.Data[p1.Id] = [Cluster("One", Base("LockedSessions", b1), Base("LockedJobs", b2), Base("Protected", b3))];
+
+    var gate = new TaskCompletionSource<IReadOnlyDictionary<string, OneCInfobaseSummaryInfo>>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var batchCalls = 0;
+    fixture.Client.ReadInfoBatchOverride = (_, targets, _, _, _, _, _) =>
+    {
+        Interlocked.Increment(ref batchCalls);
+        Require(targets.Count == 3, $"Expected 3 targets in batch enrichment, got {targets.Count}");
+        return gate.Task;
+    };
+
+    await fixture.Vm.ConnectAllCommand.ExecuteAsync(null);
+    Require(batchCalls == 1, $"Expected background batch enrichment to start on connect, got {batchCalls}");
+    Require(fixture.Vm.SelectedInfobase is null && !fixture.Vm.ShowDetailsPane, "Rows must not be auto-selected or open details pane");
+    Require(fixture.Vm.Infobases.All(r => !r.HasKnownLock), "Summary rows should have no lock icons before batch resolves");
+
+    var rebuiltEvents = 0;
+    fixture.Vm.InfobasesRebuilt += (_, _) => rebuiltEvents++;
+
+    gate.SetResult(new Dictionary<string, OneCInfobaseSummaryInfo>(StringComparer.OrdinalIgnoreCase)
+    {
+        [b1] = new() { Uuid = b1, Name = "LockedSessions", Dbms = "MSSQLServer", SessionsDeny = "on", ScheduledJobsDeny = "off", HasDetailedInfo = true },
+        [b2] = new() { Uuid = b2, Name = "LockedJobs", Dbms = "PostgreSQL", SessionsDeny = "off", ScheduledJobsDeny = "on", HasDetailedInfo = true }
+    });
+    await fixture.Vm.WaitForDetailsEnrichmentAsync();
+
+    Require(rebuiltEvents == 1, $"Expected single batched UI rebuild on enrichment, got {rebuiltEvents}");
+    var r1 = fixture.Vm.Infobases.Single(r => r.NameText == "LockedSessions");
+    var r2 = fixture.Vm.Infobases.Single(r => r.NameText == "LockedJobs");
+    var r3 = fixture.Vm.Infobases.Single(r => r.NameText == "Protected");
+    Require(r1.HasKnownLock && r1.LockIconTone == TableCellTone.Critical && r1.KnownDetails?.Dbms == "MSSQLServer",
+        "LockedSessions should show critical lock and DBMS immediately");
+    Require(r2.HasKnownLock && r2.LockIconTone == TableCellTone.Attention && r2.KnownDetails?.Dbms == "PostgreSQL",
+        "LockedJobs should show attention lock and DBMS immediately");
+    Require(!r3.HasKnownLock && r3.KnownDetails is null, "Unauthorized/skipped infobase should remain without lock");
+
+    // Opening details for an already enriched row uses detailsCache without calling ReadInfoAsync.
+    fixture.Vm.OpenDetails(r1);
+    Require(fixture.Vm.ShowDetailsPane && fixture.Vm.SelectedInfobaseDetails?.Uuid == b1,
+        "OpenDetails must immediately display cached enriched details");
+});
+
 foreach (var result in results) Console.WriteLine($"{(result.Passed ? "PASS" : "FAIL")} {result.Name}{(result.Error is null ? "" : ": " + result.Error)}");
 Console.WriteLine($"Total: {results.Count}; passed: {results.Count(r => r.Passed)}; failed: {results.Count(r => !r.Passed)}");
 File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "state-check-results.json"), JsonSerializer.Serialize(results.Select(r => new { r.Name, r.Passed, r.Error }), new JsonSerializerOptions { WriteIndented = true }));
@@ -1051,6 +1149,7 @@ sealed class FakeInfobaseClient : IOneCInfobaseClient
     }
     public Func<OneCServerConnectionProfile, OneCInfobaseCreationTarget, OneCEmptyInfobaseOptions, string?, string?, CancellationToken, Task<string>>? CreateOverride { get; set; }
     public Func<OneCServerConnectionProfile, OneCInfobaseTarget, string?, OneCInfobaseCredentials?, CancellationToken, Task<OneCInfobaseSummaryInfo>>? ReadInfoOverride { get; set; }
+    public Func<OneCServerConnectionProfile, IReadOnlyList<OneCInfobaseTarget>, string?, Func<string, OneCInfobaseCredentials?>?, int, Action<OneCInfobaseSummaryInfo>?, CancellationToken, Task<IReadOnlyDictionary<string, OneCInfobaseSummaryInfo>>>? ReadInfoBatchOverride { get; set; }
     public Func<OneCServerConnectionProfile, OneCInfobaseTarget, OneCInfobaseUpdateOptions, string?, OneCInfobaseCredentials?, string?, CancellationToken, Task>? UpdateOverride { get; set; }
     public Func<OneCServerConnectionProfile, OneCInfobaseTarget, OneCInfobaseDropOptions, string?, OneCInfobaseCredentials?, CancellationToken, Task>? DropOverride { get; set; }
     public Task<string> CreateAsync(OneCServerConnectionProfile profile, OneCInfobaseCreationTarget target,
@@ -1061,6 +1160,16 @@ sealed class FakeInfobaseClient : IOneCInfobaseClient
         string? clusterPassword, OneCInfobaseCredentials? infobaseCredentials = null, CancellationToken cancellationToken = default)
         => ReadInfoOverride is { } readInfo ? readInfo(profile, target, clusterPassword, infobaseCredentials, cancellationToken)
             : throw new NotSupportedException("Unexpected ReadInfoAsync call in state audit");
+    public Task<IReadOnlyDictionary<string, OneCInfobaseSummaryInfo>> ReadInfoBatchAsync(
+        OneCServerConnectionProfile profile,
+        IReadOnlyList<OneCInfobaseTarget> targets,
+        string? clusterPassword,
+        Func<string, OneCInfobaseCredentials?>? infobaseCredentialsProvider = null,
+        int maxConcurrency = 1,
+        Action<OneCInfobaseSummaryInfo>? onItemLoaded = null,
+        CancellationToken cancellationToken = default)
+        => ReadInfoBatchOverride is { } batch ? batch(profile, targets, clusterPassword, infobaseCredentialsProvider, maxConcurrency, onItemLoaded, cancellationToken)
+            : Task.FromResult<IReadOnlyDictionary<string, OneCInfobaseSummaryInfo>>(new Dictionary<string, OneCInfobaseSummaryInfo>(StringComparer.OrdinalIgnoreCase));
     public Task UpdateAsync(OneCServerConnectionProfile profile, OneCInfobaseTarget target,
         OneCInfobaseUpdateOptions options, string? clusterPassword, OneCInfobaseCredentials? infobaseCredentials = null,
         string? databasePassword = null, CancellationToken cancellationToken = default)

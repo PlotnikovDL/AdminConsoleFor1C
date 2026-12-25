@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using AdminConsoleFor1C.Application.Services;
 using AdminConsoleFor1C.Core.Administration;
@@ -120,6 +121,138 @@ public sealed partial class RacInfobaseClient(IOneCRasSessionFactory factory) : 
         catch (Exception ex) when (ex is not OperationCanceledException)
         { throw new InvalidOperationException(SecretRedactor.Redact(ex.Message, clusterPassword, infobasePassword)); }
     }
+
+    public async Task<IReadOnlyDictionary<string, OneCInfobaseSummaryInfo>> ReadInfoBatchAsync(
+        OneCServerConnectionProfile profile,
+        IReadOnlyList<OneCInfobaseTarget> targets,
+        string? clusterPassword,
+        Func<string, OneCInfobaseCredentials?>? infobaseCredentialsProvider = null,
+        int maxConcurrency = 1,
+        Action<OneCInfobaseSummaryInfo>? onItemLoaded = null,
+        CancellationToken cancellationToken = default)
+    {
+        profile.Validate();
+        ArgumentNullException.ThrowIfNull(targets);
+        var results = new ConcurrentDictionary<string, OneCInfobaseSummaryInfo>(StringComparer.OrdinalIgnoreCase);
+        if (targets.Count == 0)
+            return results;
+
+        const int consecutiveTransportFailureLimit = 2;
+
+        try
+        {
+            await using var session = await factory.OpenAsync(profile, cancellationToken);
+            await RacAgentVersionValidator.CheckAsync(session.RunAsync, profile, cancellationToken, allowPatchMismatch: true);
+
+            var degree = Math.Clamp(maxConcurrency, 1, 4);
+            if (degree == 1)
+            {
+                var consecutiveTransportFailures = 0;
+                foreach (var target in targets)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    OneCInfobaseCredentials? creds = null;
+                    try
+                    {
+                        target.Validate(profile);
+                        creds = infobaseCredentialsProvider?.Invoke(target.InfobaseUuid);
+                        var args = WithInfobaseAuth(["infobase", "info", $"--infobase={target.InfobaseUuid}"], creds);
+                        var output = await session.RunAsync(
+                            Authenticate(profile, clusterPassword, target.ClusterUuid, args),
+                            cancellationToken);
+                        var parsed = ParseInfobases(output).FirstOrDefault(b => Guid.TryParse(b.Uuid, out _));
+                        consecutiveTransportFailures = 0;
+                        if (parsed is not null)
+                        {
+                            var enriched = parsed with
+                            {
+                                ClusterUuid = target.ClusterUuid,
+                                HasDetailedInfo = true
+                            };
+                            results[target.InfobaseUuid] = enriched;
+                            onItemLoaded?.Invoke(enriched);
+                        }
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        System.Diagnostics.Trace.TraceInformation(
+                            $"Skipped background infobase info for {target.InfobaseUuid}: {SecretRedactor.Redact(ex.Message, clusterPassword, creds?.Password)}");
+                        if (IsServerUnavailableForBatch(ex))
+                        {
+                            consecutiveTransportFailures++;
+                            if (consecutiveTransportFailures >= consecutiveTransportFailureLimit)
+                                break;
+                        }
+                        else
+                        {
+                            consecutiveTransportFailures = 0;
+                        }
+                    }
+                }
+
+                return results;
+            }
+
+            using var gate = new SemaphoreSlim(degree);
+            var sharedTransportFailures = 0;
+
+            await Task.WhenAll(targets.Select(async target =>
+            {
+                await gate.WaitAsync(cancellationToken);
+                OneCInfobaseCredentials? creds = null;
+                try
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (Volatile.Read(ref sharedTransportFailures) >= consecutiveTransportFailureLimit)
+                        return;
+                    target.Validate(profile);
+                    creds = infobaseCredentialsProvider?.Invoke(target.InfobaseUuid);
+                    var args = WithInfobaseAuth(["infobase", "info", $"--infobase={target.InfobaseUuid}"], creds);
+                    var output = await session.RunAsync(
+                        Authenticate(profile, clusterPassword, target.ClusterUuid, args),
+                        cancellationToken);
+                    var parsed = ParseInfobases(output).FirstOrDefault(b => Guid.TryParse(b.Uuid, out _));
+                    Interlocked.Exchange(ref sharedTransportFailures, 0);
+                    if (parsed is not null)
+                    {
+                        var enriched = parsed with
+                        {
+                            ClusterUuid = target.ClusterUuid,
+                            HasDetailedInfo = true
+                        };
+                        results[target.InfobaseUuid] = enriched;
+                        onItemLoaded?.Invoke(enriched);
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    System.Diagnostics.Trace.TraceInformation(
+                        $"Skipped background infobase info for {target.InfobaseUuid}: {SecretRedactor.Redact(ex.Message, clusterPassword, creds?.Password)}");
+                    if (IsServerUnavailableForBatch(ex))
+                        Interlocked.Increment(ref sharedTransportFailures);
+                    else
+                        Interlocked.Exchange(ref sharedTransportFailures, 0);
+                }
+                finally
+                {
+                    gate.Release();
+                }
+            }));
+
+            return results;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw new InvalidOperationException(SecretRedactor.Redact(ex.Message, clusterPassword));
+        }
+    }
+
+    private static bool IsServerUnavailableForBatch(Exception ex) => ex switch
+    {
+        TimeoutException => true,
+        RacCommandFailedException rac => !rac.HasDiagnosticOutput || rac.IsTransportFailure || IsLikelyTransportOrTimeoutError(rac.Message),
+        _ => IsLikelyTransportOrTimeoutError(ex.Message)
+    };
 
     public async Task UpdateAsync(OneCServerConnectionProfile profile, OneCInfobaseTarget target,
         OneCInfobaseUpdateOptions options, string? clusterPassword, OneCInfobaseCredentials? infobaseCredentials = null,

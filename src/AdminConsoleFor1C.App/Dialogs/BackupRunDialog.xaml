@@ -161,7 +161,7 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Предварительная проверка (Pre-flight)" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                <Button x:Name="PreflightButton" Grid.Column="1" Click="Preflight_Click">
+                                <Button x:Name="PreflightButton" Grid.Column="1" AutomationProperties.Name="Проверить доступ" Click="Preflight_Click">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <ic:FluentIcon Icon="ShieldCheckmark" IconSize="Size16" />
                                         <TextBlock Text="Проверить доступ" />

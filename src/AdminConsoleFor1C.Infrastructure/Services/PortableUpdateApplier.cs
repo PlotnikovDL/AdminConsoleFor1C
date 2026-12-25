@@ -647,11 +647,8 @@ public static class PortableUpdateApplier
     internal static bool IsSubPathOf(string candidate, string parent)
     {
         var fullCandidate = Path.GetFullPath(candidate);
-        var fullParent = Path.GetFullPath(parent).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        if (fullParent.Length == 2 && fullParent[1] == ':')
-            fullParent += Path.DirectorySeparatorChar;
-        else
-            fullParent += Path.DirectorySeparatorChar;
+        var fullParent = Path.GetFullPath(parent).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
 
         return fullCandidate.StartsWith(fullParent, StringComparison.OrdinalIgnoreCase);
     }

@@ -11,7 +11,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace AdminConsoleFor1C.App.ViewModels;
 
-public sealed partial class BackupsPageViewModel : ObservableObject
+public sealed partial class BackupsPageViewModel : ObservableObject, IDisposable
 {
     public const string BasesTabTag = "bases";
     public const string HistoryTabTag = "history";
@@ -28,6 +28,7 @@ public sealed partial class BackupsPageViewModel : ObservableObject
     private CancellationTokenSource? activeRunCts;
     private CancellationTokenSource? detailsCts;
     private bool isActivated;
+    private bool restoringSelection;
 
     public BackupsPageViewModel(
         InfobasesPageViewModel infobasesViewModel,
@@ -45,11 +46,15 @@ public sealed partial class BackupsPageViewModel : ObservableObject
         this.settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
 
         this.infobasesViewModel.InfobasesRebuilt += (_, _) => RebuildBaseRows();
+        this.infobasesViewModel.DetailsUpdated += (_, _) => RebuildBaseRows();
         this.infobasesViewModel.PropertyChanged += InfobasesViewModel_PropertyChanged;
 
         LoadSettingsIntoProperties(this.settingsStore.Current);
         ReloadHistoryFromStore();
     }
+
+    public event EventHandler? RowsRebuilding;
+    public event EventHandler? RowsRebuilt;
 
     public InfobasesPageViewModel InfobasesViewModel => infobasesViewModel;
     public OneCBackupOrchestrator Orchestrator => orchestrator;
@@ -70,6 +75,8 @@ public sealed partial class BackupsPageViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsBasesTabSelected))]
     [NotifyPropertyChangedFor(nameof(IsHistoryTabSelected))]
     [NotifyPropertyChangedFor(nameof(IsSettingsTabSelected))]
+    [NotifyPropertyChangedFor(nameof(IsActiveDetailsPaneOpen))]
+    [NotifyPropertyChangedFor(nameof(CanToggleDetailsPane))]
     public partial string SelectedTabTag { get; set; } = BasesTabTag;
 
     [ObservableProperty] public partial string Status { get; set; } = "SQL-бэкапы (MS SQL / PostgreSQL) и выгрузки .dt через ibcmd";
@@ -84,9 +91,18 @@ public sealed partial class BackupsPageViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedBase))]
+    [NotifyPropertyChangedFor(nameof(ShowBaseDetailsPane))]
+    [NotifyPropertyChangedFor(nameof(IsActiveDetailsPaneOpen))]
+    [NotifyPropertyChangedFor(nameof(CanToggleDetailsPane))]
     [NotifyPropertyChangedFor(nameof(CanStartBackup))]
     [NotifyPropertyChangedFor(nameof(CanRestoreSelectedBase))]
     public partial BackupInfobaseRow? SelectedBase { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowBaseDetailsPane))]
+    [NotifyPropertyChangedFor(nameof(IsActiveDetailsPaneOpen))]
+    [NotifyPropertyChangedFor(nameof(CanToggleDetailsPane))]
+    public partial bool IsBaseDetailsPaneOpen { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasLoadedBaseDetails))]
@@ -106,9 +122,18 @@ public sealed partial class BackupsPageViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedHistory))]
+    [NotifyPropertyChangedFor(nameof(ShowHistoryDetailsPane))]
+    [NotifyPropertyChangedFor(nameof(IsActiveDetailsPaneOpen))]
+    [NotifyPropertyChangedFor(nameof(CanToggleDetailsPane))]
     [NotifyPropertyChangedFor(nameof(CanVerifySelectedHistory))]
     [NotifyPropertyChangedFor(nameof(CanOpenSelectedHistoryFolder))]
     public partial BackupHistoryRow? SelectedHistory { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowHistoryDetailsPane))]
+    [NotifyPropertyChangedFor(nameof(IsActiveDetailsPaneOpen))]
+    [NotifyPropertyChangedFor(nameof(CanToggleDetailsPane))]
+    public partial bool IsHistoryDetailsPaneOpen { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanVerifySelectedHistory))]
@@ -167,9 +192,23 @@ public sealed partial class BackupsPageViewModel : ObservableObject
 
     public bool HasMessage => !string.IsNullOrWhiteSpace(Message);
     public bool HasSelectedBase => SelectedBase is not null;
+    public bool ShowBaseDetailsPane => IsBaseDetailsPaneOpen && SelectedBase is not null;
     public bool HasLoadedBaseDetails => SelectedBaseDetails is not null;
     public bool HasBaseDetailsError => !string.IsNullOrWhiteSpace(BaseDetailsError);
     public bool HasSelectedHistory => SelectedHistory is not null;
+    public bool ShowHistoryDetailsPane => IsHistoryDetailsPaneOpen && SelectedHistory is not null;
+    public bool CanToggleDetailsPane => (IsBasesTabSelected && HasSelectedBase) || (IsHistoryTabSelected && HasSelectedHistory);
+    public bool IsActiveDetailsPaneOpen
+    {
+        get => IsBasesTabSelected ? ShowBaseDetailsPane : IsHistoryTabSelected && ShowHistoryDetailsPane;
+        set
+        {
+            if (IsBasesTabSelected)
+                IsBaseDetailsPaneOpen = value && SelectedBase is not null;
+            else if (IsHistoryTabSelected)
+                IsHistoryDetailsPaneOpen = value && SelectedHistory is not null;
+        }
+    }
     public bool CanStartBackup => !IsRunActive && SelectedBase is not null;
     public bool CanRestoreSelectedBase => !IsRunActive && infobasesViewModel.GetAllDiscoveredRows().Count > 0;
     public bool CanVerifySelectedHistory => !IsVerifying && !IsRunActive && SelectedHistory is { HasPrimaryArtifact: true };
@@ -557,7 +596,31 @@ public sealed partial class BackupsPageViewModel : ObservableObject
         HasRunResultBanner = false;
     }
 
+    public void OpenBaseDetails(BackupInfobaseRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        if (!ReferenceEquals(SelectedBase, row))
+            SelectedBase = row;
+        IsBaseDetailsPaneOpen = true;
+    }
+
+    public void OpenHistoryDetails(BackupHistoryRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        if (!ReferenceEquals(SelectedHistory, row))
+            SelectedHistory = row;
+        IsHistoryDetailsPaneOpen = true;
+    }
+
     public void SetHistoryFilter(string mode) => HistoryFilterMode = mode;
+
+    private void CancelBaseDetailsLoad()
+    {
+        detailsCts?.Cancel();
+        detailsCts?.Dispose();
+        detailsCts = null;
+        IsLoadingBaseDetails = false;
+    }
 
     public async Task LoadSelectedBaseDetailsAsync(bool forceRefresh = false)
     {
@@ -673,7 +736,7 @@ public sealed partial class BackupsPageViewModel : ObservableObject
             latestByBase.TryGetValue(row.InfobaseKey, out var lastEntry);
             var item = new BackupInfobaseRow(row, lastEntry);
 
-            if (SelectedServerFilter != "Все серверы" && !string.Equals(item.ServerText, SelectedServerFilter, StringComparison.CurrentCultureIgnoreCase))
+            if (SelectedServerFilter != "Все серверы" && !string.Equals(item.ServerText, SelectedServerFilter, StringComparison.OrdinalIgnoreCase))
                 continue;
             if (SelectedDbmsFilter == "MS SQL Server" && item.DbmsKind != BackupDbmsKind.MsSqlServer)
                 continue;
@@ -700,13 +763,36 @@ public sealed partial class BackupsPageViewModel : ObservableObject
             filtered.Add(item);
         }
 
-        InfobaseRows.Clear();
-        foreach (var item in filtered) InfobaseRows.Add(item);
+        restoringSelection = true;
+        RowsRebuilding?.Invoke(this, EventArgs.Empty);
+        try
+        {
+            InfobaseRows.Clear();
+            foreach (var item in filtered) InfobaseRows.Add(item);
 
-        // Do not auto-select the first row on initial load so the details pane stays closed until the user clicks a row.
-        SelectedBase = previousKey is not null
-            ? InfobaseRows.FirstOrDefault(r => r.InfobaseKey == previousKey)
-            : null;
+            // Do not auto-select the first row on initial load.
+            var nextBase = previousKey is not null
+                ? InfobaseRows.FirstOrDefault(r => r.InfobaseKey == previousKey)
+                : null;
+            SelectedBase = nextBase;
+            if (nextBase is null)
+            {
+                IsBaseDetailsPaneOpen = false;
+                CancelBaseDetailsLoad();
+                SelectedBaseDetails = null;
+                BaseDetailsError = null;
+            }
+            else if (nextBase.Row.KnownDetails is { HasDetailedInfo: true } enrichedDetails)
+            {
+                SelectedBaseDetails = enrichedDetails;
+                BaseDetailsError = null;
+            }
+        }
+        finally
+        {
+            restoringSelection = false;
+            RowsRebuilt?.Invoke(this, EventArgs.Empty);
+        }
 
         NotifyKpiAndTabProperties();
     }
@@ -715,7 +801,7 @@ public sealed partial class BackupsPageViewModel : ObservableObject
     {
         var previousId = SelectedHistory?.Entry.Id;
         var search = HistorySearchText.Trim();
-        HistoryRows.Clear();
+        var filteredHistory = new List<BackupHistoryRow>();
 
         foreach (var entry in allHistory)
         {
@@ -731,12 +817,28 @@ public sealed partial class BackupsPageViewModel : ObservableObject
                 continue;
             }
 
-            HistoryRows.Add(new BackupHistoryRow(entry));
+            filteredHistory.Add(new BackupHistoryRow(entry));
         }
 
-        SelectedHistory = previousId is { } id
-            ? HistoryRows.FirstOrDefault(h => h.Entry.Id == id)
-            : null;
+        restoringSelection = true;
+        RowsRebuilding?.Invoke(this, EventArgs.Empty);
+        try
+        {
+            HistoryRows.Clear();
+            foreach (var row in filteredHistory) HistoryRows.Add(row);
+
+            var nextHistory = previousId is { } id
+                ? HistoryRows.FirstOrDefault(h => h.Entry.Id == id)
+                : null;
+            SelectedHistory = nextHistory;
+            if (nextHistory is null)
+                IsHistoryDetailsPaneOpen = false;
+        }
+        finally
+        {
+            restoringSelection = false;
+            RowsRebuilt?.Invoke(this, EventArgs.Empty);
+        }
 
         OnPropertyChanged(nameof(HistoryEmptyStateText));
         OnPropertyChanged(nameof(FooterSummaryText));
@@ -782,7 +884,43 @@ public sealed partial class BackupsPageViewModel : ObservableObject
 
     partial void OnSelectedBaseChanged(BackupInfobaseRow? value)
     {
-        _ = LoadSelectedBaseDetailsAsync(forceRefresh: false);
+        if (restoringSelection) return;
+        if (value is null)
+        {
+            IsBaseDetailsPaneOpen = false;
+            CancelBaseDetailsLoad();
+            SelectedBaseDetails = null;
+            BaseDetailsError = null;
+            return;
+        }
+
+        if (IsBaseDetailsPaneOpen)
+        {
+            _ = LoadSelectedBaseDetailsAsync(forceRefresh: false);
+        }
+        else
+        {
+            CancelBaseDetailsLoad();
+            BaseDetailsError = null;
+            SelectedBaseDetails = value.Row.KnownDetails is { HasDetailedInfo: true } cached ? cached : null;
+        }
+    }
+
+    partial void OnIsBaseDetailsPaneOpenChanged(bool value)
+    {
+        if (value)
+        {
+            if (SelectedBase is null)
+            {
+                IsBaseDetailsPaneOpen = false;
+                return;
+            }
+            _ = LoadSelectedBaseDetailsAsync(forceRefresh: false);
+        }
+        else
+        {
+            CancelBaseDetailsLoad();
+        }
     }
 
     partial void OnSelectedHistoryChanged(BackupHistoryRow? value)
@@ -793,6 +931,22 @@ public sealed partial class BackupsPageViewModel : ObservableObject
             foreach (var step in value.Entry.Steps)
                 SelectedHistorySteps.Add(new BackupStepRow(step));
         }
+        else if (!restoringSelection)
+        {
+            IsHistoryDetailsPaneOpen = false;
+        }
+    }
+
+    partial void OnIsHistoryDetailsPaneOpenChanged(bool value)
+    {
+        if (value && SelectedHistory is null)
+            IsHistoryDetailsPaneOpen = false;
+    }
+
+    public void Dispose()
+    {
+        Interlocked.Exchange(ref activeRunCts, null)?.Dispose();
+        Interlocked.Exchange(ref detailsCts, null)?.Dispose();
     }
 }
 
@@ -868,6 +1022,8 @@ public sealed record BackupInfobaseRow(ServerInfobaseRow Row, BackupHistoryEntry
 
     public bool HasLastError => LastEntry?.Status == BackupRunStatus.Failed;
     public string LastErrorSummary => LastEntry?.StatusSummary ?? string.Empty;
+
+    public override string ToString() => $"{NameText} · {ServerText} · {LastStatusText}";
 }
 
 public sealed record BackupHistoryRow(BackupHistoryEntry Entry)
@@ -878,7 +1034,7 @@ public sealed record BackupHistoryRow(BackupHistoryEntry Entry)
     public string SubtitleText => $"{TimeText} · {Entry.Trigger} · {DurationText}";
     public string TriggerText => Entry.Trigger;
     public string ModeText => Entry.Trigger == "Восстановление"
-        ? Entry.Artifacts.FirstOrDefault()?.FormatLabel ?? "Восстановление"
+        ? (Entry.Artifacts.Count > 0 ? Entry.Artifacts[0].FormatLabel : "Восстановление")
         : Entry.Mode switch
         {
             BackupMode.SqlOnly => Entry.DbmsKind == BackupDbmsKind.PostgreSql ? "SQL (.dump)" : "SQL (.bak)",
@@ -925,6 +1081,8 @@ public sealed record BackupHistoryRow(BackupHistoryEntry Entry)
         : string.Join(Environment.NewLine, Entry.Artifacts.Select(static a => $"{a.FormatLabel}: {a.FilePath} ({a.SizeText})"));
     public string LogText => string.IsNullOrWhiteSpace(Entry.LogText) ? "Журнал пуст." : Entry.LogText;
     public string VerificationSummaryText => string.IsNullOrWhiteSpace(Entry.VerificationSummary) ? "-" : Entry.VerificationSummary;
+
+    public override string ToString() => $"{InfobaseName} · {TimeText} · {StatusText}";
 }
 
 public sealed record BackupStepRow(BackupStepRecord Step)
@@ -952,4 +1110,6 @@ public sealed record BackupStepRow(BackupStepRecord Step)
         BackupStepStatus.Running => TableCellTone.Accent,
         _ => TableCellTone.Neutral
     };
+
+    public override string ToString() => $"{Name} ({DurationText})";
 }

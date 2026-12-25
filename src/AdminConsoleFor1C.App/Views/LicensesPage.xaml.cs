@@ -340,10 +340,84 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
         viewModel.SelectedLicense = LicensesTable.SelectedItem as OccupiedLicenseRow;
     }
 
+    private void LicensesTable_RowDoubleTapped(object? sender, WinUI.TableView.TableViewRowDoubleTappedEventArgs e)
+    {
+        if (e.Item is not OccupiedLicenseRow row) return;
+        if (!Equals(LicensesTable.SelectedItem, row))
+            LicensesTable.SelectedItem = row;
+        viewModel.OpenOccupiedDetails(row);
+    }
+
+    private void LicensesTable_RowContextFlyoutOpening(object? sender, WinUI.TableView.TableViewRowContextFlyoutEventArgs e)
+    {
+        if (e.Item is not OccupiedLicenseRow row)
+        {
+            e.Handled = true;
+            return;
+        }
+        if (!Equals(LicensesTable.SelectedItem, row))
+            LicensesTable.SelectedItem = row;
+        if (!ReferenceEquals(viewModel.SelectedLicense, row))
+            viewModel.SelectedLicense = row;
+    }
+
+    private void OpenOccupiedDetails_Click(object sender, RoutedEventArgs e)
+    {
+        if (viewModel.SelectedLicense is { } row)
+            viewModel.OpenOccupiedDetails(row);
+    }
+
+    private void CopyOccupiedRow_Click(object sender, RoutedEventArgs e)
+    {
+        if (LicensesTable is not null && viewModel.SelectedLicense is { } row)
+            AdminDialogHelpers.CopyTableViewItem(LicensesTable, row);
+    }
+
     private void AvailableLicensesTable_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (syncingAvailableSelection) return;
         viewModel.SelectedAvailableLicense = AvailableLicensesTable.SelectedItem as AvailableLicenseRow;
+    }
+
+    private void AvailableLicensesTable_RowDoubleTapped(object? sender, WinUI.TableView.TableViewRowDoubleTappedEventArgs e)
+    {
+        if (e.Item is not AvailableLicenseRow row) return;
+        if (!Equals(AvailableLicensesTable.SelectedItem, row))
+            AvailableLicensesTable.SelectedItem = row;
+        viewModel.OpenAvailableDetails(row);
+    }
+
+    private void AvailableLicensesTable_RowContextFlyoutOpening(object? sender, WinUI.TableView.TableViewRowContextFlyoutEventArgs e)
+    {
+        if (e.Item is not AvailableLicenseRow row)
+        {
+            e.Handled = true;
+            return;
+        }
+        if (!Equals(AvailableLicensesTable.SelectedItem, row))
+            AvailableLicensesTable.SelectedItem = row;
+        if (!ReferenceEquals(viewModel.SelectedAvailableLicense, row))
+            viewModel.SelectedAvailableLicense = row;
+        if (ContextShowPoolOccupiedItem is not null)
+            ContextShowPoolOccupiedItem.IsEnabled = viewModel.ShowOccupiedForSelectedCommand.CanExecute(null);
+    }
+
+    private void OpenAvailableDetails_Click(object sender, RoutedEventArgs e)
+    {
+        if (viewModel.SelectedAvailableLicense is { } row)
+            viewModel.OpenAvailableDetails(row);
+    }
+
+    private void ShowOccupiedForSelected_Click(object sender, RoutedEventArgs e)
+    {
+        if (viewModel.SelectedAvailableLicense is { } row)
+            viewModel.ShowOccupiedForPool(row);
+    }
+
+    private void CopyAvailableRow_Click(object sender, RoutedEventArgs e)
+    {
+        if (AvailableLicensesTable is not null && viewModel.SelectedAvailableLicense is { } row)
+            AdminDialogHelpers.CopyTableViewItem(AvailableLicensesTable, row);
     }
 
     private void LicensesTable_CopyToClipboard(object? sender, WinUI.TableView.TableViewCopyToClipboardEventArgs e)
@@ -412,10 +486,10 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
     }
 
     private void CloseDetails_Click(object sender, RoutedEventArgs e)
-        => viewModel.SelectedLicense = null;
+        => viewModel.IsOccupiedDetailsPaneOpen = false;
 
     private void CloseAvailableDetails_Click(object sender, RoutedEventArgs e)
-        => viewModel.SelectedAvailableLicense = null;
+        => viewModel.IsAvailableDetailsPaneOpen = false;
 
     private void MessageInfoBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
     {
@@ -507,6 +581,11 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
 
         if (viewModel.IsAvailableTabSelected)
         {
+            if (viewModel.ShowAvailableDetailsPane)
+            {
+                viewModel.IsAvailableDetailsPaneOpen = false;
+                return true;
+            }
             if (viewModel.HasSelectedAvailableLicense)
             {
                 viewModel.SelectedAvailableLicense = null;
@@ -520,6 +599,11 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
             return false;
         }
 
+        if (viewModel.ShowOccupiedDetailsPane)
+        {
+            viewModel.IsOccupiedDetailsPaneOpen = false;
+            return true;
+        }
         if (viewModel.HasSelectedLicense)
         {
             viewModel.SelectedLicense = null;

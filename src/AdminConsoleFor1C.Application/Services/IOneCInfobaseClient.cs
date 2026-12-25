@@ -18,6 +18,16 @@ public interface IOneCInfobaseClient
         string? clusterPassword, OneCInfobaseCredentials? infobaseCredentials = null,
         CancellationToken cancellationToken = default)
         => throw new NotSupportedException("Чтение полных сведений об информационной базе не поддерживается.");
+    Task<IReadOnlyDictionary<string, OneCInfobaseSummaryInfo>> ReadInfoBatchAsync(
+        OneCServerConnectionProfile profile,
+        IReadOnlyList<OneCInfobaseTarget> targets,
+        string? clusterPassword,
+        Func<string, OneCInfobaseCredentials?>? infobaseCredentialsProvider = null,
+        int maxConcurrency = 1,
+        Action<OneCInfobaseSummaryInfo>? onItemLoaded = null,
+        CancellationToken cancellationToken = default)
+        => Task.FromResult<IReadOnlyDictionary<string, OneCInfobaseSummaryInfo>>(
+            new Dictionary<string, OneCInfobaseSummaryInfo>(StringComparer.OrdinalIgnoreCase));
     Task UpdateAsync(OneCServerConnectionProfile profile, OneCInfobaseTarget target,
         OneCInfobaseUpdateOptions options, string? clusterPassword, OneCInfobaseCredentials? infobaseCredentials = null,
         string? databasePassword = null, CancellationToken cancellationToken = default)

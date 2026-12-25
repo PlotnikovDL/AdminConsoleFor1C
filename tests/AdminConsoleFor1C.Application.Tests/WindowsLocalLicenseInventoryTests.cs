@@ -211,7 +211,7 @@ public sealed class WindowsLocalLicenseInventoryTests : IDisposable
             Assert.Single(ioSnapshot.SoftwareLicenses);
             Assert.Single(ioSnapshot.HaspPnpDevices);
             Assert.Contains(ioSnapshot.Warnings, w => w.Contains("127.0.0.1:1947"));
-            Assert.Contains(ioSnapshot.Warnings, w => w.Contains("1"));
+            Assert.Contains(ioSnapshot.Warnings, w => w.Contains('1'));
             Assert.All(logs, line => Assert.DoesNotContain("secret-locked-name.lic", line, StringComparison.OrdinalIgnoreCase));
         }
 

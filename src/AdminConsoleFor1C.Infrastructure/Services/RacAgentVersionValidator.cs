@@ -39,11 +39,15 @@ internal static class RacAgentVersionValidator
         }
 
         var output = await runAsync(["agent", "version"], cancellationToken);
-        var match = Regex.Match(output, @"(?m)^\s*(?:version\s*:\s*)?""?(\d+\.\d+\.\d+\.\d+)""?\s*$");
-        if (!match.Success || !Version.TryParse(match.Groups[1].Value, out var actual))
+        var match = Regex.Match(
+            output,
+            @"(?m)^\s*(?:version\s*:\s*)?""?(?<version>\d+\.\d+\.\d+\.\d+)""?\s*$",
+            RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture,
+            TimeSpan.FromSeconds(1));
+        if (!match.Success || !Version.TryParse(match.Groups["version"].Value, out var actual))
             throw new InvalidOperationException("Не удалось определить версию сервера администрирования 1С (RAS).");
 
-        var actualText = match.Groups[1].Value;
+        var actualText = match.Groups["version"].Value;
         if (actualText == profile.PlatformVersion)
             return new(actualText, null, IsVerified: true);
 

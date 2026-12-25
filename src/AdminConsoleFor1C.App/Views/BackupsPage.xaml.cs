@@ -40,6 +40,8 @@ public sealed partial class BackupsPage : Page, ISectionShortcutHandler
             if (isPageActive) return;
             isPageActive = true;
             viewModel.PropertyChanged += ViewModel_PropertyChanged;
+            viewModel.RowsRebuilding += ViewModel_RowsRebuilding;
+            viewModel.RowsRebuilt += ViewModel_RowsRebuilt;
             SyncTabSelector();
             SyncMessageInfoBar();
             SyncHistoryFilterPills();
@@ -60,6 +62,8 @@ public sealed partial class BackupsPage : Page, ISectionShortcutHandler
         {
             isPageActive = false;
             viewModel.PropertyChanged -= ViewModel_PropertyChanged;
+            viewModel.RowsRebuilding -= ViewModel_RowsRebuilding;
+            viewModel.RowsRebuilt -= ViewModel_RowsRebuilt;
         };
     }
 
@@ -77,6 +81,14 @@ public sealed partial class BackupsPage : Page, ISectionShortcutHandler
                 SyncTableSelections();
             }
         }
+    }
+
+    private void ViewModel_RowsRebuilding(object? sender, EventArgs e) => syncingSelection = true;
+
+    private void ViewModel_RowsRebuilt(object? sender, EventArgs e)
+    {
+        SyncTableSelections();
+        UpdateEmptyStates();
     }
 
     private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -163,6 +175,19 @@ public sealed partial class BackupsPage : Page, ISectionShortcutHandler
         viewModel.SelectedBase = BasesTable.SelectedItem as BackupInfobaseRow;
     }
 
+    private void BasesTable_RowDoubleTapped(object? sender, WinUI.TableView.TableViewRowDoubleTappedEventArgs e)
+    {
+        if (e.Item is not BackupInfobaseRow row) return;
+        if (!Equals(BasesTable.SelectedItem, row)) BasesTable.SelectedItem = row;
+        viewModel.OpenBaseDetails(row);
+    }
+
+    private void OpenBaseDetails_Click(object sender, RoutedEventArgs e)
+    {
+        if (viewModel.SelectedBase is { } row)
+            viewModel.OpenBaseDetails(row);
+    }
+
     private void BasesTable_RowContextFlyoutOpening(object? sender, WinUI.TableView.TableViewRowContextFlyoutEventArgs e)
     {
         if (e.Item is not BackupInfobaseRow row) { e.Handled = true; return; }
@@ -174,6 +199,19 @@ public sealed partial class BackupsPage : Page, ISectionShortcutHandler
     {
         if (syncingSelection) return;
         viewModel.SelectedHistory = HistoryTable.SelectedItem as BackupHistoryRow;
+    }
+
+    private void HistoryTable_RowDoubleTapped(object? sender, WinUI.TableView.TableViewRowDoubleTappedEventArgs e)
+    {
+        if (e.Item is not BackupHistoryRow row) return;
+        if (!Equals(HistoryTable.SelectedItem, row)) HistoryTable.SelectedItem = row;
+        viewModel.OpenHistoryDetails(row);
+    }
+
+    private void OpenHistoryDetails_Click(object sender, RoutedEventArgs e)
+    {
+        if (viewModel.SelectedHistory is { } row)
+            viewModel.OpenHistoryDetails(row);
     }
 
     private void HistoryTable_RowContextFlyoutOpening(object? sender, WinUI.TableView.TableViewRowContextFlyoutEventArgs e)
@@ -209,10 +247,10 @@ public sealed partial class BackupsPage : Page, ISectionShortcutHandler
         => await viewModel.LoadSelectedBaseDetailsAsync(forceRefresh: true);
 
     private void CloseBaseDetails_Click(object sender, RoutedEventArgs e)
-        => viewModel.SelectedBase = null;
+        => viewModel.IsBaseDetailsPaneOpen = false;
 
     private void CloseHistoryDetails_Click(object sender, RoutedEventArgs e)
-        => viewModel.SelectedHistory = null;
+        => viewModel.IsHistoryDetailsPaneOpen = false;
 
     private async void RediscoverTools_Click(object sender, RoutedEventArgs e)
     {
@@ -531,6 +569,11 @@ public sealed partial class BackupsPage : Page, ISectionShortcutHandler
     {
         if (viewModel.IsBasesTabSelected)
         {
+            if (viewModel.ShowBaseDetailsPane)
+            {
+                viewModel.IsBaseDetailsPaneOpen = false;
+                return true;
+            }
             if (!string.IsNullOrEmpty(viewModel.BaseSearchText))
             {
                 viewModel.BaseSearchText = string.Empty;
@@ -544,6 +587,11 @@ public sealed partial class BackupsPage : Page, ISectionShortcutHandler
         }
         if (viewModel.IsHistoryTabSelected)
         {
+            if (viewModel.ShowHistoryDetailsPane)
+            {
+                viewModel.IsHistoryDetailsPaneOpen = false;
+                return true;
+            }
             if (!string.IsNullOrEmpty(viewModel.HistorySearchText))
             {
                 viewModel.HistorySearchText = string.Empty;

@@ -64,7 +64,7 @@ public sealed partial class MigrateInfobaseDialog : ContentDialog
         TargetComboBox.SelectedItem = targets.FirstOrDefault(t =>
             t.Server.Profile.Id != source.Profile.Id
             || !ServerScopeFilterViewModel.UuidEquals(t.Cluster.Uuid, source.Cluster.Uuid))
-            ?? targets.FirstOrDefault();
+            ?? (targets.Count > 0 ? targets[0] : null);
 
         NameBox.Text = details.Name ?? source.Infobase.Name ?? string.Empty;
         DescriptionBox.Text = details.Description ?? string.Empty;

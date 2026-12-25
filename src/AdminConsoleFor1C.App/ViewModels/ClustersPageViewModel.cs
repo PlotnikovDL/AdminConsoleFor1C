@@ -10,7 +10,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace AdminConsoleFor1C.App.ViewModels;
 
-public sealed partial class ClustersPageViewModel : ObservableObject
+public sealed partial class ClustersPageViewModel : ObservableObject, IDisposable
 {
     private readonly IOneCClusterClient client;
     private readonly OneCClusterInventoryReader reader;
@@ -28,6 +28,7 @@ public sealed partial class ClustersPageViewModel : ObservableObject
     private bool restoringSelection;
     private bool hasAutoSelected;
     private bool topologyCancelled;
+    private int disposed;
     private int pendingTotal;
     private int pendingCompleted;
 
@@ -256,15 +257,26 @@ public sealed partial class ClustersPageViewModel : ObservableObject
 
     private async Task RunOperationAsync(Func<Task> operation)
     {
-        await operationGate.WaitAsync();
+        if (Volatile.Read(ref disposed) != 0) return;
+        try { await operationGate.WaitAsync(); }
+        catch (ObjectDisposedException ex)
+        {
+            System.Diagnostics.Trace.TraceInformation($"ClustersPageViewModel disposed before operation start: {ex.Message}");
+            return;
+        }
         isOperationBusy = true;
         NotifyBusyChanged();
         try { await operation(); }
         finally
         {
             isOperationBusy = false;
-            operationGate.Release();
-            NotifyBusyChanged();
+            try { operationGate.Release(); }
+            catch (ObjectDisposedException ex)
+            {
+                System.Diagnostics.Trace.TraceInformation($"ClustersPageViewModel disposed during operation: {ex.Message}");
+            }
+            if (Volatile.Read(ref disposed) == 0)
+                NotifyBusyChanged();
         }
     }
 
@@ -769,6 +781,19 @@ public sealed partial class ClustersPageViewModel : ObservableObject
 
     private static ServerConnectionFilter CreateAllServersFilter()
         => new(null, "Все серверы", ScopeDescription: "Общий список кластеров");
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref disposed, 1) != 0) return;
+        foreach (var cts in new[] { Interlocked.Exchange(ref refreshCts, null), Interlocked.Exchange(ref topologyCts, null) })
+        {
+            if (cts is null) continue;
+            try { cts.Cancel(); }
+            catch (ObjectDisposedException ex) { System.Diagnostics.Trace.TraceInformation($"Cluster CTS already disposed: {ex.Message}"); }
+            cts.Dispose();
+        }
+        operationGate.Dispose();
+    }
 }
 
 internal static class ClusterFormatting
@@ -941,6 +966,8 @@ public sealed record ClusterRow(OneCServerConnectionProfile Profile, OneCCluster
         PlatformText,
         LoadBalancingText,
         SecurityLevelText);
+
+    public override string ToString() => $"{NameText} ({AddressText}) · {ServerCellText}";
 }
 
 public sealed record ClusterServerRow(OneCClusterServerInfo Server)
@@ -969,6 +996,8 @@ public sealed record ClusterServerRow(OneCClusterServerInfo Server)
         $"Критический объём памяти процессов: {ClusterFormatting.OptionalBytesLimit(Server.CriticalTotalMemoryBytes)}",
         $"Временно допустимый объём: {ClusterFormatting.OptionalBytesLimit(Server.TemporaryAllowedTotalMemoryBytes)}",
         $"Время превышения допустимого: {ClusterFormatting.OptionalSeconds(Server.TemporaryAllowedTotalMemoryTimeLimitSec)}");
+
+    public override string ToString() => $"{NameText} ({AgentAddressText}) · {UsageText}";
 }
 
 public sealed record ClusterManagerRow(OneCClusterManagerInfo Manager)
@@ -981,6 +1010,8 @@ public sealed record ClusterManagerRow(OneCClusterManagerInfo Manager)
     public int PidSort => Manager.Pid ?? -1;
     public string UsageText => ClusterFormatting.ManagerUsing(Manager.Using);
     public string UuidText => string.IsNullOrWhiteSpace(Manager.Uuid) ? "-" : Manager.Uuid;
+
+    public override string ToString() => $"{HostText}:{PortText} · {UsageText}";
 }
 
 public sealed record ClusterProcessRow(OneCWorkingProcessInfo Process)
@@ -1031,6 +1062,8 @@ public sealed record ClusterProcessRow(OneCWorkingProcessInfo Process)
     public string StartedAtText => ClusterFormatting.DateWithSeconds(Process.StartedAt);
     public DateTime StartedAtSort => ClusterFormatting.ParseDateSort(Process.StartedAt);
     public string UuidTooltip => string.IsNullOrWhiteSpace(Process.Uuid) ? "-" : $"UUID: {Process.Uuid}";
+
+    public override string ToString() => $"{HostText}:{PortText} (PID {PidText}) · {StateText}";
 }
 
 public sealed record ClusterParametersPresentation(

@@ -116,8 +116,8 @@ public sealed class TemporaryRasSessionFactory : IOneCRasSessionFactory
         {
             port = FreePort();
             ras = StartOwned(job, profile.PlatformDirectory, "ras.exe", BuildRasArguments(port, profile.AgentAddress));
-            rasOutput = ras.StandardOutput.ReadToEndAsync();
-            rasError = ras.StandardError.ReadToEndAsync();
+            rasOutput = ras.StandardOutput.ReadToEndAsync(CancellationToken.None);
+            rasError = ras.StandardError.ReadToEndAsync(CancellationToken.None);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             var startupTimeout = ResolveTimeouts(timeoutProvider).RasStartupTimeout;
             timeout.CancelAfter(startupTimeout);
@@ -220,8 +220,8 @@ public sealed class TemporaryRasSessionFactory : IOneCRasSessionFactory
         var seconds = (int)Math.Ceiling(commandTimeout.TotalSeconds);
         timeout.CancelAfter(commandTimeout);
         using var process = StartOwned(job, profile.PlatformDirectory, "rac.exe", new[] { rasAddress }.Concat(arguments));
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
+        var error = process.StandardError.ReadToEndAsync(CancellationToken.None);
         try
         {
             await process.WaitForExitAsync(timeout.Token);

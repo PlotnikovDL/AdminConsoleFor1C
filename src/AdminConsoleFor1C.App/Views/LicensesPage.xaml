@@ -79,6 +79,15 @@
                     <AppBarToggleButton x:Name="AutoRefresh" Label="Автообновление" IsChecked="{Binding IsAutoRefreshEnabled, Mode=TwoWay}" ToolTipService.ToolTip="Обновлять лицензии автоматически, пока раздел открыт">
                         <AppBarToggleButton.Icon><ic:FluentIcon Icon="ArrowSync" IconSize="Size20" /></AppBarToggleButton.Icon>
                     </AppBarToggleButton>
+                    <AppBarSeparator />
+                    <AppBarToggleButton
+                        Label="Подробности"
+                        IsChecked="{Binding IsActiveDetailsPaneOpen, Mode=TwoWay}"
+                        IsEnabled="{Binding CanToggleDetailsPane}"
+                        ToolTipService.ToolTip="Показать или скрыть панель подробностей выбранной лицензии (или двойной клик по строке)"
+                        AutomationProperties.AutomationId="LicensesToggleDetailsButton">
+                        <AppBarToggleButton.Icon><ic:FluentIcon Icon="PanelRight" IconSize="Size20" /></AppBarToggleButton.Icon>
+                    </AppBarToggleButton>
                 </CommandBar>
 
                 <Border BorderThickness="0,1,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Padding="8,0,8,0">
@@ -390,8 +399,24 @@
                             BorderThickness="0"
                             ItemsSource="{Binding AvailableLicenses}"
                             SelectionChanged="AvailableLicensesTable_SelectionChanged"
+                            RowDoubleTapped="AvailableLicensesTable_RowDoubleTapped"
+                            RowContextFlyoutOpening="AvailableLicensesTable_RowContextFlyoutOpening"
                             CopyToClipboard="AvailableLicensesTable_CopyToClipboard"
                             AutomationProperties.AutomationId="AvailableLicensesList">
+                            <tv:TableView.RowContextFlyout>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem Text="Подробности лицензии" Click="OpenAvailableDetails_Click">
+                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="PanelRight" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem x:Name="ContextShowPoolOccupiedItem" Text="Показать занятые из пула" Click="ShowOccupiedForSelected_Click">
+                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="People" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem Text="Копировать строку" Click="CopyAvailableRow_Click">
+                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Copy" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                </MenuFlyout>
+                            </tv:TableView.RowContextFlyout>
                             <tv:TableView.Columns>
                                 <tv:TableViewTemplateColumn Header="Всего" CanSort="True" SortMemberPath="TotalSort" ClipboardContentBinding="{Binding TotalText}" Width="68" MinWidth="60">
                                     <tv:TableViewTemplateColumn.CellTemplate>
@@ -462,7 +487,7 @@
                         BorderThickness="1,0,0,0"
                         BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                         Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
-                        Visibility="{Binding HasSelectedAvailableLicense, Converter={StaticResource BoolToVisibilityConverter}}"
+                        Visibility="{Binding ShowAvailableDetailsPane, Converter={StaticResource BoolToVisibilityConverter}}"
                         AutomationProperties.AutomationId="AvailableLicenseDetailsPane">
                         <Grid>
                             <Grid.RowDefinitions>
@@ -483,7 +508,7 @@
                                         <TextBlock Text="{Binding SelectedAvailableLicense.SourceText}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </StackPanel>
                                 </StackPanel>
-                                <Button Grid.Column="1" Click="CloseAvailableDetails_Click" ToolTipService.ToolTip="Скрыть панель деталей (Esc)" Style="{StaticResource AdminConsoleIconButtonStyle}" Padding="6">
+                                <Button Grid.Column="1" Click="CloseAvailableDetails_Click" ToolTipService.ToolTip="Скрыть панель деталей (Esc)" AutomationProperties.Name="Скрыть панель деталей" Style="{StaticResource AdminConsoleIconButtonStyle}" Padding="6">
                                     <ic:FluentIcon Icon="Dismiss" IconSize="Size16" />
                                 </Button>
                             </Grid>
@@ -494,7 +519,8 @@
                                         HorizontalAlignment="Stretch"
                                         HorizontalContentAlignment="Center"
                                         Command="{Binding ShowOccupiedForSelectedCommand}"
-                                        AutomationProperties.AutomationId="ShowOccupiedLicensesButton">
+                                        AutomationProperties.AutomationId="ShowOccupiedLicensesButton"
+                                        AutomationProperties.Name="{Binding SelectedAvailableLicense.ShowOccupiedButtonText}">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <ic:FluentIcon Icon="People" IconSize="Size16" />
                                             <TextBlock Text="{Binding SelectedAvailableLicense.ShowOccupiedButtonText}" />
@@ -611,8 +637,21 @@
                             BorderThickness="0"
                             ItemsSource="{Binding Licenses}"
                             SelectionChanged="LicensesTable_SelectionChanged"
+                            RowDoubleTapped="LicensesTable_RowDoubleTapped"
+                            RowContextFlyoutOpening="LicensesTable_RowContextFlyoutOpening"
                             CopyToClipboard="LicensesTable_CopyToClipboard"
                             AutomationProperties.AutomationId="LicensesList">
+                            <tv:TableView.RowContextFlyout>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem Text="Подробности лицензии" Click="OpenOccupiedDetails_Click">
+                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="PanelRight" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem Text="Копировать строку" Click="CopyOccupiedRow_Click">
+                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Copy" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                </MenuFlyout>
+                            </tv:TableView.RowContextFlyout>
                             <tv:TableView.Columns>
                                 <tv:TableViewTextColumn Header="Категория" Binding="{Binding CategoryText}" SortMemberPath="CategoryText" Width="116" MinWidth="98" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
                                 <tv:TableViewTextColumn Header="Тип" Binding="{Binding LicenseKindText}" SortMemberPath="LicenseKindText" Width="136" MinWidth="108" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
@@ -674,7 +713,7 @@
                         BorderThickness="1,0,0,0"
                         BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                         Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
-                        Visibility="{Binding HasSelectedLicense, Converter={StaticResource BoolToVisibilityConverter}}"
+                        Visibility="{Binding ShowOccupiedDetailsPane, Converter={StaticResource BoolToVisibilityConverter}}"
                         AutomationProperties.AutomationId="LicenseDetailsPane">
                         <Grid>
                             <Grid.RowDefinitions>
@@ -695,7 +734,7 @@
                                         <TextBlock Text="{Binding SelectedLicense.LicenseKindText}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </StackPanel>
                                 </StackPanel>
-                                <Button Grid.Column="1" Click="CloseDetails_Click" ToolTipService.ToolTip="Скрыть панель деталей (Esc)" Style="{StaticResource AdminConsoleIconButtonStyle}" Padding="6">
+                                <Button Grid.Column="1" Click="CloseDetails_Click" ToolTipService.ToolTip="Скрыть панель деталей (Esc)" AutomationProperties.Name="Скрыть панель деталей" Style="{StaticResource AdminConsoleIconButtonStyle}" Padding="6">
                                     <ic:FluentIcon Icon="Dismiss" IconSize="Size16" />
                                 </Button>
                             </Grid>

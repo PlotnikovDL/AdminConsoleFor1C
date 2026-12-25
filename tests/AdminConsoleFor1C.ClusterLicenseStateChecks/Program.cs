@@ -25,6 +25,7 @@ await RunAsync("ShowOccupiedForSelected switches tab, filters by pool and clears
 await RunAsync("Available tab filters preserve scoped summary and selection across refresh", LicensesAvailableFiltersAndSelectionAsync);
 await RunAsync("Local inventory warnings surface and cancel keeps honest available empty state", LicensesLocalWarningsAndCancelAsync);
 await RunAsync("Available tab refresh and errors respect active source filter and HASP combined tooltip is honest", LicensesAvailableScopeRefreshAndHaspTooltipAsync);
+await RunAsync("Licenses details panes stay closed on selection and follow per-tab toggle state", LicensesDetailsPaneToggleBehaviorAsync);
 await RunAsync("ClusterProcessRow exposes accents for unused and non-running processes", ClusterProcessRowTonesAsync);
 
 Console.WriteLine($"Total: {passed + failed}; passed: {passed}; failed: {failed}");
@@ -607,6 +608,59 @@ async Task LicensesAvailableScopeRefreshAndHaspTooltipAsync()
     vm.LicensesRebuilt += (_, _) => rebuilds++;
     vm.ShowOccupiedForPool(haspRow);
     Require(rebuilds == 1, $"Expected single rebuild on ShowOccupiedForPool, got {rebuilds}");
+}
+
+async Task LicensesDetailsPaneToggleBehaviorAsync()
+{
+    var srv = Profile("lic-srv.example");
+    var (vm, client) = CreateLicenses([srv]);
+    client.ReadOverride = (_, _) => Task.FromResult(new OneCServerLicensesSnapshot(
+        [new OneCClusterLicensesSnapshot(
+            Cluster(Cluster1, "C1"),
+            [],
+            [ClientLic("SOFT", "SER-1"), ClientLic("SOFT", "SER-2")])],
+        DateTimeOffset.Now));
+    await vm.ActivateAsync();
+
+    var availRow = vm.AvailableLicenses[0];
+    vm.SelectedAvailableLicense = availRow;
+    Require(!vm.ShowAvailableDetailsPane && !vm.IsActiveDetailsPaneOpen && vm.CanToggleDetailsPane,
+        "Selecting an available license must not auto-open details pane");
+
+    vm.IsActiveDetailsPaneOpen = true;
+    Require(vm.ShowAvailableDetailsPane && vm.IsActiveDetailsPaneOpen,
+        "Toggling active details pane on must open Available details pane");
+
+    // Switching to Occupied tab reflects Occupied tab's own closed state until opened.
+    vm.SelectedTab = OneCLicenseTab.Occupied;
+    Require(!vm.IsActiveDetailsPaneOpen && !vm.CanToggleDetailsPane,
+        "Occupied tab with no selection must report closed and disabled toggle");
+
+    var occ1 = vm.Licenses[0];
+    var occ2 = vm.Licenses[1];
+    vm.SelectedLicense = occ1;
+    Require(!vm.ShowOccupiedDetailsPane && vm.CanToggleDetailsPane,
+        "Selecting an occupied license must not auto-open details pane");
+
+    vm.OpenOccupiedDetails(occ1);
+    Require(vm.ShowOccupiedDetailsPane && vm.IsActiveDetailsPaneOpen,
+        "OpenOccupiedDetails must open occupied details pane");
+
+    // Switching row while open keeps pane open on the new row.
+    vm.SelectedLicense = occ2;
+    Require(vm.ShowOccupiedDetailsPane && vm.SelectedLicense?.LicenseKey == occ2.LicenseKey,
+        "Switching occupied row while open must keep pane open");
+
+    // Closing pane preserves selection.
+    vm.IsOccupiedDetailsPaneOpen = false;
+    Require(!vm.ShowOccupiedDetailsPane && vm.SelectedLicense?.LicenseKey == occ2.LicenseKey,
+        "Closing occupied details pane must preserve selection");
+
+    // Clearing selection while open closes pane.
+    vm.IsActiveDetailsPaneOpen = true;
+    vm.SelectedLicense = null;
+    Require(!vm.IsOccupiedDetailsPaneOpen && !vm.ShowOccupiedDetailsPane,
+        "Clearing selection must close occupied details pane");
 }
 
 static void Require(bool condition, string failure)

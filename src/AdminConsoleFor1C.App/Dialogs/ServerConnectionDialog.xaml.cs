@@ -7,12 +7,13 @@ using Microsoft.Windows.Storage.Pickers;
 
 namespace AdminConsoleFor1C.App.Dialogs;
 
-public sealed partial class ServerConnectionDialog : ContentDialog
+public sealed partial class ServerConnectionDialog : ContentDialog, IDisposable
 {
     private readonly ServerConnectionRegistry registry;
     private readonly ServerConnectionEditorViewModel viewModel;
     private readonly CancellationTokenSource lifetimeCts = new();
     private CancellationTokenSource? testCts;
+    private int disposed;
     private bool isPickingFolder;
 
     public bool Saved { get; private set; }
@@ -54,11 +55,17 @@ public sealed partial class ServerConnectionDialog : ContentDialog
 
     private void OnClosed(ContentDialog sender, ContentDialogClosedEventArgs args)
     {
+        Dispose();
+        ClusterPassword.Password = string.Empty;
+        InfobasePassword.Password = string.Empty;
+    }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref disposed, 1) != 0) return;
         CancelPendingTest();
         lifetimeCts.Cancel();
         lifetimeCts.Dispose();
-        ClusterPassword.Password = string.Empty;
-        InfobasePassword.Password = string.Empty;
     }
 
     private void Dialog_Closing(ContentDialog sender, ContentDialogClosingEventArgs args)

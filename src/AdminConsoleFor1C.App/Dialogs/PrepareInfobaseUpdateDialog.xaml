@@ -62,13 +62,13 @@
                                 Text="Выполняется обновление информационной базы." />
                         </Grid>
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button x:Name="ApplyLockButton" Style="{StaticResource AccentButtonStyle}" Click="ApplyLock_Click">
+                            <Button x:Name="ApplyLockButton" AutomationProperties.Name="Установить блокировку" Style="{StaticResource AccentButtonStyle}" Click="ApplyLock_Click">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <ic:FluentIcon Icon="LockClosed" IconSize="Size16" />
                                     <TextBlock Text="Установить блокировку" />
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="ReleaseLockButton" Click="ReleaseLock_Click" AutomationProperties.AutomationId="ReleaseInfobaseLock">
+                            <Button x:Name="ReleaseLockButton" Click="ReleaseLock_Click" AutomationProperties.AutomationId="ReleaseInfobaseLock" AutomationProperties.Name="Снять блокировку">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <ic:FluentIcon Icon="LockOpen" IconSize="Size16" />
                                     <TextBlock Text="Снять блокировку" />
@@ -88,7 +88,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="SessionsHeaderText" Text="2. Активные сеансы этой базы" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <Button x:Name="RefreshSessionsButton" Grid.Column="1" Click="RefreshSessions_Click">
+                            <Button x:Name="RefreshSessionsButton" Grid.Column="1" AutomationProperties.Name="Обновить сеансы" Click="RefreshSessions_Click">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <ic:FluentIcon Icon="ArrowClockwise" IconSize="Size16" />
                                     <TextBlock Text="Обновить сеансы" />
@@ -178,7 +178,7 @@
                         <ProgressBar x:Name="InlineBackupProgressBar" Minimum="0" Maximum="100" Visibility="Collapsed" />
                         <TextBlock x:Name="InlineBackupStatusText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button x:Name="RunInlineBackupButton" Style="{StaticResource AccentButtonStyle}" Click="RunInlineBackup_Click" AutomationProperties.AutomationId="PrepareUpdateRunBackup">
+                            <Button x:Name="RunInlineBackupButton" Style="{StaticResource AccentButtonStyle}" Click="RunInlineBackup_Click" AutomationProperties.AutomationId="PrepareUpdateRunBackup" AutomationProperties.Name="Снять копию, сохранив блокировку">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <ic:FluentIcon Icon="Save" IconSize="Size16" />
                                     <TextBlock Text="Снять копию (сохранив блокировку)" />

@@ -14,6 +14,7 @@
         <InfoBar.ActionButton>
             <Button
                 x:Name="CopyButton"
+                AutomationProperties.Name="Копировать сообщение"
                 Click="CopyButton_Click"
                 ToolTipService.ToolTip="Скопировать полный текст сообщения">
                 <StackPanel Orientation="Horizontal" Spacing="6">

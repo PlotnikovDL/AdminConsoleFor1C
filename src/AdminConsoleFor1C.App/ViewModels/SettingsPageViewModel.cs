@@ -260,7 +260,8 @@ public sealed partial class SettingsPageViewModel : ObservableObject
 
     public void AddPlatformDirectory(string? rawPath)
     {
-        var normalized = AppSettings.NormalizeDirectories([rawPath ?? string.Empty]).FirstOrDefault();
+        var normalizedDirectories = AppSettings.NormalizeDirectories([rawPath ?? string.Empty]);
+        var normalized = normalizedDirectories.Count > 0 ? normalizedDirectories[0] : null;
         if (string.IsNullOrWhiteSpace(normalized))
         {
             ShowStatus("Укажите корректный путь к каталогу.", InfoBarSeverity.Warning);

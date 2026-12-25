@@ -8,7 +8,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace AdminConsoleFor1C.App.ViewModels;
 
-public sealed partial class InfobasesPageViewModel : ObservableObject
+public sealed partial class InfobasesPageViewModel : ObservableObject, IDisposable
 {
     private readonly IOneCInfobaseClient client;
     private readonly OneCInfobaseInventoryReader reader;
@@ -17,10 +17,13 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
     private readonly Dictionary<Guid, OneCInfobaseServerInventory> snapshots = [];
     private readonly Dictionary<(Guid ConnectionId, string InfobaseUuid), OneCInfobaseCredentials> sessionInfobaseCredentials = [];
     private readonly Dictionary<(Guid ConnectionId, string InfobaseUuid), OneCInfobaseSummaryInfo> detailsCache = [];
+    private readonly object enrichmentSync = new();
+    private readonly Dictionary<Guid, (CancellationTokenSource Cts, Task Task)> serverEnrichments = [];
     private Task? activationTask;
     private Task? readTask;
     private CancellationTokenSource? refreshCts;
     private CancellationTokenSource? detailsCts;
+    private bool suppressAutoLoadOnPaneOpen;
     private bool activationRequested;
     private bool isActivating;
     private bool restoringSelection;
@@ -54,6 +57,7 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
 
     public event EventHandler? InfobasesRebuilding;
     public event EventHandler? InfobasesRebuilt;
+    public event EventHandler? DetailsUpdated;
 
     public ObservableCollection<ServerConnectionItemViewModel> Connections { get; } = [];
     public ObservableCollection<ServerConnectionFilter> ConnectionFilters => Scope.ConnectionFilters;
@@ -84,10 +88,15 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedInfobase))]
+    [NotifyPropertyChangedFor(nameof(ShowDetailsPane))]
     [NotifyPropertyChangedFor(nameof(CanMutateSelectedInfobase))]
     [NotifyPropertyChangedFor(nameof(MutationBlockedHint))]
     [NotifyPropertyChangedFor(nameof(HasMutationBlockedHint))]
     public partial ServerInfobaseRow? SelectedInfobase { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowDetailsPane))]
+    public partial bool IsDetailsPaneOpen { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasLoadedDetails))]
@@ -108,6 +117,7 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
     public partial bool IsInfobaseActionBusy { get; set; }
 
     public bool HasSelectedInfobase => SelectedInfobase is not null;
+    public bool ShowDetailsPane => IsDetailsPaneOpen && SelectedInfobase is not null;
     public bool HasLoadedDetails => SelectedInfobaseDetails is not null;
     public bool HasDetailsError => !string.IsNullOrWhiteSpace(DetailsError);
     public bool IsDetailsAuthError => LooksLikeAuthError(DetailsError);
@@ -305,6 +315,37 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
             || message.Contains("insufficient", StringComparison.OrdinalIgnoreCase)
             || message.Contains("access denied", StringComparison.OrdinalIgnoreCase)
             || message.Contains("not authorized", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public void OpenDetails(ServerInfobaseRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        if (!ReferenceEquals(SelectedInfobase, row))
+            SelectedInfobase = row;
+        IsDetailsPaneOpen = true;
+    }
+
+    public async Task OpenDetailsAndRefreshAsync()
+    {
+        if (SelectedInfobase is null) return;
+        suppressAutoLoadOnPaneOpen = true;
+        try
+        {
+            IsDetailsPaneOpen = true;
+        }
+        finally
+        {
+            suppressAutoLoadOnPaneOpen = false;
+        }
+        await LoadSelectedDetailsAsync(forceRefresh: true);
+    }
+
+    private void CancelDetailsLoad()
+    {
+        detailsCts?.Cancel();
+        detailsCts?.Dispose();
+        detailsCts = null;
+        IsLoadingDetails = false;
     }
 
     public async Task LoadSelectedDetailsAsync(bool forceRefresh = false)
@@ -699,6 +740,235 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
                 InfobasesRebuilt?.Invoke(this, EventArgs.Empty);
             }
         }
+        DetailsUpdated?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ApplyDetailsBatch(Guid connectionId, IReadOnlyDictionary<string, OneCInfobaseSummaryInfo> loaded)
+    {
+        if (loaded.Count == 0) return;
+
+        foreach (var info in loaded.Values)
+            detailsCache[(connectionId, info.Uuid.ToUpperInvariant())] = info;
+
+        if (snapshots.TryGetValue(connectionId, out var snapshot))
+        {
+            var snapshotChanged = false;
+            var updatedClusters = snapshot.Clusters.Select(c =>
+            {
+                var clusterChanged = false;
+                var updatedBases = c.Infobases.Select(b =>
+                {
+                    if (!loaded.TryGetValue(b.Uuid, out var info))
+                        return b;
+                    if (string.Equals(b.Description, info.Description, StringComparison.Ordinal))
+                        return b;
+                    clusterChanged = true;
+                    return b with { Description = info.Description };
+                }).ToArray();
+                if (!clusterChanged) return c;
+                snapshotChanged = true;
+                return c with { Infobases = updatedBases };
+            }).ToArray();
+            if (snapshotChanged)
+                snapshots[connectionId] = snapshot with { Clusters = updatedClusters };
+        }
+
+        if (SelectedInfobase is { } selected
+            && selected.Profile.Id == connectionId
+            && loaded.TryGetValue(selected.Infobase.Uuid, out var selectedInfo))
+        {
+            SelectedInfobaseDetails = selectedInfo;
+            DetailsError = null;
+        }
+
+        var indicesToUpdate = new List<(int Index, ServerInfobaseRow Row)>();
+        for (var i = 0; i < Infobases.Count; i++)
+        {
+            var existing = Infobases[i];
+            if (existing.Profile.Id != connectionId) continue;
+            if (!loaded.TryGetValue(existing.Infobase.Uuid, out var info)) continue;
+
+            var nextInfobase = string.Equals(existing.Infobase.Description, info.Description, StringComparison.Ordinal)
+                ? existing.Infobase
+                : existing.Infobase with { Description = info.Description };
+            var nextKnown = info.HasDetailedInfo || info.SessionsDeny is not null || info.ScheduledJobsDeny is not null
+                ? info
+                : existing.KnownDetails;
+            if (ReferenceEquals(nextInfobase, existing.Infobase) && Equals(existing.KnownDetails, nextKnown))
+                continue;
+
+            indicesToUpdate.Add((i, existing with { Infobase = nextInfobase, KnownDetails = nextKnown }));
+        }
+
+        var rebuiltInfobases = false;
+        if (indicesToUpdate.Count > 0)
+        {
+            var previousRestoring = restoringSelection;
+            if (!previousRestoring)
+            {
+                restoringSelection = true;
+                InfobasesRebuilding?.Invoke(this, EventArgs.Empty);
+            }
+            try
+            {
+                foreach (var (index, updatedRow) in indicesToUpdate)
+                {
+                    var wasSelected = SelectedInfobase?.InfobaseKey == Infobases[index].InfobaseKey;
+                    Infobases[index] = updatedRow;
+                    if (wasSelected)
+                        SelectedInfobase = updatedRow;
+                }
+            }
+            finally
+            {
+                if (!previousRestoring)
+                {
+                    restoringSelection = false;
+                    InfobasesRebuilt?.Invoke(this, EventArgs.Empty);
+                    rebuiltInfobases = true;
+                }
+            }
+        }
+
+        if (!rebuiltInfobases)
+            DetailsUpdated?.Invoke(this, EventArgs.Empty);
+    }
+
+    public Task WaitForDetailsEnrichmentAsync()
+    {
+        Task[] tasks;
+        lock (enrichmentSync)
+            tasks = serverEnrichments.Values.Select(static e => e.Task).ToArray();
+        return tasks.Length == 0 ? Task.CompletedTask : Task.WhenAll(tasks);
+    }
+
+    private void StartServerDetailsEnrichment(OneCServerConnectionProfile profile, IReadOnlyList<OneCClusterInfo> clusters)
+    {
+        CancelServerEnrichment(profile.Id);
+
+        var targets = new List<OneCInfobaseTarget>();
+        foreach (var cluster in clusters)
+        {
+            if (!Guid.TryParse(cluster.Uuid, out _)) continue;
+            foreach (var infobase in cluster.Infobases)
+            {
+                if (!Guid.TryParse(infobase.Uuid, out _)) continue;
+                var cacheKey = (profile.Id, infobase.Uuid.ToUpperInvariant());
+                if (detailsCache.TryGetValue(cacheKey, out var cached) && cached.HasDetailedInfo)
+                    continue;
+                targets.Add(new OneCInfobaseTarget(profile.Id, cluster.Uuid, infobase.Uuid, infobase.Name));
+            }
+        }
+
+        if (targets.Count == 0)
+            return;
+
+        var cts = new CancellationTokenSource();
+        var task = EnrichServerDetailsAsync(profile, targets.ToArray(), cts);
+        lock (enrichmentSync)
+        {
+            if (!task.IsCompleted)
+                serverEnrichments[profile.Id] = (cts, task);
+        }
+    }
+
+    private async Task EnrichServerDetailsAsync(
+        OneCServerConnectionProfile profile,
+        OneCInfobaseTarget[] targets,
+        CancellationTokenSource cts)
+    {
+        var token = cts.Token;
+        try
+        {
+            var clusterPassword = registry.GetPassword(profile.Id);
+            var credentialsMap = new Dictionary<string, OneCInfobaseCredentials?>(StringComparer.OrdinalIgnoreCase);
+            var defaultUser = profile.InfobaseUser;
+            var defaultPwd = !string.IsNullOrWhiteSpace(defaultUser)
+                ? registry.GetPassword(profile.Id, OneCCredentialKind.InfobaseAdmin)
+                : null;
+            foreach (var target in targets)
+            {
+                var key = (profile.Id, target.InfobaseUuid.ToUpperInvariant());
+                if (sessionInfobaseCredentials.TryGetValue(key, out var overrideCreds))
+                    credentialsMap[target.InfobaseUuid] = overrideCreds;
+                else if (!string.IsNullOrWhiteSpace(defaultUser))
+                    credentialsMap[target.InfobaseUuid] = new OneCInfobaseCredentials(defaultUser, defaultPwd);
+            }
+
+            var streamedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var loaded = await client.ReadInfoBatchAsync(
+                profile,
+                targets,
+                clusterPassword,
+                uuid => credentialsMap.TryGetValue(uuid, out var creds) ? creds : null,
+                maxConcurrency: 1,
+                onItemLoaded: info =>
+                {
+                    if (token.IsCancellationRequested)
+                        return;
+                    if (!snapshots.TryGetValue(profile.Id, out var currentSnapshot) || currentSnapshot.Profile != profile)
+                        return;
+                    streamedKeys.Add(info.Uuid);
+                    ApplyDetailsBatch(profile.Id, new Dictionary<string, OneCInfobaseSummaryInfo>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        [info.Uuid] = info
+                    });
+                },
+                cancellationToken: token);
+
+            if (token.IsCancellationRequested || loaded.Count == 0)
+                return;
+            if (!snapshots.TryGetValue(profile.Id, out var finalSnapshot) || finalSnapshot.Profile != profile)
+                return;
+
+            var remaining = streamedKeys.Count == 0
+                ? loaded
+                : loaded.Where(kv => !streamedKeys.Contains(kv.Key))
+                    .ToDictionary(static kv => kv.Key, static kv => kv.Value, StringComparer.OrdinalIgnoreCase);
+            if (remaining.Count > 0)
+                ApplyDetailsBatch(profile.Id, remaining);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning($"Infobase background details enrichment failed for {profile.Name}: {ex.Message}");
+        }
+        finally
+        {
+            lock (enrichmentSync)
+            {
+                if (serverEnrichments.TryGetValue(profile.Id, out var active) && ReferenceEquals(active.Cts, cts))
+                    serverEnrichments.Remove(profile.Id);
+            }
+            cts.Dispose();
+        }
+    }
+
+    private void CancelServerEnrichment(Guid connectionId)
+    {
+        (CancellationTokenSource Cts, Task Task) active;
+        lock (enrichmentSync)
+        {
+            if (!serverEnrichments.Remove(connectionId, out active))
+                return;
+        }
+        try { active.Cts.Cancel(); }
+        catch (ObjectDisposedException ex)
+        {
+            System.Diagnostics.Trace.TraceInformation($"Enrichment cancellation token already disposed: {ex.Message}");
+        }
+    }
+
+    private void CancelAllServerEnrichments()
+    {
+        Guid[] ids;
+        lock (enrichmentSync)
+            ids = serverEnrichments.Keys.ToArray();
+        foreach (var id in ids)
+            CancelServerEnrichment(id);
     }
 
     public async Task<bool> DropInfobaseAsync(
@@ -761,6 +1031,7 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
         {
             Connections.Remove(old);
             snapshots.Remove(old.Profile.Id);
+            CancelServerEnrichment(old.Profile.Id);
             InvalidateDetailsCache(old.Profile.Id);
             foreach (var key in sessionInfobaseCredentials.Keys.Where(k => k.ConnectionId == old.Profile.Id).ToArray())
                 sessionInfobaseCredentials.Remove(key);
@@ -866,6 +1137,7 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanCancel))]
     private void CancelRefresh()
     {
+        CancelAllServerEnrichments();
         var cts = refreshCts;
         if (cts is null || cts.IsCancellationRequested) return;
         activationRequested = false;
@@ -991,12 +1263,14 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
         {
             InvalidateDetailsCache(result.Profile.Id);
             snapshotCache?.Set(result.Profile, result.Clusters, result.UpdatedAt, includesSessions: false, result.Warning);
+            StartServerDetailsEnrichment(result.Profile, result.Clusters);
         }
     }
 
     private void SetFailure(ServerConnectionItemViewModel connection, string error)
     {
         snapshots.Remove(connection.Profile.Id);
+        CancelServerEnrichment(connection.Profile.Id);
         InvalidateDetailsCache(connection.Profile.Id);
         snapshotCache?.Invalidate(connection.Profile.Id);
         connection.IsConnected = false;
@@ -1067,6 +1341,8 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
                 else
                 {
                     SelectedInfobase = null;
+                    IsDetailsPaneOpen = false;
+                    CancelDetailsLoad();
                     SelectedInfobaseDetails = null;
                     DetailsError = null;
                 }
@@ -1159,7 +1435,44 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
     partial void OnSelectedInfobaseChanged(ServerInfobaseRow? value)
     {
         if (restoringSelection) return;
-        _ = LoadSelectedDetailsAsync(forceRefresh: false);
+        if (value is null)
+        {
+            IsDetailsPaneOpen = false;
+            CancelDetailsLoad();
+            SelectedInfobaseDetails = null;
+            DetailsError = null;
+            return;
+        }
+
+        if (IsDetailsPaneOpen)
+        {
+            _ = LoadSelectedDetailsAsync(forceRefresh: false);
+        }
+        else
+        {
+            CancelDetailsLoad();
+            DetailsError = null;
+            var cacheKey = (value.Profile.Id, value.Infobase.Uuid.ToUpperInvariant());
+            SelectedInfobaseDetails = detailsCache.TryGetValue(cacheKey, out var cached) ? cached : null;
+        }
+    }
+
+    partial void OnIsDetailsPaneOpenChanged(bool value)
+    {
+        if (value)
+        {
+            if (SelectedInfobase is null)
+            {
+                IsDetailsPaneOpen = false;
+                return;
+            }
+            if (!suppressAutoLoadOnPaneOpen)
+                _ = LoadSelectedDetailsAsync(forceRefresh: false);
+        }
+        else
+        {
+            CancelDetailsLoad();
+        }
     }
 
     partial void OnIsBusyChanged(bool value)
@@ -1190,6 +1503,12 @@ public sealed partial class InfobasesPageViewModel : ObservableObject
         ConnectAllCommand.NotifyCanExecuteChanged();
         ConnectSelectedCommand.NotifyCanExecuteChanged();
         CancelRefreshCommand.NotifyCanExecuteChanged();
+    }
+
+    public void Dispose()
+    {
+        CancelAllServerEnrichments();
+        Interlocked.Exchange(ref detailsCts, null)?.Dispose();
     }
 }
 

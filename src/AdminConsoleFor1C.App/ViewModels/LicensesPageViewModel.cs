@@ -35,7 +35,7 @@ public sealed record LicenseSourceOption(string Key, string Label, bool IsAll, b
 
 public sealed record ActiveLicensePoolFilter(string PoolKey, string DisplayTitle, IReadOnlySet<string> MatchedKeys);
 
-public sealed partial class LicensesPageViewModel : ObservableObject
+public sealed partial class LicensesPageViewModel : ObservableObject, IDisposable
 {
     public const string OccupancyDisclaimerText =
         "Занятость рассчитана по подключённым в консоли кластерам (файловые ИБ и неподключённые серверы не учитываются)";
@@ -57,6 +57,7 @@ public sealed partial class LicensesPageViewModel : ObservableObject
     private bool activationRequested;
     private bool isOperationBusy;
     private bool restoringSelection;
+    private int disposed;
     private int pendingTotal;
     private int pendingCompleted;
     private int scopeTotalCount;
@@ -129,6 +130,8 @@ public sealed partial class LicensesPageViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsAvailableTabSelected))]
     [NotifyPropertyChangedFor(nameof(IsOccupiedTabSelected))]
+    [NotifyPropertyChangedFor(nameof(IsActiveDetailsPaneOpen))]
+    [NotifyPropertyChangedFor(nameof(CanToggleDetailsPane))]
     public partial OneCLicenseTab SelectedTab { get; set; } = OneCLicenseTab.Available;
 
     [ObservableProperty]
@@ -149,12 +152,30 @@ public sealed partial class LicensesPageViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedLicense))]
+    [NotifyPropertyChangedFor(nameof(ShowOccupiedDetailsPane))]
+    [NotifyPropertyChangedFor(nameof(IsActiveDetailsPaneOpen))]
+    [NotifyPropertyChangedFor(nameof(CanToggleDetailsPane))]
     public partial OccupiedLicenseRow? SelectedLicense { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowOccupiedDetailsPane))]
+    [NotifyPropertyChangedFor(nameof(IsActiveDetailsPaneOpen))]
+    [NotifyPropertyChangedFor(nameof(CanToggleDetailsPane))]
+    public partial bool IsOccupiedDetailsPaneOpen { get; set; }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedAvailableLicense))]
+    [NotifyPropertyChangedFor(nameof(ShowAvailableDetailsPane))]
+    [NotifyPropertyChangedFor(nameof(IsActiveDetailsPaneOpen))]
+    [NotifyPropertyChangedFor(nameof(CanToggleDetailsPane))]
     [NotifyCanExecuteChangedFor(nameof(ShowOccupiedForSelectedCommand))]
     public partial AvailableLicenseRow? SelectedAvailableLicense { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowAvailableDetailsPane))]
+    [NotifyPropertyChangedFor(nameof(IsActiveDetailsPaneOpen))]
+    [NotifyPropertyChangedFor(nameof(CanToggleDetailsPane))]
+    public partial bool IsAvailableDetailsPaneOpen { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasActivePoolFilter))]
@@ -190,7 +211,22 @@ public sealed partial class LicensesPageViewModel : ObservableObject
     public bool CanManageSelected => CanEdit && SelectedServer is not null;
     public bool CanRemoveSelected => CanManageSelected && SelectedServer is { IsDiscovered: false };
     public bool HasSelectedLicense => SelectedLicense is not null;
+    public bool ShowOccupiedDetailsPane => IsOccupiedDetailsPaneOpen && SelectedLicense is not null;
     public bool HasSelectedAvailableLicense => SelectedAvailableLicense is not null;
+    public bool ShowAvailableDetailsPane => IsAvailableDetailsPaneOpen && SelectedAvailableLicense is not null;
+    public bool CanToggleDetailsPane => (IsAvailableTabSelected && HasSelectedAvailableLicense)
+        || (IsOccupiedTabSelected && HasSelectedLicense);
+    public bool IsActiveDetailsPaneOpen
+    {
+        get => IsAvailableTabSelected ? ShowAvailableDetailsPane : ShowOccupiedDetailsPane;
+        set
+        {
+            if (IsAvailableTabSelected)
+                IsAvailableDetailsPaneOpen = value && SelectedAvailableLicense is not null;
+            else
+                IsOccupiedDetailsPaneOpen = value && SelectedLicense is not null;
+        }
+    }
     public bool HasActivePoolFilter => ActivePoolFilter is not null;
     public string ActivePoolFilterMessage => ActivePoolFilter is { } filter
         ? $"Показаны занятые лицензии для пула «{filter.DisplayTitle}»."
@@ -479,15 +515,26 @@ public sealed partial class LicensesPageViewModel : ObservableObject
 
     private async Task RunOperationAsync(Func<Task> operation)
     {
-        await operationGate.WaitAsync();
+        if (Volatile.Read(ref disposed) != 0) return;
+        try { await operationGate.WaitAsync(); }
+        catch (ObjectDisposedException ex)
+        {
+            System.Diagnostics.Trace.TraceInformation($"LicensesPageViewModel disposed before operation start: {ex.Message}");
+            return;
+        }
         isOperationBusy = true;
         NotifyBusyChanged();
         try { await operation(); }
         finally
         {
             isOperationBusy = false;
-            operationGate.Release();
-            NotifyBusyChanged();
+            try { operationGate.Release(); }
+            catch (ObjectDisposedException ex)
+            {
+                System.Diagnostics.Trace.TraceInformation($"LicensesPageViewModel disposed during operation: {ex.Message}");
+            }
+            if (Volatile.Read(ref disposed) == 0)
+                NotifyBusyChanged();
         }
     }
 
@@ -996,6 +1043,46 @@ public sealed partial class LicensesPageViewModel : ObservableObject
         Message = message;
     }
 
+    public void OpenAvailableDetails(AvailableLicenseRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        if (!ReferenceEquals(SelectedAvailableLicense, row))
+            SelectedAvailableLicense = row;
+        IsAvailableDetailsPaneOpen = true;
+    }
+
+    public void OpenOccupiedDetails(OccupiedLicenseRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        if (!ReferenceEquals(SelectedLicense, row))
+            SelectedLicense = row;
+        IsOccupiedDetailsPaneOpen = true;
+    }
+
+    partial void OnSelectedLicenseChanged(OccupiedLicenseRow? value)
+    {
+        if (value is null)
+            IsOccupiedDetailsPaneOpen = false;
+    }
+
+    partial void OnIsOccupiedDetailsPaneOpenChanged(bool value)
+    {
+        if (value && SelectedLicense is null)
+            IsOccupiedDetailsPaneOpen = false;
+    }
+
+    partial void OnSelectedAvailableLicenseChanged(AvailableLicenseRow? value)
+    {
+        if (value is null)
+            IsAvailableDetailsPaneOpen = false;
+    }
+
+    partial void OnIsAvailableDetailsPaneOpenChanged(bool value)
+    {
+        if (value && SelectedAvailableLicense is null)
+            IsAvailableDetailsPaneOpen = false;
+    }
+
     partial void OnSelectedTabChanged(OneCLicenseTab value)
     {
         OnPropertyChanged(nameof(ConnectionErrors));
@@ -1069,6 +1156,19 @@ public sealed partial class LicensesPageViewModel : ObservableObject
         RefreshScopeCommand.NotifyCanExecuteChanged();
         RefreshAllCommand.NotifyCanExecuteChanged();
         CancelRefreshCommand.NotifyCanExecuteChanged();
+    }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref disposed, 1) != 0) return;
+        var cts = Interlocked.Exchange(ref refreshCts, null);
+        if (cts is not null)
+        {
+            try { cts.Cancel(); }
+            catch (ObjectDisposedException ex) { System.Diagnostics.Trace.TraceInformation($"Refresh CTS already disposed: {ex.Message}"); }
+            cts.Dispose();
+        }
+        operationGate.Dispose();
     }
 }
 
@@ -1358,6 +1458,8 @@ public sealed record AvailableLicenseRow(
 
     private static string OrDash(string? value)
         => string.IsNullOrWhiteSpace(value) ? "-" : value.Trim();
+
+    public override string ToString() => $"{TitleText} · {LicenseKindText} · {SourceText} ({RemainingText}/{TotalText})";
 }
 
 public sealed record OccupiedLicenseRow(
@@ -1586,4 +1688,6 @@ public sealed record OccupiedLicenseRow(
             return $"{prefix}PID {pid}";
         return includePrefix ? "rphost" : "-";
     }
+
+    public override string ToString() => $"{CategoryText} · {OwnerText} · {TargetText} · {LicenseKindText}";
 }

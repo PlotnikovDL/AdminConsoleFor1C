@@ -93,6 +93,15 @@
                         AutomationProperties.AutomationId="BackupsGoToInfobasesButton">
                         <AppBarButton.Icon><ic:FluentIcon Icon="Database" IconSize="Size20" /></AppBarButton.Icon>
                     </AppBarButton>
+                    <AppBarSeparator />
+                    <AppBarToggleButton
+                        Label="Подробности"
+                        IsChecked="{Binding IsActiveDetailsPaneOpen, Mode=TwoWay}"
+                        IsEnabled="{Binding CanToggleDetailsPane}"
+                        ToolTipService.ToolTip="Показать или скрыть панель подробностей выбранной строки (или двойной клик по строке)"
+                        AutomationProperties.AutomationId="BackupsToggleDetailsButton">
+                        <AppBarToggleButton.Icon><ic:FluentIcon Icon="PanelRight" IconSize="Size20" /></AppBarToggleButton.Icon>
+                    </AppBarToggleButton>
                 </CommandBar>
 
                 <!-- SelectorBar -->
@@ -290,11 +299,16 @@
                                 BorderThickness="0"
                                 ItemsSource="{Binding InfobaseRows}"
                                 SelectionChanged="BasesTable_SelectionChanged"
+                                RowDoubleTapped="BasesTable_RowDoubleTapped"
                                 RowContextFlyoutOpening="BasesTable_RowContextFlyoutOpening"
                                 CopyToClipboard="BasesTable_CopyToClipboard"
                                 AutomationProperties.AutomationId="BackupsBasesTable">
                                 <tv:TableView.RowContextFlyout>
                                     <MenuFlyout>
+                                        <MenuFlyoutItem Text="Подробности базы" Click="OpenBaseDetails_Click">
+                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="PanelRight" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutSeparator />
                                         <MenuFlyoutItem Text="Сделать резервную копию…" Click="StartBackup_Click">
                                             <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Play" IconSize="Size16" /></MenuFlyoutItem.Icon>
                                         </MenuFlyoutItem>
@@ -365,7 +379,7 @@
                             BorderThickness="1,0,0,0"
                             BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                             Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
-                            Visibility="{Binding HasSelectedBase, Converter={StaticResource BoolToVisibilityConverter}}"
+                            Visibility="{Binding ShowBaseDetailsPane, Converter={StaticResource BoolToVisibilityConverter}}"
                             AutomationProperties.AutomationId="BackupsBaseDetailsPane">
                             <Grid>
                                 <Grid.RowDefinitions>
@@ -383,10 +397,10 @@
                                         <TextBlock Text="{Binding SelectedBase.NameText}" Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                                         <TextBlock Text="{Binding SelectedBase.ClusterText}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
-                                    <Button Grid.Column="1" Click="RefreshBaseDetails_Click" ToolTipService.ToolTip="Обновить параметры БД из rac" Style="{StaticResource AdminConsoleIconButtonStyle}">
+                                    <Button Grid.Column="1" Click="RefreshBaseDetails_Click" ToolTipService.ToolTip="Обновить параметры БД из rac" AutomationProperties.Name="Обновить параметры базы" Style="{StaticResource AdminConsoleIconButtonStyle}">
                                         <ic:FluentIcon Icon="ArrowClockwise" IconSize="Size16" />
                                     </Button>
-                                    <Button Grid.Column="2" Click="CloseBaseDetails_Click" ToolTipService.ToolTip="Скрыть панель деталей (Esc)" Style="{StaticResource AdminConsoleIconButtonStyle}">
+                                    <Button Grid.Column="2" Click="CloseBaseDetails_Click" ToolTipService.ToolTip="Скрыть панель деталей (Esc)" AutomationProperties.Name="Скрыть панель деталей" Style="{StaticResource AdminConsoleIconButtonStyle}">
                                         <ic:FluentIcon Icon="Dismiss" IconSize="Size16" />
                                     </Button>
                                 </Grid>
@@ -398,7 +412,8 @@
                                             Style="{StaticResource AccentButtonStyle}"
                                             Click="StartBackup_Click"
                                             IsEnabled="{Binding CanStartBackup}"
-                                            AutomationProperties.AutomationId="BackupsDetailStartButton">
+                                            AutomationProperties.AutomationId="BackupsDetailStartButton"
+                                            AutomationProperties.Name="Сделать резервную копию">
                                             <StackPanel Orientation="Horizontal" Spacing="8">
                                                 <ic:FluentIcon Icon="Play" IconSize="Size16" />
                                                 <TextBlock Text="Сделать резервную копию…" />
@@ -410,13 +425,13 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
-                                            <Button HorizontalAlignment="Stretch" Click="RestoreBackup_Click" IsEnabled="{Binding CanRestoreSelectedBase}">
+                                            <Button HorizontalAlignment="Stretch" Click="RestoreBackup_Click" IsEnabled="{Binding CanRestoreSelectedBase}" AutomationProperties.Name="Восстановить из копии">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <ic:FluentIcon Icon="ArrowUndo" IconSize="Size16" />
                                                     <TextBlock Text="Восстановить…" />
                                                 </StackPanel>
                                             </Button>
-                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="OpenHistoryForSelectedBase_Click">
+                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="OpenHistoryForSelectedBase_Click" AutomationProperties.Name="История базы">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <ic:FluentIcon Icon="History" IconSize="Size16" />
                                                     <TextBlock Text="История базы" />
@@ -519,11 +534,16 @@
                                 BorderThickness="0"
                                 ItemsSource="{Binding HistoryRows}"
                                 SelectionChanged="HistoryTable_SelectionChanged"
+                                RowDoubleTapped="HistoryTable_RowDoubleTapped"
                                 RowContextFlyoutOpening="HistoryTable_RowContextFlyoutOpening"
                                 CopyToClipboard="HistoryTable_CopyToClipboard"
                                 AutomationProperties.AutomationId="BackupsHistoryTable">
                                 <tv:TableView.RowContextFlyout>
                                     <MenuFlyout>
+                                        <MenuFlyoutItem Text="Подробности копии" Click="OpenHistoryDetails_Click">
+                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="PanelRight" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutSeparator />
                                         <MenuFlyoutItem Text="Проверить копию" Click="VerifySelectedHistory_Click">
                                             <MenuFlyoutItem.Icon><ic:FluentIcon Icon="ShieldCheckmark" IconSize="Size16" /></MenuFlyoutItem.Icon>
                                         </MenuFlyoutItem>
@@ -584,7 +604,7 @@
                             BorderThickness="1,0,0,0"
                             BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                             Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
-                            Visibility="{Binding HasSelectedHistory, Converter={StaticResource BoolToVisibilityConverter}}"
+                            Visibility="{Binding ShowHistoryDetailsPane, Converter={StaticResource BoolToVisibilityConverter}}"
                             AutomationProperties.AutomationId="BackupsHistoryDetailsPane">
                             <Grid>
                                 <Grid.RowDefinitions>
@@ -601,7 +621,7 @@
                                         <TextBlock Text="{Binding SelectedHistory.InfobaseName}" Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                                         <TextBlock Text="{Binding SelectedHistory.SubtitleText}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
-                                    <Button Grid.Column="1" Click="CloseHistoryDetails_Click" ToolTipService.ToolTip="Скрыть панель деталей (Esc)" Style="{StaticResource AdminConsoleIconButtonStyle}">
+                                    <Button Grid.Column="1" Click="CloseHistoryDetails_Click" ToolTipService.ToolTip="Скрыть панель деталей (Esc)" AutomationProperties.Name="Скрыть панель деталей" Style="{StaticResource AdminConsoleIconButtonStyle}">
                                         <ic:FluentIcon Icon="Dismiss" IconSize="Size16" />
                                     </Button>
                                 </Grid>
@@ -613,13 +633,13 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
-                                            <Button HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" Click="VerifySelectedHistory_Click" IsEnabled="{Binding CanVerifySelectedHistory}">
+                                            <Button HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" Click="VerifySelectedHistory_Click" IsEnabled="{Binding CanVerifySelectedHistory}" AutomationProperties.Name="Проверить копию">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <ic:FluentIcon Icon="ShieldCheckmark" IconSize="Size16" />
                                                     <TextBlock Text="Проверить копию" />
                                                 </StackPanel>
                                             </Button>
-                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="RestoreFromSelectedHistory_Click" IsEnabled="{Binding CanRestoreSelectedBase}">
+                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="RestoreFromSelectedHistory_Click" IsEnabled="{Binding CanRestoreSelectedBase}" AutomationProperties.Name="Восстановить из копии">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <ic:FluentIcon Icon="ArrowUndo" IconSize="Size16" />
                                                     <TextBlock Text="Восстановить…" />
@@ -632,13 +652,13 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
-                                            <Button HorizontalAlignment="Stretch" Click="OpenHistoryFolder_Click" IsEnabled="{Binding CanOpenSelectedHistoryFolder}">
+                                            <Button HorizontalAlignment="Stretch" Click="OpenHistoryFolder_Click" IsEnabled="{Binding CanOpenSelectedHistoryFolder}" AutomationProperties.Name="Открыть папку">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <ic:FluentIcon Icon="FolderOpen" IconSize="Size16" />
                                                     <TextBlock Text="Открыть папку" />
                                                 </StackPanel>
                                             </Button>
-                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="DeleteSelectedHistory_Click">
+                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="DeleteSelectedHistory_Click" AutomationProperties.Name="Удалить запись">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <ic:FluentIcon Icon="Delete" IconSize="Size16" />
                                                     <TextBlock Text="Удалить запись" />
@@ -687,7 +707,7 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <TextBlock Text="Журнал (пароли скрыты)" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                                    <Button Grid.Column="1" Click="CopySelectedHistoryLog_Click" Style="{StaticResource AdminConsoleIconButtonStyle}" ToolTipService.ToolTip="Копировать журнал">
+                                                    <Button Grid.Column="1" Click="CopySelectedHistoryLog_Click" Style="{StaticResource AdminConsoleIconButtonStyle}" ToolTipService.ToolTip="Копировать журнал" AutomationProperties.Name="Копировать журнал">
                                                         <ic:FluentIcon Icon="Copy" IconSize="Size16" />
                                                     </Button>
                                                 </Grid>
@@ -849,7 +869,7 @@
                         </toolkit:SettingsCard>
 
                         <StackPanel Margin="0,12,0,0" Orientation="Horizontal" Spacing="10">
-                            <Button Style="{StaticResource AccentButtonStyle}" Click="SaveBackupSettings_Click" AutomationProperties.AutomationId="BackupsSaveSettingsButton">
+                            <Button Style="{StaticResource AccentButtonStyle}" Click="SaveBackupSettings_Click" AutomationProperties.AutomationId="BackupsSaveSettingsButton" AutomationProperties.Name="Сохранить настройки бэкапов">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <ic:FluentIcon Icon="Save" IconSize="Size16" />
                                     <TextBlock Text="Сохранить настройки бэкапов" />

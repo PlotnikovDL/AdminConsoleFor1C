@@ -768,10 +768,17 @@ async Task QuickFiltersAndDetailsSessionRefreshAsync()
     Require(vm.Sessions.Count == 2, $"Expected 2 blocked sessions, got {vm.Sessions.Count}");
     vm.ClearQuickFilters();
 
-    // DetailsSession refreshes in place by SessionKey and clears when gone.
+    // DetailsSession stays closed on PrimarySelectedSession alone, opens via IsDetailsPaneOpen, refreshes in place and clears when gone.
     var desRow = vm.Sessions.Single(r => r.IsDesigner);
     Require(desRow.ApplicationTone == TableCellTone.Accent && desRow.BlockedByDbmsTone == TableCellTone.Critical, "Unexpected designer/blocked tones");
     Require(desRow.BuildSummaryText().Contains("Dev"), "Summary text missing user");
+    vm.PrimarySelectedSession = desRow;
+    Require(!vm.HasDetailsSession && !vm.IsDetailsPaneOpen && vm.CanToggleDetailsPane, "Selecting a session must enable Details toggle without opening pane");
+    vm.IsDetailsPaneOpen = true;
+    Require(vm.DetailsSession?.SessionKey == desRow.SessionKey && vm.HasDetailsSession && vm.IsDetailsPaneOpen, "Toggling IsDetailsPaneOpen on must open details for PrimarySelectedSession");
+    vm.IsDetailsPaneOpen = false;
+    Require(vm.DetailsSession is null && !vm.HasDetailsSession && vm.PrimarySelectedSession?.SessionKey == desRow.SessionKey, "Closing pane must keep PrimarySelectedSession");
+
     vm.DetailsSession = desRow;
     var sDesUpdated = sDes with { MemoryCurrent = 4096 };
     client.NextRead = () => new([Cluster("c1", "C1", [Base("base-1", "B1")], [sThin, sDesUpdated])], DateTimeOffset.Now);

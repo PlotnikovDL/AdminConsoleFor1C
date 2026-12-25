@@ -58,6 +58,8 @@ public sealed class JsonOneCServerConnectionStore(string path, Action<string>? o
         return profiles;
     }
 
+    private static readonly JsonSerializerOptions WriteIndentedOptions = new() { WriteIndented = true };
+
     public async Task SaveAsync(IReadOnlyList<OneCServerConnectionProfile> profiles, CancellationToken cancellationToken = default)
     {
         foreach (var profile in profiles) profile.Validate();
@@ -70,8 +72,7 @@ public sealed class JsonOneCServerConnectionStore(string path, Action<string>? o
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(profiles,
-                new JsonSerializerOptions { WriteIndented = true }), cancellationToken);
+            await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(profiles, WriteIndentedOptions), cancellationToken);
             if (hadSkippedProfilesOnLoad && File.Exists(path))
             {
                 try { File.Copy(path, path + ".bak", overwrite: true); }

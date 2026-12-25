@@ -20,6 +20,9 @@ public sealed class InfobaseClientTests
         _ => args.Contains("create") ? $"infobase : {DatabaseId}\n" : ""
     };
 
+    private static readonly string[] ClusterListCommand = ["cluster", "list"];
+    private static readonly string[] AgentVersionCommand = ["agent", "version"];
+
     [Fact]
     public async Task CreatesOnExplicitRemoteProfileAndClusterWithExactArguments()
     {
@@ -32,7 +35,7 @@ public sealed class InfobaseClientTests
         var session = Assert.Single(factory.Sessions);
         Assert.True(session.Disposed);
         Assert.Equal(3, session.Commands.Count);
-        Assert.Equal(new[] { "cluster", "list" }, session.Commands[0]);
+        Assert.Equal(ClusterListCommand, session.Commands[0]);
         Assert.DoesNotContain(session.Commands, c => c[0] == "agent");
         var command = session.Commands.Last();
         Assert.Contains("--cluster=" + ClusterId, command);
@@ -81,7 +84,7 @@ public sealed class InfobaseClientTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => new RacInfobaseClient(factory)
             .ReadAsync(Profile() with { RasMode = OneCRasConnectionMode.RemoteServer }, null));
         var session = Assert.Single(factory.Sessions);
-        Assert.Equal(new[] { "agent", "version" }, Assert.Single(session.Commands));
+        Assert.Equal(AgentVersionCommand, Assert.Single(session.Commands));
         Assert.True(session.Disposed);
     }
 
@@ -255,7 +258,101 @@ public sealed class InfobaseClientTests
 
         var clusters = await new RacInfobaseClient(factory).ReadAsync(profile, null);
         Assert.Single(clusters);
-        Assert.Equal(new[] { "cluster", "list" }, Assert.Single(factory.Sessions).Commands[0]);
+        Assert.Equal(ClusterListCommand, Assert.Single(factory.Sessions).Commands[0]);
+    }
+
+    [Fact]
+    public async Task ReadInfoBatchUsesSingleSessionAndSkipsUnauthorizedInfobase()
+    {
+        const string BaseA = "11111111-1111-1111-1111-111111111111";
+        const string BaseB = "22222222-2222-2222-2222-222222222222";
+        var profile = Profile("8.5.1.1529") with { RasMode = OneCRasConnectionMode.RemoteServer };
+        var factory = new FakeFactory(args =>
+        {
+            if (args[0] == "agent") return "version : 8.5.1.1529";
+            if (args.Contains($"--infobase={BaseA}"))
+            {
+                return $"""
+                    infobase : {BaseA}
+                    name : Alpha
+                    dbms : MSSQLServer
+                    db-server : sql.local
+                    db-name : AlphaDb
+                    sessions-deny : on
+                    scheduled-jobs-deny : off
+                    """;
+            }
+            if (args.Contains($"--infobase={BaseB}"))
+                throw new InvalidOperationException("Аутентификация не выполнена");
+            return Response(args);
+        });
+
+        var client = new RacInfobaseClient(factory);
+        var targets = new OneCInfobaseTarget[]
+        {
+            new(profile.Id, Cluster.Uuid, BaseA, "Alpha"),
+            new(profile.Id, Cluster.Uuid, BaseB, "Beta")
+        };
+
+        var batch = await client.ReadInfoBatchAsync(profile, targets, "cluster-secret", maxConcurrency: 2);
+
+        Assert.Single(factory.Sessions);
+        Assert.Equal(1, factory.Sessions[0].Commands.Count(c => c[0] == "agent"));
+        Assert.True(batch.TryGetValue(BaseA, out var alpha));
+        Assert.True(alpha.HasDetailedInfo);
+        Assert.True(alpha.AreSessionsDenied);
+        Assert.Equal("MSSQLServer", alpha.Dbms);
+        Assert.False(batch.ContainsKey(BaseB));
+    }
+
+    [Fact]
+    public async Task ReadInfoBatchStreamsProgressivelyAndStopsAfterConsecutiveTransportFailures()
+    {
+        const string BaseA = "11111111-1111-1111-1111-111111111111";
+        const string BaseB = "22222222-2222-2222-2222-222222222222";
+        const string BaseC = "33333333-3333-3333-3333-333333333333";
+        const string BaseD = "44444444-4444-4444-4444-444444444444";
+        var profile = Profile("8.5.1.1529");
+        var queried = new List<string>();
+        var factory = new FakeFactory(args =>
+        {
+            var idArg = args.FirstOrDefault(a => a.StartsWith("--infobase=", StringComparison.Ordinal));
+            if (idArg is not null) queried.Add(idArg);
+            if (idArg == $"--infobase={BaseA}")
+            {
+                return $"""
+                    infobase : {BaseA}
+                    name : Alpha
+                    dbms : MSSQLServer
+                    scheduled-jobs-deny : on
+                    """;
+            }
+            if (idArg is $"--infobase={BaseB}" or $"--infobase={BaseC}")
+                throw new RacCommandFailedException(-1, "Команда rac.exe завершилась с кодом -1 без сообщения.", hasDiagnosticOutput: false, isTransportFailure: false);
+            return Response(args);
+        });
+
+        var streamed = new List<string>();
+        var client = new RacInfobaseClient(factory);
+        var targets = new OneCInfobaseTarget[]
+        {
+            new(profile.Id, Cluster.Uuid, BaseA, "Alpha"),
+            new(profile.Id, Cluster.Uuid, BaseB, "Beta"),
+            new(profile.Id, Cluster.Uuid, BaseC, "Gamma"),
+            new(profile.Id, Cluster.Uuid, BaseD, "Delta")
+        };
+
+        var batch = await client.ReadInfoBatchAsync(
+            profile,
+            targets,
+            null,
+            maxConcurrency: 1,
+            onItemLoaded: item => streamed.Add(item.Uuid));
+
+        Assert.Single(batch);
+        Assert.Equal([BaseA], streamed);
+        // Must stop after 2 consecutive silent/transport failures (BaseB, BaseC) and NOT query BaseD.
+        Assert.Equal([$"--infobase={BaseA}", $"--infobase={BaseB}", $"--infobase={BaseC}"], queried);
     }
 
     private sealed class FakeFactory(Func<IReadOnlyList<string>, string> response, bool throwOnDispose = false) : IOneCRasSessionFactory

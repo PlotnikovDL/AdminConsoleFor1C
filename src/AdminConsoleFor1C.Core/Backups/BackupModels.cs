@@ -164,7 +164,7 @@ public sealed record BackupHistoryEntry
     public long TotalSizeBytes => Artifacts.Sum(static a => a.SizeBytes ?? 0L);
 
     [JsonIgnore]
-    public string PrimaryArtifactPath => Artifacts.FirstOrDefault()?.FilePath ?? string.Empty;
+    public string PrimaryArtifactPath => Artifacts.Count > 0 ? Artifacts[0].FilePath : string.Empty;
 }
 
 public sealed record BackupPreflightCheckItem(string Title, bool Passed, bool IsWarning, string Detail);

@@ -8,7 +8,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace AdminConsoleFor1C.App.Dialogs;
 
-public sealed partial class PrepareInfobaseUpdateDialog : ContentDialog
+public sealed partial class PrepareInfobaseUpdateDialog : ContentDialog, IDisposable
 {
     private readonly InfobasesPageViewModel owner;
     private readonly BackupsPageViewModel backupsVm;
@@ -46,8 +46,7 @@ public sealed partial class PrepareInfobaseUpdateDialog : ContentDialog
         {
             InlineAuthPassword.Password = string.Empty;
             BackupDbPasswordBox.Password = string.Empty;
-            inlineBackupCts?.Dispose();
-            inlineBackupCts = null;
+            Dispose();
         };
         Loaded += async (_, _) => await RefreshAllAsync();
     }
@@ -516,5 +515,11 @@ public sealed partial class PrepareInfobaseUpdateDialog : ContentDialog
     private void Dialog_Closing(ContentDialog sender, ContentDialogClosingEventArgs args)
     {
         args.Cancel = isBusy;
+    }
+
+    public void Dispose()
+    {
+        var cts = Interlocked.Exchange(ref inlineBackupCts, null);
+        cts?.Dispose();
     }
 }

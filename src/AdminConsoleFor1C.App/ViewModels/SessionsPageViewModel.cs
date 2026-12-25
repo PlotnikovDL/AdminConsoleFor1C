@@ -9,7 +9,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace AdminConsoleFor1C.App.ViewModels;
 
-public sealed partial class SessionsPageViewModel : ObservableObject
+public sealed partial class SessionsPageViewModel : ObservableObject, IDisposable
 {
     private readonly IOneCServerSessionClient client;
     private readonly OneCServerSessionInventoryReader reader;
@@ -25,6 +25,7 @@ public sealed partial class SessionsPageViewModel : ObservableObject
     private bool updatingQuickFilters;
     private int pendingTotal;
     private int pendingCompleted;
+    private int disposed;
 
     public SessionsPageViewModel(
         IOneCServerSessionClient client,
@@ -76,8 +77,14 @@ public sealed partial class SessionsPageViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDetailsSession))]
+    [NotifyPropertyChangedFor(nameof(IsDetailsPaneOpen))]
+    [NotifyPropertyChangedFor(nameof(CanToggleDetailsPane))]
     [NotifyPropertyChangedFor(nameof(CanTerminateDetailsSession))]
     public partial ServerSessionRow? DetailsSession { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanToggleDetailsPane))]
+    public partial ServerSessionRow? PrimarySelectedSession { get; set; }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasActiveQuickFilters))]
     public partial bool FilterDesignerOnly { get; set; }
@@ -101,6 +108,22 @@ public sealed partial class SessionsPageViewModel : ObservableObject
     public string HibernateFilterLabel => HibernateCount > 0 ? $"Спящие ({HibernateCount})" : "Спящие";
     public bool HasActiveQuickFilters => FilterDesignerOnly || FilterBackgroundJobsOnly || FilterBlockedOnly || FilterHibernateOnly;
     public bool HasDetailsSession => DetailsSession is not null;
+    public bool CanToggleDetailsPane => HasDetailsSession || PrimarySelectedSession is not null;
+    public bool IsDetailsPaneOpen
+    {
+        get => HasDetailsSession;
+        set
+        {
+            if (!value)
+            {
+                DetailsSession = null;
+            }
+            else if (DetailsSession is null && PrimarySelectedSession is { } row)
+            {
+                DetailsSession = row;
+            }
+        }
+    }
     public bool CanTerminateDetailsSession => CanEdit && DetailsSession is { } row && !HasPatchWarningFor([row]);
 
     public ServerConnectionFilter? ConnectionFilter
@@ -221,21 +244,40 @@ public sealed partial class SessionsPageViewModel : ObservableObject
 
     public async Task WaitForIdleAsync()
     {
-        await operationGate.WaitAsync();
-        operationGate.Release();
+        if (Volatile.Read(ref disposed) != 0) return;
+        try
+        {
+            await operationGate.WaitAsync();
+            operationGate.Release();
+        }
+        catch (ObjectDisposedException ex)
+        {
+            System.Diagnostics.Trace.TraceInformation($"SessionsPageViewModel disposed while waiting for idle: {ex.Message}");
+        }
     }
 
     private async Task RunOperationAsync(Func<Task> operation)
     {
-        await operationGate.WaitAsync();
+        if (Volatile.Read(ref disposed) != 0) return;
+        try { await operationGate.WaitAsync(); }
+        catch (ObjectDisposedException ex)
+        {
+            System.Diagnostics.Trace.TraceInformation($"SessionsPageViewModel disposed before operation start: {ex.Message}");
+            return;
+        }
         isOperationBusy = true;
         NotifyBusyChanged();
         try { await operation(); }
         finally
         {
             isOperationBusy = false;
-            operationGate.Release();
-            NotifyBusyChanged();
+            try { operationGate.Release(); }
+            catch (ObjectDisposedException ex)
+            {
+                System.Diagnostics.Trace.TraceInformation($"SessionsPageViewModel disposed during operation: {ex.Message}");
+            }
+            if (Volatile.Read(ref disposed) == 0)
+                NotifyBusyChanged();
         }
     }
 
@@ -762,5 +804,18 @@ public sealed partial class SessionsPageViewModel : ObservableObject
         RefreshAllCommand.NotifyCanExecuteChanged();
         RefreshScopeCommand.NotifyCanExecuteChanged();
         CancelRefreshCommand.NotifyCanExecuteChanged();
+    }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref disposed, 1) != 0) return;
+        var cts = Interlocked.Exchange(ref refreshCts, null);
+        if (cts is not null)
+        {
+            try { cts.Cancel(); }
+            catch (ObjectDisposedException ex) { System.Diagnostics.Trace.TraceInformation($"Refresh CTS already disposed: {ex.Message}"); }
+            cts.Dispose();
+        }
+        operationGate.Dispose();
     }
 }

@@ -38,7 +38,7 @@ public sealed partial class BackupRestoreDialog : ContentDialog
         if (initialTarget is not null)
         {
             TargetBaseComboBox.SelectedItem = this.targets.FirstOrDefault(t => t.InfobaseKey == initialTarget.InfobaseKey)
-                ?? this.targets.FirstOrDefault();
+                ?? (this.targets.Count > 0 ? this.targets[0] : null);
         }
         else
         {

@@ -14,6 +14,9 @@ public sealed class ServerSessionClientTests
     private static OneCSessionTarget Target(OneCServerConnectionProfile profile) => new(profile.Id, Cluster,
         OneCSessionInfo.FromProperties(OneCRacOutputParser.ParseObjects(SessionOutput())[0]));
 
+    private static readonly string[] ClusterListCommand = ["cluster", "list"];
+    private static readonly string[] AgentVersionCommand = ["agent", "version"];
+
     [Fact]
     public async Task KeepsConcurrentConnectionsOnTheirOwnPlatformAndClosesEachBridge()
     {
@@ -25,7 +28,7 @@ public sealed class ServerSessionClientTests
         Assert.All(snapshots, snapshot => Assert.Single(Assert.Single(snapshot.Clusters).Sessions));
         Assert.Equal(profiles.Select(p => p.PlatformDirectory), factory.Opened.Select(p => p.PlatformDirectory));
         Assert.All(factory.Sessions, session => Assert.True(session.Disposed));
-        Assert.All(factory.Sessions, session => Assert.Equal(new[] { "cluster", "list" }, session.Commands[0]));
+        Assert.All(factory.Sessions, session => Assert.Equal(ClusterListCommand, session.Commands[0]));
         Assert.All(factory.Sessions, session => Assert.DoesNotContain(session.Commands, args => args[0] == "agent"));
         Assert.All(factory.Sessions, session => Assert.Contains(session.Commands, args => args.Contains("--cluster-user=Admin")));
     }
@@ -57,7 +60,7 @@ public sealed class ServerSessionClientTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => new RacServerSessionClient(factory)
             .ReadAsync(Profile() with { RasMode = OneCRasConnectionMode.RemoteServer }, null));
         var session = Assert.Single(factory.Sessions);
-        Assert.Equal(new[] { "agent", "version" }, Assert.Single(session.Commands));
+        Assert.Equal(AgentVersionCommand, Assert.Single(session.Commands));
         Assert.True(session.Disposed);
     }
 
@@ -72,7 +75,7 @@ public sealed class ServerSessionClientTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => new RacServerSessionClient(factory)
             .TerminateAsync(profile, null, [Target(profile)], "Stop"));
         var session = Assert.Single(factory.Sessions);
-        Assert.Equal(new[] { "agent", "version" }, Assert.Single(session.Commands));
+        Assert.Equal(AgentVersionCommand, Assert.Single(session.Commands));
         Assert.True(session.Disposed);
     }
 

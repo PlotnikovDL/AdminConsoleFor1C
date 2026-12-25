@@ -146,6 +146,8 @@ public sealed class DpapiOneCCredentialStore(string filePath, Action<string>? on
         }
     }
 
+    private static readonly JsonSerializerOptions WriteIndentedOptions = new() { WriteIndented = true };
+
     private void PersistMapLocked(Dictionary<string, string> map)
     {
         if (map.Count == 0)
@@ -161,7 +163,7 @@ public sealed class DpapiOneCCredentialStore(string filePath, Action<string>? on
         var tempPath = filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            var json = JsonSerializer.Serialize(map, new JsonSerializerOptions { WriteIndented = true });
+            var json = JsonSerializer.Serialize(map, WriteIndentedOptions);
             File.WriteAllText(tempPath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             File.Move(tempPath, filePath, overwrite: true);
         }

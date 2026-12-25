@@ -79,7 +79,7 @@ public sealed partial class ServiceRegistrationViewModel : ObservableObject
             ServiceKindIndex = !string.IsNullOrWhiteSpace(selectedPath)
                 && selectedPath.EndsWith("\\ras.exe", StringComparison.OrdinalIgnoreCase)
                 ? 1 : 0;
-            ExecutablePath = selectedPath ?? ExecutablePaths.FirstOrDefault() ?? string.Empty;
+            ExecutablePath = selectedPath ?? (ExecutablePaths.Count > 0 ? ExecutablePaths[0] : string.Empty);
             ChangeAccount = true;
             InitializeFreePorts();
         }

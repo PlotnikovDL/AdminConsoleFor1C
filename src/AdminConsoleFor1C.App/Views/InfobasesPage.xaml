@@ -111,6 +111,14 @@
                         <AppBarButton.Icon><ic:FluentIcon Icon="Delete" IconSize="Size20" /></AppBarButton.Icon>
                     </AppBarButton>
                     <AppBarSeparator />
+                    <AppBarToggleButton
+                        Label="Подробности"
+                        IsChecked="{Binding IsDetailsPaneOpen, Mode=TwoWay}"
+                        IsEnabled="{Binding HasSelectedInfobase}"
+                        ToolTipService.ToolTip="Показать или скрыть панель подробностей выбранной базы (или двойной клик по строке)"
+                        AutomationProperties.AutomationId="InfobasesToggleDetailsButton">
+                        <AppBarToggleButton.Icon><ic:FluentIcon Icon="PanelRight" IconSize="Size20" /></AppBarToggleButton.Icon>
+                    </AppBarToggleButton>
                     <AppBarButton Label="Колонки" ToolTipService.ToolTip="Выбрать видимые колонки таблицы" AutomationProperties.AutomationId="InfobasesColumnsButton">
                         <AppBarButton.Icon><ic:FluentIcon Icon="TableSettings" IconSize="Size20" /></AppBarButton.Icon>
                         <AppBarButton.Flyout>
@@ -172,6 +180,7 @@
                             BorderThickness="0"
                             ItemsSource="{Binding Infobases}"
                             SelectionChanged="InfobasesTable_SelectionChanged"
+                            RowDoubleTapped="InfobasesTable_RowDoubleTapped"
                             RowContextFlyoutOpening="InfobasesTable_RowContextFlyoutOpening"
                             CopyToClipboard="InfobasesTable_CopyToClipboard"
                             AutomationProperties.AutomationId="InfobasesList">
@@ -215,6 +224,10 @@
                             </tv:TableView.Columns>
                             <tv:TableView.RowContextFlyout>
                                 <MenuFlyout>
+                                    <MenuFlyoutItem Text="Подробности базы" Click="OpenDetails_Click">
+                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="PanelRight" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutSeparator />
                                     <MenuFlyoutSubItem Text="Открыть в 1С">
                                         <MenuFlyoutSubItem.Icon><ic:FluentIcon Icon="Play" IconSize="Size16" /></MenuFlyoutSubItem.Icon>
                                         <MenuFlyoutItem Text="1С:Предприятие (тонкий клиент)" Click="LaunchThinClient_Click" />
@@ -267,7 +280,7 @@
                         BorderThickness="1,0,0,0"
                         BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                         Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
-                        Visibility="{Binding HasSelectedInfobase, Converter={StaticResource BoolToVisibilityConverter}}"
+                        Visibility="{Binding ShowDetailsPane, Converter={StaticResource BoolToVisibilityConverter}}"
                         AutomationProperties.AutomationId="InfobaseDetailsPane">
                         <Grid>
                             <Grid.RowDefinitions>
@@ -285,10 +298,10 @@
                                     <TextBlock Text="{Binding SelectedInfobase.NameText}" Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding SelectedInfobase.NameText}" />
                                     <TextBlock Text="{Binding SelectedInfobase.ClusterText}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
-                                <Button Grid.Column="1" Click="RefreshDetails_Click" ToolTipService.ToolTip="Обновить сведения (rac infobase info)" Style="{StaticResource AdminConsoleIconButtonStyle}" Padding="6">
+                                <Button Grid.Column="1" Click="RefreshDetails_Click" ToolTipService.ToolTip="Обновить сведения (rac infobase info)" AutomationProperties.Name="Обновить сведения базы" Style="{StaticResource AdminConsoleIconButtonStyle}" Padding="6">
                                     <ic:FluentIcon Icon="ArrowClockwise" IconSize="Size16" />
                                 </Button>
-                                <Button Grid.Column="2" Click="CloseDetails_Click" ToolTipService.ToolTip="Скрыть панель деталей (Esc)" Style="{StaticResource AdminConsoleIconButtonStyle}" Padding="6">
+                                <Button Grid.Column="2" Click="CloseDetails_Click" ToolTipService.ToolTip="Скрыть панель деталей (Esc)" AutomationProperties.Name="Скрыть панель деталей" Style="{StaticResource AdminConsoleIconButtonStyle}" Padding="6">
                                     <ic:FluentIcon Icon="Dismiss" IconSize="Size16" />
                                 </Button>
                             </Grid>
@@ -305,7 +318,7 @@
                                     </StackPanel>
 
                                     <StackPanel Spacing="8">
-                                        <Button x:Name="DetailsPrepareUpdateButton" HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" Click="PrepareUpdate_Click" IsEnabled="{Binding CanMutateSelectedInfobase}" AutomationProperties.AutomationId="DetailsPrepareInfobaseUpdate">
+                                        <Button x:Name="DetailsPrepareUpdateButton" HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" Click="PrepareUpdate_Click" IsEnabled="{Binding CanMutateSelectedInfobase}" AutomationProperties.AutomationId="DetailsPrepareInfobaseUpdate" AutomationProperties.Name="Подготовить к обновлению">
                                             <StackPanel Orientation="Horizontal" Spacing="8">
                                                 <ic:FluentIcon Icon="LockClosed" IconSize="Size16" />
                                                 <TextBlock Text="Подготовить к обновлению…" />
@@ -316,13 +329,13 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
-                                            <Button HorizontalAlignment="Stretch" Click="BackupInfobase_Click" AutomationProperties.AutomationId="DetailsBackupInfobase">
+                                            <Button HorizontalAlignment="Stretch" Click="BackupInfobase_Click" AutomationProperties.AutomationId="DetailsBackupInfobase" AutomationProperties.Name="Резервная копия">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <ic:FluentIcon Icon="Save" IconSize="Size16" />
                                                     <TextBlock Text="Резервная копия…" TextTrimming="CharacterEllipsis" />
                                                 </StackPanel>
                                             </Button>
-                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="RestoreInfobase_Click" AutomationProperties.AutomationId="DetailsRestoreInfobase">
+                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="RestoreInfobase_Click" AutomationProperties.AutomationId="DetailsRestoreInfobase" AutomationProperties.Name="Восстановить">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <ic:FluentIcon Icon="ArrowUndo" IconSize="Size16" />
                                                     <TextBlock Text="Восстановить…" TextTrimming="CharacterEllipsis" />
@@ -334,7 +347,7 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
-                                            <DropDownButton HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" AutomationProperties.AutomationId="DetailsLaunchInfobase">
+                                            <DropDownButton HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" AutomationProperties.AutomationId="DetailsLaunchInfobase" AutomationProperties.Name="Открыть в 1С">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <ic:FluentIcon Icon="Play" IconSize="Size16" />
                                                     <TextBlock Text="Открыть в 1С" />
@@ -347,7 +360,7 @@
                                                     </MenuFlyout>
                                                 </DropDownButton.Flyout>
                                             </DropDownButton>
-                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="CopyConnectionString_Click" ToolTipService.ToolTip="Копировать строку подключения (Srvr/Ref)" AutomationProperties.AutomationId="DetailsCopyConnectionString">
+                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="CopyConnectionString_Click" ToolTipService.ToolTip="Копировать строку подключения (Srvr/Ref)" AutomationProperties.AutomationId="DetailsCopyConnectionString" AutomationProperties.Name="Копировать строку подключения Srvr/Ref">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <ic:FluentIcon Icon="Copy" IconSize="Size16" />
                                                     <TextBlock Text="Строка Srvr/Ref" TextTrimming="CharacterEllipsis" />
@@ -359,13 +372,13 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
-                                            <Button HorizontalAlignment="Stretch" Click="EditInfobase_Click" IsEnabled="{Binding CanMutateSelectedInfobase}" AutomationProperties.AutomationId="DetailsEditInfobase">
+                                            <Button HorizontalAlignment="Stretch" Click="EditInfobase_Click" IsEnabled="{Binding CanMutateSelectedInfobase}" AutomationProperties.AutomationId="DetailsEditInfobase" AutomationProperties.Name="Изменить параметры базы">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <ic:FluentIcon Icon="Edit" IconSize="Size16" />
                                                     <TextBlock Text="Изменить…" />
                                                 </StackPanel>
                                             </Button>
-                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="MigrateInfobase_Click" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="DetailsMigrateInfobase">
+                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="MigrateInfobase_Click" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="DetailsMigrateInfobase" AutomationProperties.Name="Перенести базу">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <ic:FluentIcon Icon="ArrowSwap" IconSize="Size16" />
                                                     <TextBlock Text="Перенести…" />
@@ -377,13 +390,13 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
-                                            <Button HorizontalAlignment="Stretch" Click="OpenInfobaseSessions_Click">
+                                            <Button HorizontalAlignment="Stretch" Click="OpenInfobaseSessions_Click" AutomationProperties.Name="Сеансы базы">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <ic:FluentIcon Icon="People" IconSize="Size16" />
                                                     <TextBlock Text="Сеансы базы" />
                                                 </StackPanel>
                                             </Button>
-                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="DropInfobase_Click" IsEnabled="{Binding CanMutateSelectedInfobase}">
+                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="DropInfobase_Click" IsEnabled="{Binding CanMutateSelectedInfobase}" AutomationProperties.Name="Удалить базу">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <ic:FluentIcon Icon="Delete" IconSize="Size16" />
                                                     <TextBlock Text="Удалить…" />

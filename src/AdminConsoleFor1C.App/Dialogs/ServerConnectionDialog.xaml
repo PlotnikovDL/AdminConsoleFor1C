@@ -207,6 +207,7 @@
             <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                 <Button
                     AutomationProperties.AutomationId="TestServerConnection"
+                    AutomationProperties.Name="Проверить подключение"
                     Click="TestConnection_Click"
                     IsEnabled="{Binding CanTest}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
