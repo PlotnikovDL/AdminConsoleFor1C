@@ -6,25 +6,35 @@
 
 [![Latest release](https://img.shields.io/github/v/release/PlotnikovDL/AdminConsoleFor1C)](https://github.com/PlotnikovDL/AdminConsoleFor1C/releases/latest)
 [![MIT License](https://img.shields.io/github/license/PlotnikovDL/AdminConsoleFor1C)](LICENSE)
-[![CI](https://github.com/PlotnikovDL/AdminConsoleFor1C/actions/workflows/ci.yml/badge.svg)](https://github.com/PlotnikovDL/AdminConsoleFor1C/actions/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/PlotnikovDL/AdminConsoleFor1C/ci.yml?label=CI)](https://github.com/PlotnikovDL/AdminConsoleFor1C/actions/workflows/ci.yml)
 [![WinGet](https://img.shields.io/winget/v/PlotnikovDL.AdminConsoleFor1C)](https://github.com/microsoft/winget-pkgs/pulls?q=is%3Apr+PlotnikovDL.AdminConsoleFor1C)
 
-Free, independent, open-source (MIT) alternative to the built-in **1C:Enterprise** server administration MMC snap-in (`1CV8 Servers.msc` / `radmin.dll`) for Windows 10/11 and Windows Server, built with WinUI 3. It provides a native desktop RAS/RAC GUI to manage Windows services, processes, clusters, infobases, backups, sessions, and licenses across multiple 1C **8.3 and 8.5** servers (Windows and Linux, including over VPN) in a single window - without re-registering `RegMSC.cmd`.
+A single native Windows desktop console for managing **1C:Enterprise 8.3 and 8.5** servers across Windows and Linux. View clusters, infobases, scheduled backups, active user sessions, license balances, local Windows services, and server resource usage in one window - without re-registering the built-in MMC snap-in between platform versions.
 
-> **UI language:** Russian only (the Inno Setup installer supports both Russian and English).
-> **Disclaimer:** Not affiliated with 1C Company and not the commercial "1C:Administration Center" ("1С:Центр администрирования") included in the 1C Corporate Toolset (КИП).
+> **UI language:** Russian UI only (the Inno Setup installer supports both Russian and English).
+> **Disclaimer:** Independent free open-source project (`AdminConsoleFor1C`, MIT). Not affiliated with 1C Company and not the commercial "1C:Administration Center" ("1С:Центр администрирования") included in the 1C Corporate Toolset (КИП).
 
 Current release: **[1.5.0](https://github.com/PlotnikovDL/AdminConsoleFor1C/releases/tag/v1.5.0)** ([Russian release notes](docs/releases/1.5.0.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/sessions-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/sessions.png">
-  <img alt="1C:Enterprise sessions across 8.3 and 8.5 servers in light and dark themes" src="docs/screenshots/sessions.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/backups-jobs-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/backups-jobs.png">
+  <img alt="AdminConsoleFor1C scheduled backups workspace in light and dark themes" src="docs/screenshots/backups-jobs.png">
 </picture>
+
+## Why teams use AdminConsoleFor1C
+
+| Operational challenge | How AdminConsoleFor1C helps |
+|---|---|
+| **Mixed `8.3` and `8.5` servers on Windows and Linux** | Manage production Linux clusters, Windows hosts, staging `8.5` servers, and VPN branch offices in one window without `RegMSC.cmd` |
+| **Unattended nightly backups and disk safety** | Run hot MS SQL Server / PostgreSQL backups and `.dt` exports on a Windows Task Scheduler schedule (even after server reboot without user logon), with automatic integrity verification and retention cleanup |
+| **Stress-free 1C configuration updates** | One guided "Prepare for update" dialog locks new logins and background jobs, warns and disconnects active sessions, and takes a safety backup before you launch Designer |
+| **Unexpected license shortages or expiring keys** | Track `Total / Occupied / Remaining` seats across software `.lic` pools, HASP hardware keys, and remote servers, with early expiration alerts and per-user breakdown |
+| **Sudden slowdowns and DBMS locks** | Spot blocking user sessions, high-memory worker processes, and stopped Windows services in seconds |
 
 ## Quick install
 
-Install via WinGet (`1.5.0` submitted in [microsoft/winget-pkgs#517539](https://github.com/microsoft/winget-pkgs/pull/517539), `1.4.0` is published via [microsoft/winget-pkgs#510579](https://github.com/microsoft/winget-pkgs/pull/510579)):
+Install via **WinGet** (`1.5.0` submitted in [microsoft/winget-pkgs#517539](https://github.com/microsoft/winget-pkgs/pull/517539), `1.4.0` published via [microsoft/winget-pkgs#510579](https://github.com/microsoft/winget-pkgs/pull/510579)):
 
 ```powershell
 winget install --id PlotnikovDL.AdminConsoleFor1C --exact
@@ -34,45 +44,43 @@ Or download directly from [GitHub Releases](https://github.com/PlotnikovDL/Admin
 - **Installer (Inno Setup):** `AdminConsoleFor1C-1.5.0-win-x64-setup.exe` (`53.48 MB` + `.sha256`).
 - **Portable ZIP:** `AdminConsoleFor1C-1.5.0-win-x64-portable.zip` (`75.23 MB` + `.sha256`).
 
-## Key facts
+Runs on **Windows 10/11 and Windows Server (`x64`)**. Self-contained `.NET` and Windows App SDK runtime is bundled; no JVM or extra servers are required. Standard 1C platform administration tools (`rac`/`ras`) installed on the admin workstation are used to communicate with 1C clusters.
 
-| Item | Value |
+## Feature tour (Russian UI only)
+
+| Scheduled backups & unattended Task Scheduler | Guided infobase update preparation |
 |---|---|
-| Client OS | Windows 10 1809 (build 17763)+, Windows 11, Windows Server 2019+, `x64` |
-| 1C:Enterprise servers | `8.3` and `8.5` side by side (tested on `8.3.27` and `8.5.1`), Windows and Linux |
-| Supported DBMS | `MS SQL Server`, `PostgreSQL`, `IBM DB2`, `Oracle Database` |
-| RAS modes | Local pooled `ras.exe` (`host:1540`, 3-minute TTL) or direct remote `ras` (`host:1545`) |
-| Runtime | Self-contained `.NET` and Windows App SDK; no JVM or ITS Java archive required |
-| Automated checks | `705/705` (`603` unit tests + `102` ViewModel state checks) |
-| UI language | Russian only |
-| License | MIT |
+| [![Scheduled backup job dialog](docs/screenshots/backups-job-dialog.png)](docs/screenshots/backups-job-dialog.png) | [![Prepare infobase for update](docs/screenshots/infobases-prepare-update.png)](docs/screenshots/infobases-prepare-update.png) |
 
-## Features
+| Active sessions & DBMS lock inspection | License balance, HASP keys & expiration alerts |
+|---|---|
+| [![Active sessions and details](docs/screenshots/sessions-details.png)](docs/screenshots/sessions-details.png) | [![Available licenses and remaining seats](docs/screenshots/licenses-available.png)](docs/screenshots/licenses-available.png) |
 
-- **Windows services:** register, edit, start, stop, restart, and delete local `ragent.exe` and `ras.exe` services (with gMSA support, automatic discovery of unregistered agents, and an optional elevated worker session to avoid repeated UAC prompts).
-- **Processes:** inspect and terminate `ragent.exe`, `rmngr.exe`, `rphost.exe`, `ras.exe`, `dbgs.exe`, `crserver.exe`, and `ibsrv.exe` with RAM, CPU %, uptime, PID, and role-labeled IPv4/IPv6 ports.
-- **Clusters (read-only):** view clusters, working servers, cluster managers, `rphost` worker processes (performance, capacity, connections, memory, call times), and cluster parameters across `8.3` and `8.5` simultaneously, with direct links to local Windows services.
-- **Infobases:** inspect details, create empty server infobases, edit parameters (`rac infobase update`), migrate registration between clusters without recreating the database (`--create-database` is omitted), toggle session/scheduled-job locks with background status loading across the full list, launch 1C clients (thin client, thick client, Designer) with automatic version matching, copy `Srvr/Ref` connection strings, and drop registrations with name confirmation.
-- **Backups and restore:** manual and scheduled SQL backups (**MS SQL Server** `.bak` via `Microsoft.Data.SqlClient` and **PostgreSQL** `pg_dump -Fc`) and `ibcmd` `.dt` exports with automatic `rac` infobase locking, saved job profiles (`backup-jobs.json`, DPAPI-encrypted credentials), native Windows Task Scheduler integration (`\AdminConsoleFor1C\...`) with headless `--backup-run` execution, safe retention rotation, integrity verification, confirmed restore, `.ps1` script export, and Windows Event Log reporting (Event IDs `101`-`120`).
-- **Sessions:** compact `WinUI.TableView` with column chooser, context menus, quick filters (Designer, background jobs, locks, hibernating) with counters, right-hand details pane, selection persistence on refresh, and bulk termination.
-- **Licenses (read-only):** available and remaining counts from local `.lic` files (without storing PIN codes or signatures), HASP hardware keys via Sentinel LDK Admin Control Center (`127.0.0.1:1947`, with USB PnP fallback), and remote `rac` pools; occupied server and client licenses.
-- **Updates and settings:** system/light/dark themes with Mica, configurable refresh intervals and RAS/`rac` timeouts, extra `1cv8` paths, saved column visibility, and built-in GitHub Releases auto-updater with SHA-256 verification.
+| Clusters 8.3 & 8.5 (Windows & Linux) | Local Windows services & live resource usage |
+|---|---|
+| [![Clusters and working processes](docs/screenshots/clusters.png)](docs/screenshots/clusters.png) | [![Processes RAM and CPU usage](docs/screenshots/processes.png)](docs/screenshots/processes.png) |
 
-## Limitations
+## Key capabilities
 
-- Client runs on **Windows `x64` only** (Linux 1C servers are managed remotely via `ras:1545`).
-- Application UI is **Russian only**.
-- `Clusters` and `Licenses` views are **read-only**.
-- Release EXE binaries are currently **unsigned** (Windows SmartScreen may display a warning; verify `.sha256` before running).
-- 1C platform components (`rac.exe` / `ras.exe`) are not bundled.
-- Because `rac infobase update` does not support `--security-level`, use infobase registration migration to change that setting.
-- Standalone thin client installations under `Program Files\1cv8t` are not scanned automatically unless added to extra `1cv8` directories.
-- Saved passwords (opt-in) are encrypted with Windows DPAPI (`CurrentUser`), but `rac.exe` requires passwords as CLI arguments (masked in UI, errors, and logs).
+- **Backup center:** hot SQL backups (`MS SQL Server` and `PostgreSQL`) and `ibcmd` `.dt` exports, native Windows Task Scheduler jobs running headless in the background, integrity verification, safe retention rotation, confirmed restore, and Windows Event Log reporting.
+- **Infobases:** unified cross-server inventory with instant lock indicators, one-click 1C client/Designer launch with version matching, safe cluster migration without recreating databases, and the 3-step update preparation dialog.
+- **Sessions:** cross-cluster session list with one-click counter filters (Designer, background jobs, locks, hibernating), detailed session cards, and graceful termination with user messages.
+- **Licenses (read-only):** unified `Total / Occupied / Remaining` view across local `.lic` files, HASP hardware keys, and remote cluster pools, plus occupied license breakdown.
+- **Clusters, services & processes:** read-only cluster topology and worker process metrics, local Windows service management with one-time elevation mode, and live RAM/CPU process monitoring.
+- **Native Windows 11 experience:** light and dark themes, flicker-free in-place list updates, column chooser, keyboard shortcuts, and built-in GitHub Releases updater with SHA-256 verification.
 
-## Documentation (Russian)
+## Good to know
 
-- [README.md](README.md) - full documentation, comparison table, screenshots, and FAQ.
-- [docs/rac-commands.md](docs/rac-commands.md) - `rac` CLI, `.lic`, and Sentinel LDK ACC reference (including `8.3` / `8.5` quirks).
-- [docs/technology-stack.md](docs/technology-stack.md) - stack, packages, and architecture.
+- **Client OS & language:** runs on **Windows `x64` only** (manages both Windows and Linux 1C servers remotely). Application UI is **Russian UI only**.
+- **Read-only safety:** `Clusters` and `Licenses` sections are read-only by design.
+- **Local-only data:** connects directly to your 1C servers and DBMS; optional saved passwords are encrypted with Windows DPAPI (`CurrentUser`).
+- **Unsigned binaries:** release EXE files are currently unsigned (Windows SmartScreen may display a prompt; verify `.sha256` before running).
+
+## Documentation
+
+- [README.md](README.md) - full Russian overview with 17 feature screenshots, comparison table, and FAQ.
+- [docs/releases/1.5.0.md](docs/releases/1.5.0.md) - release notes and automated test summary (`705/705`).
 - [SECURITY.md](SECURITY.md) - security model and vulnerability reporting.
-- [CONTRIBUTING.md](CONTRIBUTING.md) - contribution guide.
+- [docs/rac-commands.md](docs/rac-commands.md) - `rac`, `.lic`, and Sentinel LDK technical reference.
+- [docs/technology-stack.md](docs/technology-stack.md) and [docs/ui-guidelines.md](docs/ui-guidelines.md) - architecture and WinUI 3 guidelines.
+- [CONTRIBUTING.md](CONTRIBUTING.md) and [LICENSE](LICENSE) (MIT).
