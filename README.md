@@ -9,13 +9,13 @@
 [![CI](https://github.com/PlotnikovDL/AdminConsoleFor1C/actions/workflows/ci.yml/badge.svg)](https://github.com/PlotnikovDL/AdminConsoleFor1C/actions/workflows/ci.yml)
 [![WinGet](https://img.shields.io/winget/v/PlotnikovDL.AdminConsoleFor1C)](https://github.com/microsoft/winget-pkgs/pulls?q=is%3Apr+PlotnikovDL.AdminConsoleFor1C)
 
-Бесплатная независимая open-source (MIT) альтернатива штатной консоли администрирования серверов **1С:Предприятие** (`MMC` / `1CV8 Servers.msc` / `radmin.dll`) для Windows 10/11 и Windows Server на WinUI 3. Графический интерфейс (GUI) поверх `ras`/`rac` позволяет управлять службами, процессами, кластерами, информационными базами, сеансами и лицензиями нескольких серверов 1С **8.3 и 8.5** (Windows и Linux, в том числе через VPN) в одном окне без перерегистрации `RegMSC.cmd`.
+Бесплатная независимая open-source (MIT) альтернатива штатной консоли администрирования серверов **1С:Предприятие** (`MMC` / `1CV8 Servers.msc` / `radmin.dll`) для Windows 10/11 и Windows Server на WinUI 3. Графический интерфейс (GUI) поверх `ras`/`rac` позволяет управлять службами, процессами, кластерами, информационными базами, резервными копиями, сеансами и лицензиями нескольких серверов 1С **8.3 и 8.5** (Windows и Linux, в том числе через VPN) в одном окне без перерегистрации `RegMSC.cmd`.
 
 > Не аффилирован с фирмой «1С» и не является коммерческим продуктом «1С:Центр администрирования» из состава «Корпоративного инструментального пакета» (КИП).
 
 [Скачать последнюю версию](https://github.com/PlotnikovDL/AdminConsoleFor1C/releases/latest) · [Быстрая установка](#быстрая-установка) · [Сравнение](#сравнение-с-аналогами) · [Скриншоты](#скриншоты) · [FAQ](#faq) · [Сообщить об ошибке](https://github.com/PlotnikovDL/AdminConsoleFor1C/issues) · [Лицензия MIT](LICENSE)
 
-Текущий релиз - **[1.4.0](https://github.com/PlotnikovDL/AdminConsoleFor1C/releases/tag/v1.4.0)**. [Что изменилось](docs/releases/1.4.0.md).
+Текущий релиз - **[1.5.0](https://github.com/PlotnikovDL/AdminConsoleFor1C/releases/tag/v1.5.0)**. [Что изменилось](docs/releases/1.5.0.md).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/sessions-dark.png">
@@ -25,17 +25,17 @@
 
 ## Быстрая установка
 
-Через [WinGet](https://github.com/microsoft/winget-pkgs/pulls?q=is%3Apr+PlotnikovDL.AdminConsoleFor1C) (обновление **1.4.0** проходит проверку в [заявке №510579](https://github.com/microsoft/winget-pkgs/pull/510579); до слияния ставится предыдущая опубликованная версия):
+Через [WinGet](https://github.com/microsoft/winget-pkgs/pulls?q=is%3Apr+PlotnikovDL.AdminConsoleFor1C) (версия **1.4.0** опубликована в [заявке №510579](https://github.com/microsoft/winget-pkgs/pull/510579), обновление **1.5.0** отправляется в каталог):
 
 ```powershell
 winget install --id PlotnikovDL.AdminConsoleFor1C --exact
 ```
 
 Или напрямую из [GitHub Releases](https://github.com/PlotnikovDL/AdminConsoleFor1C/releases/latest):
-- **Установщик Inno Setup:** `AdminConsoleFor1C-1.4.0-win-x64-setup.exe` (`52.44 MB` + `.sha256`).
-- **Portable ZIP:** `AdminConsoleFor1C-1.4.0-win-x64-portable.zip` (`73.64 MB` + `.sha256`).
+- **Установщик Inno Setup:** `AdminConsoleFor1C-1.5.0-win-x64-setup.exe` (`53.48 MB` + `.sha256`).
+- **Portable ZIP:** `AdminConsoleFor1C-1.5.0-win-x64-portable.zip` (`75.23 MB` + `.sha256`).
 
-`.NET` и Windows App SDK уже включены, тестовые сертификаты не требуются. Для работы с серверами используются установленные компоненты платформы 1С (`rac.exe` и `ras.exe`; при подключении к удалённому `ras` достаточно `rac.exe`). Подробности - в разделе [Установка и требования](#установка-и-требования).
+`.NET` и Windows App SDK уже включены, тестовые сертификаты не требуются. Для работы с серверами используются установленные компоненты платформы 1С (`rac.exe` и `ras.exe`, при подключении к удалённому `ras` достаточно `rac.exe`). Подробности - в разделе [Установка и требования](#установка-и-требования).
 
 ## Кратко: ключевые факты
 
@@ -46,8 +46,8 @@ winget install --id PlotnikovDL.AdminConsoleFor1C --exact
 | Версии серверов 1С | `8.3` и `8.5` одновременно в одном окне (проверено на `8.3.27` и `8.5.1`), Windows и Linux |
 | Поддерживаемые СУБД | `MS SQL Server`, `PostgreSQL`, `IBM DB2`, `Oracle Database` |
 | Режимы RAS | Локальный пул `ras.exe` (`host:1540`, TTL 3 мин) и прямой удалённый `ras` (`host:1545`) |
-| Размер поставки (`1.4.0`) | Установщик `52.44 MB` (в `1.2.0` было `100.17 MB`), portable ZIP `73.64 MB` |
-| Автопроверки | `629/629` (`533` модульных теста + `96` проверок состояний ViewModel) |
+| Размер поставки (`1.5.0`) | Установщик `53.48 MB` (в `1.2.0` было `100.17 MB`), portable ZIP `75.23 MB` |
+| Автопроверки | `705/705` (`603` модульных теста + `102` проверки состояний ViewModel) |
 | Язык интерфейса | Русский |
 | Лицензия | MIT (открытый исходный код) |
 
@@ -55,7 +55,7 @@ winget install --id PlotnikovDL.AdminConsoleFor1C --exact
 
 | Критерий | AdminConsoleFor1C | Штатная `MMC` (`1CV8 Servers.msc`) | `rac` CLI | `Magogui/1c-ras-console` | `OneS_ClusterAdmin` |
 |---|---|---|---|---|---|
-| Статус | Активен (`1.4.0`) | Штатный инструмент 1С | Штатный инструмент 1С | Активен | Устарел (с `~8.3.18`) |
+| Статус | Активен (`1.5.0`) | Штатный инструмент 1С | Штатный инструмент 1С | Активен | Устарел (с `~8.3.18`) |
 | ОС клиента | Windows (`x64`, WinUI 3) | Только Windows | Windows / Linux | Windows / Linux (JavaFX) | Windows / Linux (Java) |
 | `8.3` и `8.5` в одном окне | Да, без `RegMSC.cmd` | Нужна перерегистрация `radmin.dll` | Через выбор нужного `rac` | Да | Ограничено старыми версиями |
 | Доп. зависимости | Локальные `rac`/`ras` (без JVM и ИТС) | Компонента `radmin.dll` | Нет (входит в платформу) | JVM + Java-библиотека 1С с ИТС | JVM |
@@ -77,6 +77,10 @@ winget install --id PlotnikovDL.AdminConsoleFor1C --exact
   - редактирование параметров ИБ (`rac infobase update`, включая СУБД и пароль БД) и перенос регистрации между кластерами без пересоздания БД в СУБД;
   - создание пустых серверных баз, управление блокировками сеансов и регламентных заданий, сценарий «Подготовить к обновлению» и удаление регистрации с подтверждением имени;
   - запуск 1С (тонкий клиент, толстый клиент, Конфигуратор) с автоматическим подбором версии и копирование строки подключения `Srvr/Ref`.
+- **Резервные копии:**
+  - ручные и регулярные SQL-бэкапы **MS SQL Server** (`.bak` напрямую через `Microsoft.Data.SqlClient` с автоопределением Express Edition и проверкой `RESTORE VERIFYONLY`) и **PostgreSQL** (`pg_dump -Fc` / `pg_restore`), а также выгрузки `.dt` через `ibcmd.exe` с автоблокировкой ИБ в `rac` и гарантированным снятием в `finally`;
+  - сохранённые профили заданий (`backup-jobs.json`, пароли только в Windows DPAPI), интеграция со штатным **Планировщиком заданий Windows** (`\AdminConsoleFor1C\...`, включая запуск вне зависимости от входа в систему) и консольный фоновый режим `--backup-run` без окна;
+  - безопасная автоматическая ротация старых копий (по числу или дням), проверка целостности, восстановление с подтверждением имени базы, экспорт `.ps1` и запись событий в Журнал событий Windows (`Application`, источник `AdminConsoleFor1C`, Event ID `101`-`120`).
 - **Сеансы:** компактная таблица (`36` px, 9 ключевых колонок по умолчанию) с выбором колонок и контекстным меню ПКМ, быстрые фильтры со счётчиками («Конфигуратор», «Фоновые», «С блокировками», «Спящие»), правая панель подробностей сеанса, сохранение выделения при автообновлении и массовое завершение сеансов с пресетами причины и предупреждениями для `Designer` и `BackgroundJob`.
 - **Лицензии (только чтение):**
   - вкладка **«Доступные и остаток»** - локальные файлы `.lic` (без сохранения PIN-кодов и подписей), аппаратные ключи HASP через `hasplms` / Sentinel LDK Admin Control Center (с откатом на USB-устройства Windows PnP), удалённые пулы `rac`, подсчёт `Всего / Занято / Осталось` и подсветка истекающих лицензий;
@@ -147,15 +151,14 @@ winget install --id PlotnikovDL.AdminConsoleFor1C --exact
 
 </details>
 
-## Что нового в 1.4.0
+## Что нового в 1.5.0
 
-- **Автообновление с GitHub Releases:** фоновая проверка (раз в 4 часа) с переключателем в «Настройках», проверка SHA-256 и доверенных HTTPS-редиректов, тихое обновление через Inno Setup и портативный режим с откатом.
-- **Редактирование и перенос ИБ:** диалог изменения параметров ИБ (`rac infobase update`, только изменённые поля, отдельный пароль СУБД) и диалог переноса регистрации между кластерами без пересоздания БД (`--create-database` не передаётся).
-- **Запуск 1С и `Srvr/Ref`:** подменю «Открыть в 1С» (тонкий клиент, толстый клиент, Конфигуратор) с автоподбором версии и копирование строки подключения.
-- **Сеансы:** компактные строки (`36` px, 9 колонок по умолчанию), быстрые фильтры со счётчиками и правая панель подробностей с закрытием по `Esc`.
-- **Таблицы и тема:** контекстные меню ПКМ в базах, сеансах и кластерах (включая подтаблицы и массовое завершение сеансов), выбор видимых колонок с сохранением в настройках, цветовые акценты состояний и заметная подсветка кнопок при наведении (с сохранением `HighContrast`).
+- **Центр резервного копирования (MS SQL, PostgreSQL и `ibcmd .dt`):** ручные и регулярные SQL-бэкапы (`.bak`, `.dump`) и выгрузки `.dt` с автоблокировкой ИБ в `rac`, журналом истории, проверкой целостности, безопасным восстановлением, экспортом `.ps1` и встроенным шагом копии в «Подготовить к обновлению».
+- **Задания по расписанию, ротация и Event Log:** профили заданий в `backup-jobs.json` (пароли только в DPAPI `CurrentUser`), интеграция со штатным Планировщиком заданий Windows (`\AdminConsoleFor1C\...`, режимы «Вне зависимости от входа» и «Только когда выполнен вход»), фоновый запуск `--backup-run` без окна, безопасная ротация по числу копий или дням и запись в Журнал событий Windows (Event ID `101`-`120`).
+- **Плавное обновление списков без мигания:** поключевая сверка всех таблиц, фильтров и карточек процессов на месте (без `Clear()`), сохранение замочков/СУБД и состава кластера во время фонового опроса, ручное открытие панели подробностей (двойной клик, кнопка «Подробности» или ПКМ) и фоновая догрузка блокировок сразу во всём списке ИБ.
+- **Удобное управление подключениями и аудит качества:** динамическое меню «Подключение» для изменения и удаления сохранённых серверов прямо из режима «Все серверы», переход к службе Windows по ПКМ в «Кластерах», прокрутка на компактных окнах (`800x600`) и автоматический аудит качества WinUI 3 (`Invoke-QualityAudit.ps1`).
 
-Полные заметки о выпусках: [1.4.0](docs/releases/1.4.0.md), [1.3.1](docs/releases/1.3.1.md), [1.3.0](docs/releases/1.3.0.md), [1.2.0](docs/releases/1.2.0.md), [1.1.1](docs/releases/1.1.1.md) и [v1.0.0](https://github.com/PlotnikovDL/AdminConsoleFor1C/releases/tag/v1.0.0).
+Полные заметки о выпусках: [1.5.0](docs/releases/1.5.0.md), [1.4.0](docs/releases/1.4.0.md), [1.3.1](docs/releases/1.3.1.md), [1.3.0](docs/releases/1.3.0.md), [1.2.0](docs/releases/1.2.0.md), [1.1.1](docs/releases/1.1.1.md) и [v1.0.0](https://github.com/PlotnikovDL/AdminConsoleFor1C/releases/tag/v1.0.0).
 
 ## Установка и требования
 
@@ -180,7 +183,7 @@ winget install --id PlotnikovDL.AdminConsoleFor1C --exact
 
 ### WinGet
 
-Пакет `PlotnikovDL.AdminConsoleFor1C` опубликован в WinGet ([заявка №435995](https://github.com/microsoft/winget-pkgs/pull/435995), обновление `1.2.0` - [заявка №448261](https://github.com/microsoft/winget-pkgs/pull/448261)). Обновление **1.4.0** отправлено на проверку в [заявке №510579](https://github.com/microsoft/winget-pkgs/pull/510579) (заявка [№510289](https://github.com/microsoft/winget-pkgs/pull/510289) на `1.3.1` закрыта как заменённая).
+Пакет `PlotnikovDL.AdminConsoleFor1C` опубликован в WinGet ([заявка №435995](https://github.com/microsoft/winget-pkgs/pull/435995), `1.2.0` - [№448261](https://github.com/microsoft/winget-pkgs/pull/448261), `1.4.0` - [№510579](https://github.com/microsoft/winget-pkgs/pull/510579)). Обновление **1.5.0** отправляется в каталог `microsoft/winget-pkgs`.
 
 ```powershell
 winget install --id PlotnikovDL.AdminConsoleFor1C --exact
@@ -254,10 +257,10 @@ winget install --id PlotnikovDL.AdminConsoleFor1C --exact
 
 ## Данные, безопасность и лицензия
 
-- Подключения: `%AppData%\AdminConsoleFor1C\server-connections.json` (без паролей).
+- Подключения и профили заданий бэкапа: `%AppData%\AdminConsoleFor1C\server-connections.json` и `backup-jobs.json` (без паролей).
 - Настройки и видимые колонки таблиц: `%AppData%\AdminConsoleFor1C\settings.json`.
-- Сохранённые пароли (только при включённом флажке): `%LocalAppData%\AdminConsoleFor1C\credentials.dat` (Windows DPAPI, `CurrentUser`).
-- Журналы с ротацией и маскированием секретов: `%LocalAppData%\AdminConsoleFor1C\Logs`.
+- Сохранённые пароли (только при включённом флажке): `%LocalAppData%\AdminConsoleFor1C\credentials.dat` и `backup-credentials.dat` (Windows DPAPI, `CurrentUser`).
+- Журнал резервного копирования и системные логи с маскированием секретов: `%LocalAppData%\AdminConsoleFor1C\backup-history.json` и `%LocalAppData%\AdminConsoleFor1C\Logs`.
 - Результаты повышенных действий передаются через локальный именованный канал.
 
 Подробности по безопасности и каналу для сообщений об уязвимостях - в [SECURITY.md](SECURITY.md).
