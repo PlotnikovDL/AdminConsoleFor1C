@@ -26,7 +26,7 @@ description: >-
 
 2. **Сформировать и проверить манифесты.**
    - Сгенерировать 4 YAML-файла (`<id>.yaml`, `<id>.installer.yaml`, `<id>.locale.ru-RU.yaml`, `<id>.locale.en-US.yaml`) в UTF-8 без BOM (в `AdminConsoleFor1C` скрипт `scripts/New-WinGetManifest.ps1` обрабатывает все `*.yaml.template` из `packaging/winget/`).
-   - В `locale.*.yaml.template` строки с `: ` внутри (например, `ShortDescription`) обязательно заключать в двойные кавычки (иначе `winget validate` падает с `mapping values are not allowed in this context`); у дополнительной локали `locale.en-US.yaml.template` указывать `ManifestType: locale` (не `defaultLocale`).
+   - В `locale.*.yaml.template` строки с `: ` внутри (например, `ShortDescription`) обязательно заключать в двойные кавычки (иначе `winget validate` падает с `mapping values are not allowed in this context`), в `Tags` держать не более `16` значений (жёсткий лимит схемы WinGet `1.12.0`), а у дополнительной локали `locale.en-US.yaml.template` указывать `ManifestType: locale` (не `defaultLocale`).
    - Выполнить `winget validate --manifest <каталог>` и убедиться в коде возврата `0`.
 
 3. **Синхронизировать форк и получить базу `master`.**
@@ -43,5 +43,5 @@ description: >-
 5. **Открыть PR, закрыть устаревший, обновить ссылки и убрать временные файлы.**
    - Выполнить `gh pr create --repo microsoft/winget-pkgs --base master --head <owner>:new-version/<PackageIdentifier>/<Version> --title "Update: <PackageIdentifier> to <Version>" --body-file <временный.md>` (при наличии предыдущего открытого PR указать `Supersedes #<old>`).
    - **Только после** получения ссылки на новый PR закрыть предыдущий открытый PR: `gh pr close <old> --repo microsoft/winget-pkgs --comment "Superseded by #<new> (version <Version>)."`.
-   - В `AdminConsoleFor1C` обновить ссылки на заявку в `README.md` и `docs/releases/<Version>.md`, закоммитить (`docs: указал заявку #<new> на публикацию версии <Version> в WinGet`), запушить `main` и синхронизировать описание релиза (`gh release edit v<Version> --notes-file docs/releases/<Version>.md`).
+   - В `AdminConsoleFor1C` обновить ссылки на заявку в `README.md` (раздел быстрой установки и раздел WinGet), `README.en.md` и `docs/releases/<Version>.md`, закоммитить (`docs: указал заявку #<new> на публикацию версии <Version> в WinGet`), запушить `main` и синхронизировать описание релиза (`gh release edit v<Version> --notes-file docs/releases/<Version>.md`).
    - Удалить временные JSON/MD-файлы и скачанный установщик.
