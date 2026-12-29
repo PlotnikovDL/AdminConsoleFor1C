@@ -6,6 +6,7 @@ internal static class ApplicationVersion
 {
     public const string RepositoryUrl = "https://github.com/PlotnikovDL/AdminConsoleFor1C";
     public const string ReleasesUrl = "https://github.com/PlotnikovDL/AdminConsoleFor1C/releases";
+    public const string DiscussionsUrl = "https://github.com/PlotnikovDL/AdminConsoleFor1C/discussions";
     public const string IssuesUrl = "https://github.com/PlotnikovDL/AdminConsoleFor1C/issues";
     public const string LicenseUrl = "https://github.com/PlotnikovDL/AdminConsoleFor1C/blob/main/LICENSE";
 

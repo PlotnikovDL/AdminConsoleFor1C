@@ -67,7 +67,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject
     public string SettingsFilePath => settingsStore.SettingsFilePath;
     public string SettingsDirectoryPath => Path.GetDirectoryName(settingsStore.SettingsFilePath) ?? settingsStore.SettingsFilePath;
     public string VersionText => $"Версия {ApplicationVersion.DisplayVersion}";
-    public string AboutDescription => "Службы, процессы, кластеры, информационные базы, сеансы и лицензии 1С · Лицензия MIT";
+    public string AboutDescription => "Службы, процессы, кластеры, базы, резервные копии, сеансы и лицензии 1С · Лицензия MIT";
 
     [ObservableProperty]
     public partial int SelectedThemeIndex { get; set; }

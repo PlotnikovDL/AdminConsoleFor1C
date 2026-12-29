@@ -5,6 +5,7 @@
 [Русский](README.md) | **English**
 
 [![Latest release](https://img.shields.io/github/v/release/PlotnikovDL/AdminConsoleFor1C)](https://github.com/PlotnikovDL/AdminConsoleFor1C/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/PlotnikovDL/AdminConsoleFor1C/total)](https://github.com/PlotnikovDL/AdminConsoleFor1C/releases)
 [![MIT License](https://img.shields.io/github/license/PlotnikovDL/AdminConsoleFor1C)](LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/PlotnikovDL/AdminConsoleFor1C/ci.yml?label=CI)](https://github.com/PlotnikovDL/AdminConsoleFor1C/actions/workflows/ci.yml)
 [![WinGet](https://img.shields.io/winget/v/PlotnikovDL.AdminConsoleFor1C)](https://github.com/microsoft/winget-pkgs/pulls?q=is%3Apr+PlotnikovDL.AdminConsoleFor1C)
@@ -34,7 +35,7 @@ Current release: **[1.5.0](https://github.com/PlotnikovDL/AdminConsoleFor1C/rele
 
 ## Quick install
 
-Install via **WinGet** (`1.5.0` submitted in [microsoft/winget-pkgs#517539](https://github.com/microsoft/winget-pkgs/pull/517539), `1.4.0` published via [microsoft/winget-pkgs#510579](https://github.com/microsoft/winget-pkgs/pull/510579)):
+Install via **WinGet** (`1.5.0` published via [microsoft/winget-pkgs#517539](https://github.com/microsoft/winget-pkgs/pull/517539)):
 
 ```powershell
 winget install --id PlotnikovDL.AdminConsoleFor1C --exact
@@ -75,6 +76,12 @@ Runs on **Windows 10/11 and Windows Server (`x64`)**. Self-contained `.NET` and 
 - **Read-only safety:** `Clusters` and `Licenses` sections are read-only by design.
 - **Local-only data:** connects directly to your 1C servers and DBMS; optional saved passwords are encrypted with Windows DPAPI (`CurrentUser`).
 - **Unsigned binaries:** release EXE files are currently unsigned (Windows SmartScreen may display a prompt; verify `.sha256` before running).
+
+## Community & feedback
+
+- **Questions & feature ideas:** [GitHub Discussions](https://github.com/PlotnikovDL/AdminConsoleFor1C/discussions)
+- **Bug reports:** [GitHub Issues](https://github.com/PlotnikovDL/AdminConsoleFor1C/issues)
+- **Support the project:** if `AdminConsoleFor1C` saves you time, consider giving the repository a **Star** on GitHub so other 1C administrators can discover it.
 
 ## Documentation
 

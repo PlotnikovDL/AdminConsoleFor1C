@@ -5,6 +5,7 @@
 **Русский** | [English](README.en.md)
 
 [![Последний релиз](https://img.shields.io/github/v/release/PlotnikovDL/AdminConsoleFor1C)](https://github.com/PlotnikovDL/AdminConsoleFor1C/releases/latest)
+[![Скачивания](https://img.shields.io/github/downloads/PlotnikovDL/AdminConsoleFor1C/total)](https://github.com/PlotnikovDL/AdminConsoleFor1C/releases)
 [![Лицензия MIT](https://img.shields.io/github/license/PlotnikovDL/AdminConsoleFor1C)](LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/PlotnikovDL/AdminConsoleFor1C/ci.yml?label=CI)](https://github.com/PlotnikovDL/AdminConsoleFor1C/actions/workflows/ci.yml)
 [![WinGet](https://img.shields.io/winget/v/PlotnikovDL.AdminConsoleFor1C)](https://github.com/microsoft/winget-pkgs/pulls?q=is%3Apr+PlotnikovDL.AdminConsoleFor1C)
@@ -13,7 +14,7 @@
 
 > Бесплатный независимый проект с открытым исходным кодом (`AdminConsoleFor1C`, лицензия MIT). Не аффилирован с фирмой «1С» и не является коммерческим продуктом «1С:Центр администрирования» (КИП).
 
-[Установить за минуту](#быстрая-установка) · [Какие задачи решает](#какие-задачи-бизнеса-и-ит-закрывает) · [Обзор возможностей](#обзор-возможностей-и-рабочих-сценариев) · [Сравнение](#сравнение-с-другими-инструментами) · [Частые вопросы](#частые-вопросы) · [Релиз 1.5.0](docs/releases/1.5.0.md)
+[Установить за минуту](#быстрая-установка) · [Какие задачи решает](#какие-задачи-бизнеса-и-ит-закрывает) · [Обзор возможностей](#обзор-возможностей-и-рабочих-сценариев) · [Сравнение](#сравнение-с-другими-инструментами) · [Частые вопросы](#частые-вопросы) · [Обсуждения](https://github.com/PlotnikovDL/AdminConsoleFor1C/discussions) · [Релиз 1.5.0](docs/releases/1.5.0.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/backups-jobs-dark.png">
@@ -33,7 +34,7 @@
 
 ## Быстрая установка
 
-Установите за минуту через **WinGet** (обновление **1.5.0** подано в [заявке №517539](https://github.com/microsoft/winget-pkgs/pull/517539), версия **1.4.0** опубликована в [заявке №510579](https://github.com/microsoft/winget-pkgs/pull/510579)):
+Установите за минуту через **WinGet** (актуальная версия **1.5.0** опубликована в каталоге пакетов Windows, [заявка №517539](https://github.com/microsoft/winget-pkgs/pull/517539)):
 
 ```powershell
 winget install --id PlotnikovDL.AdminConsoleFor1C --exact
@@ -178,6 +179,12 @@ winget install --id PlotnikovDL.AdminConsoleFor1C --exact
 ### Чем проект отличается от «1С:Центр администрирования» фирмы «1С»?
 
 «1С:Центр администрирования» (КИП) - коммерческий корпоративный продукт фирмы «1С» с собственной конфигурацией и серверными агентами для масштабной автоматизации эксплуатации. `AdminConsoleFor1C` - бесплатный независимый инструмент с открытым кодом для ежедневной работы администратора 1С и небольших и средних команд эксплуатации.
+
+## Обратная связь и поддержка проекта
+
+- **Идеи, вопросы и обмен опытом:** [GitHub Discussions](https://github.com/PlotnikovDL/AdminConsoleFor1C/discussions) - обсуждение сценариев администрирования, предложения новых функций и помощь с подключением.
+- **Сообщения об ошибках:** [GitHub Issues](https://github.com/PlotnikovDL/AdminConsoleFor1C/issues) - опишите версию платформы 1С, ОС и шаги воспроизведения.
+- **Поддержать проект:** если `AdminConsoleFor1C` экономит время в ежедневной работе, поставьте звёздочку репозиторию на GitHub (кнопка **Star** в правом верхнем углу) и поделитесь ссылкой с коллегами - это помогает другим администраторам 1С находить проект.
 
 ## Техническая документация и участие в проекте
 

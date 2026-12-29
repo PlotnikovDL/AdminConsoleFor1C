@@ -5,6 +5,10 @@ on:
     types: [opened, reopened]
   issue_comment:
     types: [created]
+  discussion:
+    types: [created]
+  discussion_comment:
+    types: [created]
   workflow_dispatch:
 
 permissions: {}
@@ -64,7 +68,7 @@ jobs:
           if event_name == "workflow_dispatch":
               message = (
                   f"<b>{esc(repo_short)}</b>\n"
-                  "Тестовое уведомление: отслеживание новых issue и комментариев работает."
+                  "Тестовое уведомление: отслеживание issue, обсуждений и комментариев работает."
               )
           else:
               if not event_path or not os.path.isfile(event_path):
@@ -73,14 +77,10 @@ jobs:
                   event = json.load(fh)
 
               action = (event.get("action") or "").strip()
-              issue = event.get("issue") or {}
               sender = event.get("sender") or {}
               sender_login = (sender.get("login") or "").strip()
               sender_type = (sender.get("type") or "").strip().lower()
 
-              if "pull_request" in issue:
-                  print("Skip: pull request comment.")
-                  sys.exit(0)
               if sender_login.lower() == repo_owner:
                   print("Skip: repository owner event.")
                   sys.exit(0)
@@ -88,21 +88,49 @@ jobs:
                   print("Skip: bot event.")
                   sys.exit(0)
 
-              number = issue.get("number")
-              title = trim_escaped(str(issue.get("title") or ""), max_raw=200, max_escaped=300)
-              if event_name == "issues" and action == "opened":
-                  heading = f"Новое обращение #{number}"
-                  raw_body = str(issue.get("body") or "")
-                  target_url = issue.get("html_url")
-              elif event_name == "issues" and action == "reopened":
-                  heading = f"Обращение открыто повторно #{number}"
-                  raw_body = str(issue.get("body") or "")
-                  target_url = issue.get("html_url")
-              elif event_name == "issue_comment" and action == "created":
-                  comment = event.get("comment") or {}
-                  heading = f"Новый комментарий в #{number}"
-                  raw_body = str(comment.get("body") or "")
-                  target_url = comment.get("html_url") or issue.get("html_url")
+              if event_name in ("issues", "issue_comment"):
+                  issue = event.get("issue") or {}
+                  if "pull_request" in issue:
+                      print("Skip: pull request comment.")
+                      sys.exit(0)
+
+                  number = issue.get("number")
+                  title = trim_escaped(str(issue.get("title") or ""), max_raw=200, max_escaped=300)
+                  if event_name == "issues" and action == "opened":
+                      heading = f"Новое обращение #{number}"
+                      raw_body = str(issue.get("body") or "")
+                      target_url = issue.get("html_url")
+                  elif event_name == "issues" and action == "reopened":
+                      heading = f"Обращение открыто повторно #{number}"
+                      raw_body = str(issue.get("body") or "")
+                      target_url = issue.get("html_url")
+                  elif event_name == "issue_comment" and action == "created":
+                      comment = event.get("comment") or {}
+                      heading = f"Новый комментарий в #{number}"
+                      raw_body = str(comment.get("body") or "")
+                      target_url = comment.get("html_url") or issue.get("html_url")
+                  else:
+                      print(f"Skip: unsupported event {event_name}/{action}.")
+                      sys.exit(0)
+                  category_name = ""
+              elif event_name in ("discussion", "discussion_comment"):
+                  discussion = event.get("discussion") or {}
+                  number = discussion.get("number")
+                  title = trim_escaped(str(discussion.get("title") or ""), max_raw=200, max_escaped=300)
+                  category = discussion.get("category") or {}
+                  category_name = str(category.get("name") or "").strip()
+                  if event_name == "discussion" and action == "created":
+                      heading = f"Новое обсуждение #{number}"
+                      raw_body = str(discussion.get("body") or "")
+                      target_url = discussion.get("html_url")
+                  elif event_name == "discussion_comment" and action == "created":
+                      comment = event.get("comment") or {}
+                      heading = f"Новый комментарий в обсуждении #{number}"
+                      raw_body = str(comment.get("body") or "")
+                      target_url = comment.get("html_url") or discussion.get("html_url")
+                  else:
+                      print(f"Skip: unsupported event {event_name}/{action}.")
+                      sys.exit(0)
               else:
                   print(f"Skip: unsupported event {event_name}/{action}.")
                   sys.exit(0)
@@ -111,10 +139,16 @@ jobs:
               lines = [
                   f"<b>{esc(heading)}</b> ({esc(repo_short)})",
                   f"<b>Тема:</b> {title}",
-                  f"<b>Автор:</b> {esc(sender_login or 'unknown')}",
-                  "",
-                  body,
               ]
+              if category_name:
+                  lines.append(f"<b>Категория:</b> {esc(category_name)}")
+              lines.extend(
+                  [
+                      f"<b>Автор:</b> {esc(sender_login or 'unknown')}",
+                      "",
+                      body,
+                  ]
+              )
               if isinstance(target_url, str) and target_url.startswith("https://"):
                   lines.extend(["", f'<a href="{esc_attr(target_url)}">Открыть на GitHub</a>'])
               message = "\n".join(lines)

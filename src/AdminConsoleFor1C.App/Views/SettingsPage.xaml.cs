@@ -1,5 +1,6 @@
 using AdminConsoleFor1C.App.Dialogs;
 using AdminConsoleFor1C.App.ViewModels;
+using FluentIcons.Common;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -10,6 +11,7 @@ namespace AdminConsoleFor1C.App.Views;
 public sealed partial class SettingsPage : Page, ISectionShortcutHandler
 {
     private readonly SettingsPageViewModel viewModel;
+    private readonly DispatcherTimer copyLinkFeedbackTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private bool syncingNumbers;
     private bool dialogOpen;
 
@@ -18,6 +20,7 @@ public sealed partial class SettingsPage : Page, ISectionShortcutHandler
         InitializeComponent();
         viewModel = App.Services.GetRequiredService<SettingsPageViewModel>();
         DataContext = viewModel;
+        copyLinkFeedbackTimer.Tick += CopyLinkFeedbackTimer_Tick;
         Loaded += (_, _) =>
         {
             viewModel.PropertyChanged -= ViewModel_PropertyChanged;
@@ -31,6 +34,7 @@ public sealed partial class SettingsPage : Page, ISectionShortcutHandler
         {
             viewModel.PropertyChanged -= ViewModel_PropertyChanged;
             viewModel.Detach();
+            ResetCopyProjectLinkFeedback();
         };
     }
 
@@ -210,8 +214,40 @@ public sealed partial class SettingsPage : Page, ISectionShortcutHandler
     private void OpenRepository_Click(object sender, RoutedEventArgs e)
         => viewModel.OpenExternalUrl(ApplicationVersion.RepositoryUrl);
 
+    private void StarProject_Click(object sender, RoutedEventArgs e)
+        => viewModel.OpenExternalUrl(ApplicationVersion.RepositoryUrl);
+
+    private void CopyProjectLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (!AdminDialogHelpers.CopyText(ApplicationVersion.RepositoryUrl))
+        {
+            viewModel.ShowStatus("Не удалось скопировать ссылку в буфер обмена.", InfoBarSeverity.Warning);
+            return;
+        }
+
+        copyLinkFeedbackTimer.Stop();
+        CopyProjectLinkIcon.Icon = Icon.Checkmark;
+        CopyProjectLinkText.Text = "Ссылка скопирована";
+        copyLinkFeedbackTimer.Start();
+    }
+
+    private void CopyLinkFeedbackTimer_Tick(object? sender, object e)
+        => ResetCopyProjectLinkFeedback();
+
+    private void ResetCopyProjectLinkFeedback()
+    {
+        copyLinkFeedbackTimer.Stop();
+        if (CopyProjectLinkIcon is not null)
+            CopyProjectLinkIcon.Icon = Icon.Copy;
+        if (CopyProjectLinkText is not null)
+            CopyProjectLinkText.Text = "Скопировать ссылку";
+    }
+
     private void OpenReleases_Click(object sender, RoutedEventArgs e)
         => viewModel.OpenExternalUrl(ApplicationVersion.ReleasesUrl);
+
+    private void OpenDiscussions_Click(object sender, RoutedEventArgs e)
+        => viewModel.OpenExternalUrl(ApplicationVersion.DiscussionsUrl);
 
     private void OpenIssues_Click(object sender, RoutedEventArgs e)
         => viewModel.OpenExternalUrl(ApplicationVersion.IssuesUrl);

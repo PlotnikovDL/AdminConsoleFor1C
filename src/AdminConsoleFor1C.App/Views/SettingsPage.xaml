@@ -406,11 +406,44 @@
                                 Header="Горячие клавиши" />
 
                             <controls:SettingsCard
-                                Description="Исходный код, релизы и отслеживание ошибок"
+                                Description="Консоль бесплатна и с открытым кодом. Звёздочка на GitHub помогает другим администраторам 1С найти проект."
+                                Header="Поддержать проект">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button
+                                        x:Name="StarProjectButton"
+                                        AutomationProperties.AutomationId="SettingsStarProjectButton"
+                                        AutomationProperties.Name="Поставить звезду на GitHub"
+                                        Click="StarProject_Click"
+                                        ToolTipService.ToolTip="Открыть репозиторий на GitHub и поддержать проект звёздочкой">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <ic:FluentIcon Icon="Star" IconSize="Size16" />
+                                            <TextBlock Text="Поставить звезду" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button
+                                        x:Name="CopyProjectLinkButton"
+                                        AutomationProperties.AutomationId="SettingsCopyProjectLinkButton"
+                                        AutomationProperties.Name="Скопировать ссылку на проект"
+                                        Click="CopyProjectLink_Click"
+                                        ToolTipService.ToolTip="Скопировать ссылку на GitHub, чтобы поделиться с коллегами">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <ic:FluentIcon
+                                                x:Name="CopyProjectLinkIcon"
+                                                Icon="Copy"
+                                                IconSize="Size16" />
+                                            <TextBlock x:Name="CopyProjectLinkText" Text="Скопировать ссылку" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </controls:SettingsCard>
+
+                            <controls:SettingsCard
+                                Description="Исходный код, релизы, обсуждения идей и отслеживание ошибок"
                                 Header="Ссылки">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <HyperlinkButton Click="OpenRepository_Click" Content="GitHub" Padding="4,2" />
                                     <HyperlinkButton Click="OpenReleases_Click" Content="Релизы" Padding="4,2" />
+                                    <HyperlinkButton Click="OpenDiscussions_Click" Content="Обсуждения" Padding="4,2" />
                                     <HyperlinkButton Click="OpenIssues_Click" Content="Сообщить об ошибке" Padding="4,2" />
                                     <HyperlinkButton Click="OpenLicense_Click" Content="Лицензия MIT" Padding="4,2" />
                                 </StackPanel>

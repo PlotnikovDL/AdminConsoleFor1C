@@ -11,7 +11,7 @@
 
 ## Как внести изменение
 
-1. Для крупных доработок сначала откройте [Issue](https://github.com/PlotnikovDL/AdminConsoleFor1C/issues) и опишите задачу, чтобы согласовать подход.
+1. Для вопросов и обсуждения идей используйте [Discussions](https://github.com/PlotnikovDL/AdminConsoleFor1C/discussions), а для ошибок и крупных доработок сначала откройте [Issue](https://github.com/PlotnikovDL/AdminConsoleFor1C/issues), чтобы согласовать подход.
 2. Сделайте fork репозитория и создайте отдельную ветку от `main`.
 3. Сохраняйте перевод строк `CRLF` и кодировку `UTF-8` без BOM (настроено в `.gitattributes`).
 4. Пишите сообщения коммитов по-русски, в прошедшем времени, в формате Conventional Commits (например, `fix: исправлен разбор даты в сеансах`, `docs: уточнено подключение к удалённому ras`).
