@@ -1,0 +1,466 @@
+name: Infostart Telegram Notify
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+    inputs:
+      send_test:
+        description: 'Отправить тестовое уведомление со статусом в Telegram'
+        required: false
+        default: true
+        type: boolean
+
+permissions: {}
+
+concurrency:
+  group: infostart-notify-telegram
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    if: github.repository == 'PlotnikovDL/AdminConsoleFor1C'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Restore monitor state
+        id: restore_cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .infostart-monitor-state.json
+          key: infostart-notify-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            infostart-notify-v1-
+
+      - name: Check Infostart articles and notify Telegram
+        id: check
+        shell: python3 {0}
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          INFOSTART_ARTICLE_URLS: ${{ vars.INFOSTART_ARTICLE_URLS }}
+          INFOSTART_OWNER_LOGINS: ${{ vars.INFOSTART_OWNER_LOGINS }}
+          SEND_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.send_test || 'false' }}
+          STATE_FILE: .infostart-monitor-state.json
+        run: |
+          from datetime import datetime, timedelta, timezone
+          import html
+          import json
+          import os
+          import re
+          import sys
+          import time
+          import urllib.error
+          import urllib.request
+
+
+          DEFAULT_ARTICLES = [
+              "https://infostart.ru/1c/articles/2894735/",
+          ]
+          DEFAULT_OWNERS = ["PlotnikovDL"]
+          MSK_TZ = timezone(timedelta(hours=3))
+          STATE_REFRESH_SECONDS = 3 * 24 * 3600
+          COLD_START_WINDOW_SECONDS = 3 * 3600
+          MAX_INDIVIDUAL_MESSAGES = 5
+
+
+          def esc(value: str) -> str:
+              return html.escape(value, quote=False)
+
+
+          def esc_attr(value: str) -> str:
+              return html.escape(value, quote=True)
+
+
+          def trim_escaped(text: str, max_raw: int = 2400, max_escaped: int = 2800) -> str:
+              snippet = text.replace("\r\n", "\n").strip()
+              if not snippet:
+                  return "(без текста)"
+              truncated = len(snippet) > max_raw
+              if truncated:
+                  snippet = snippet[:max_raw].rstrip()
+              while len(esc(snippet)) > max_escaped and snippet:
+                  truncated = True
+                  snippet = snippet[: max(1, int(len(snippet) * 0.8))].rstrip()
+              return esc(snippet) + ("..." if truncated else "")
+
+
+          def clean_html_text(fragment: str) -> str:
+              text = re.sub(r"(?i)<br\s*/?>", "\n", fragment)
+              text = re.sub(r"(?i)</(p|div|li|blockquote|tr)>", "\n", text)
+              text = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", "", text)
+              text = re.sub(r"<[^>]+>", "", text)
+              text = html.unescape(text)
+              lines = [
+                  re.sub(r"[ \t\u00a0]+", " ", ln).strip()
+                  for ln in text.replace("\r\n", "\n").split("\n")
+              ]
+              out = []
+              empty = 0
+              for ln in lines:
+                  if ln:
+                      empty = 0
+                      out.append(ln)
+                  else:
+                      empty += 1
+                      if empty <= 1 and out:
+                          out.append("")
+              return "\n".join(out).strip()
+
+
+          def parse_infostart_date(date_str: str):
+              m = re.match(r"^(\d{2})\.(\d{2})\.(\d{2,4})\s+(\d{2}):(\d{2})$", date_str.strip())
+              if not m:
+                  return None
+              day, month, year, hour, minute = (int(x) for x in m.groups())
+              if year < 100:
+                  year += 2000
+              try:
+                  return datetime(year, month, day, hour, minute, tzinfo=MSK_TZ)
+              except ValueError:
+                  return None
+
+
+          def extract_article_title(page_html: str, fallback: str) -> str:
+              m_h1 = re.search(r"(?is)<h1[^>]*>(.*?)</h1>", page_html)
+              if m_h1:
+                  title = clean_html_text(m_h1.group(1))
+                  if title:
+                      return title
+              m_title = re.search(r"(?is)<title>(.*?)</title>", page_html)
+              if m_title:
+                  title = clean_html_text(m_title.group(1))
+                  if title:
+                      return title
+              return fallback
+
+
+          def parse_infostart_comments(page_html: str) -> list[dict]:
+              starts = list(
+                  re.finditer(
+                      r'<div\b[^>]*\bdata-cnt="(\d+)"[^>]*\bdata-id="(\d+)"[^>]*class="[^"]*\bm-tree-p\b[^"]*"[^>]*>',
+                      page_html,
+                      re.I | re.S,
+                  )
+              )
+              comments = []
+              for idx, match in enumerate(starts):
+                  cnt = int(match.group(1))
+                  cid = int(match.group(2))
+                  chunk_start = match.start()
+                  chunk_end = (
+                      starts[idx + 1].start()
+                      if idx + 1 < len(starts)
+                      else min(len(page_html), chunk_start + 12000)
+                  )
+                  chunk = page_html[chunk_start:chunk_end]
+
+                  m_author = re.search(
+                      r'class="[^"]*\bmessage-author\b[^"]*"[^>]*>.*?<a[^>]*>(.*?)</a>',
+                      chunk,
+                      re.I | re.S,
+                  )
+                  author = clean_html_text(m_author.group(1)) if m_author else "unknown"
+
+                  m_date = re.search(
+                      r'<span[^>]*class="[^"]*\bmessage-date\b[^"]*"[^>]*>(.*?)</span>',
+                      chunk,
+                      re.I | re.S,
+                  )
+                  date_str = clean_html_text(m_date.group(1)) if m_date else ""
+
+                  m_text_open = re.search(
+                      r'<div[^>]*class="[^"]*\bforum-message-text\b[^"]*"[^>]*>',
+                      chunk,
+                      re.I,
+                  )
+                  body = ""
+                  if m_text_open:
+                      pos = m_text_open.end()
+                      depth = 1
+                      for tag_m in re.finditer(r"(?i)<(/?)div\b[^>]*>", chunk[pos:]):
+                          if tag_m.group(1) == "/":
+                              depth -= 1
+                              if depth == 0:
+                                  body = clean_html_text(chunk[pos : pos + tag_m.start()])
+                                  break
+                          else:
+                              depth += 1
+
+                  comments.append(
+                      {
+                          "id": cid,
+                          "cnt": cnt,
+                          "author": author,
+                          "date": date_str,
+                          "body": body,
+                      }
+                  )
+              comments.sort(key=lambda item: item["id"])
+              return comments
+
+
+          def fetch_article(url: str) -> tuple[int, str]:
+              req = urllib.request.Request(
+                  url,
+                  headers={
+                      "User-Agent": (
+                          "Mozilla/5.0 (X11; Linux x86_64) "
+                          "AppleWebKit/537.36 (KHTML, like Gecko) "
+                          "Chrome/131.0.0.0 Safari/537.36"
+                      ),
+                      "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                      "Accept-Language": "ru-RU,ru;q=0.9,en-US;q=0.5,en;q=0.3",
+                  },
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=25) as resp:
+                      raw = resp.read()
+                      ctype = resp.headers.get("Content-Type", "")
+                      m_enc = re.search(r"charset=([A-Za-z0-9_-]+)", ctype, re.I)
+                      encoding = m_enc.group(1) if m_enc else "windows-1251"
+                      return resp.status, raw.decode(encoding, errors="replace")
+              except urllib.error.HTTPError as exc:
+                  raw = exc.read()
+                  return exc.code, raw.decode("windows-1251", errors="replace")[:2000]
+
+
+          def send_telegram(token: str, chat_id: str, message: str) -> None:
+              payload = json.dumps(
+                  {
+                      "chat_id": chat_id,
+                      "text": message,
+                      "parse_mode": "HTML",
+                      "disable_web_page_preview": True,
+                  }
+              ).encode("utf-8")
+              request = urllib.request.Request(
+                  f"https://api.telegram.org/bot{token}/sendMessage",
+                  data=payload,
+                  headers={"Content-Type": "application/json"},
+                  method="POST",
+              )
+              try:
+                  with urllib.request.urlopen(request, timeout=15) as response:
+                      result = json.loads(response.read().decode("utf-8"))
+              except urllib.error.HTTPError as exc:
+                  detail = exc.read().decode("utf-8", errors="replace")[:500]
+                  sys.exit(f"Telegram API error: HTTP {exc.code}: {detail}")
+              except urllib.error.URLError as exc:
+                  sys.exit(f"Telegram API connection error: {type(exc.reason).__name__}")
+              if not result.get("ok"):
+                  sys.exit(f"Telegram API returned ok=false: {result.get('description', 'unknown')}")
+
+
+          def set_output(name: str, value: str) -> None:
+              output_path = os.environ.get("GITHUB_OUTPUT", "").strip()
+              if output_path:
+                  with open(output_path, "a", encoding="utf-8") as fh:
+                      fh.write(f"{name}={value}\n")
+
+
+          token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+          chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+          if not token or not chat_id:
+              sys.exit("Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID secret.")
+
+          repo_full = os.environ.get("GITHUB_REPOSITORY", "AdminConsoleFor1C").strip()
+          repo_short = repo_full.split("/")[-1]
+          send_test = os.environ.get("SEND_TEST", "false").strip().lower() == "true"
+          state_file = os.environ.get("STATE_FILE", ".infostart-monitor-state.json").strip()
+
+          raw_urls = os.environ.get("INFOSTART_ARTICLE_URLS", "").strip()
+          article_urls = [
+              u.strip().rstrip("/") + "/"
+              for u in re.split(r"[\s,;]+", raw_urls)
+              if u.strip().startswith("https://")
+          ] or DEFAULT_ARTICLES
+
+          raw_owners = os.environ.get("INFOSTART_OWNER_LOGINS", "").strip()
+          owner_logins = {
+              x.strip().lower()
+              for x in re.split(r"[\s,;]+", raw_owners)
+              if x.strip()
+          } or {x.lower() for x in DEFAULT_OWNERS}
+
+          state_existed = os.path.isfile(state_file)
+          if state_existed:
+              try:
+                  with open(state_file, "r", encoding="utf-8") as fh:
+                      state = json.load(fh)
+              except (OSError, json.JSONDecodeError):
+                  state = {}
+                  state_existed = False
+          else:
+              state = {}
+
+          articles_state = state.setdefault("articles", {})
+          now_ts = int(time.time())
+          now_msk = datetime.now(MSK_TZ)
+          changed = not state_existed
+          status_lines = []
+          had_fetch_error = False
+
+          for url in article_urls:
+              m_id = re.search(r"/(\d+)/?$", url)
+              article_key = m_id.group(1) if m_id else url
+              entry = articles_state.get(article_key)
+              initialized = isinstance(entry, dict) and bool(entry.get("initialized"))
+              if not isinstance(entry, dict):
+                  entry = {"url": url, "initialized": False, "published": False, "seen_ids": []}
+                  articles_state[article_key] = entry
+
+              try:
+                  http_status, body_html = fetch_article(url)
+              except urllib.error.URLError as exc:
+                  print(f"[{article_key}] Network error: {exc}")
+                  status_lines.append(f"- {article_key}: ошибка сети ({type(exc.reason).__name__})")
+                  had_fetch_error = True
+                  continue
+
+              print(f"[{article_key}] HTTP {http_status}, bytes={len(body_html)}")
+
+              if http_status == 404:
+                  if not initialized:
+                      entry["initialized"] = True
+                      entry["published"] = False
+                      changed = True
+                  status_lines.append(f"- {article_key}: на модерации (публично пока HTTP 404)")
+                  continue
+
+              if http_status != 200:
+                  print(f"[{article_key}] Unexpected HTTP {http_status}")
+                  status_lines.append(f"- {article_key}: неожиданный ответ HTTP {http_status}")
+                  had_fetch_error = True
+                  continue
+
+              if "infostart" not in body_html.lower() or "<title>" not in body_html.lower():
+                  print(f"[{article_key}] Unexpected HTML response (possible anti-bot/challenge).")
+                  status_lines.append(f"- {article_key}: получен нестандартный ответ (возможно, защита от ботов)")
+                  had_fetch_error = True
+                  continue
+
+              title = extract_article_title(body_html, fallback=f"Публикация {article_key}")
+              comments = parse_infostart_comments(body_html)
+              seen_set = {int(x) for x in entry.get("seen_ids", [])}
+              print(f"[{article_key}] Published! Title='{title[:80]}', comments={len(comments)}, seen={len(seen_set)}")
+
+              # Notify once when article transitions from moderation (404) to published (200)
+              if initialized and not entry.get("published"):
+                  pub_msg = "\n".join(
+                      [
+                          f"<b>Статья на Инфостарте опубликована!</b> ({esc(repo_short)})",
+                          f"<b>Статья:</b> {trim_escaped(title, max_raw=200, max_escaped=300)}",
+                          "",
+                          f'<a href="{esc_attr(url)}">Открыть на Инфостарте</a>',
+                      ]
+                  )
+                  send_telegram(token, chat_id, pub_msg)
+                  entry["published"] = True
+                  changed = True
+              elif not entry.get("published"):
+                  entry["published"] = True
+                  changed = True
+
+              new_comments = [c for c in comments if c["id"] not in seen_set]
+              to_notify = []
+              for c in new_comments:
+                  author_low = c["author"].strip().lower()
+                  if author_low in owner_logins:
+                      seen_set.add(c["id"])
+                      changed = True
+                      print(f"[{article_key}] Skip own comment #{c['cnt']} (id={c['id']})")
+                      continue
+                  if not initialized:
+                      dt = parse_infostart_date(c["date"])
+                      if dt is None or (now_msk - dt).total_seconds() > COLD_START_WINDOW_SECONDS:
+                          seen_set.add(c["id"])
+                          changed = True
+                          continue
+                  to_notify.append(c)
+
+              if not initialized:
+                  entry["initialized"] = True
+                  changed = True
+
+              if to_notify:
+                  direct_batch = to_notify[:MAX_INDIVIDUAL_MESSAGES]
+                  overflow_batch = to_notify[MAX_INDIVIDUAL_MESSAGES:]
+
+                  for idx, c in enumerate(direct_batch):
+                      comment_url = f"{url}#message{c['id']}"
+                      author_label = esc(c["author"])
+                      if c["date"]:
+                          author_label += f" ({esc(c['date'])})"
+                      msg_lines = [
+                          f"<b>Новый комментарий #{c['cnt']} на Инфостарте</b> ({esc(repo_short)})",
+                          f"<b>Статья:</b> {trim_escaped(title, max_raw=180, max_escaped=260)}",
+                          f"<b>Автор:</b> {author_label}",
+                          "",
+                          trim_escaped(c["body"]),
+                          "",
+                          f'<a href="{esc_attr(comment_url)}">Открыть комментарий на Инфостарте</a>',
+                      ]
+                      send_telegram(token, chat_id, "\n".join(msg_lines))
+                      seen_set.add(c["id"])
+                      changed = True
+                      if idx + 1 < len(direct_batch):
+                          time.sleep(0.4)
+
+                  if overflow_batch:
+                      summary_lines = [
+                          f"<b>Ещё {len(overflow_batch)} новых комментариев на Инфостарте</b> ({esc(repo_short)})",
+                          f"<b>Статья:</b> {trim_escaped(title, max_raw=180, max_escaped=260)}",
+                          "",
+                      ]
+                      for c in overflow_batch[:10]:
+                          snippet = trim_escaped(c["body"], max_raw=160, max_escaped=220)
+                          summary_lines.append(
+                              f"- #{c['cnt']} <b>{esc(c['author'])}</b>: {snippet}"
+                          )
+                      if len(overflow_batch) > 10:
+                          summary_lines.append(f"... и ещё {len(overflow_batch) - 10}")
+                      last_url = f"{url}#message{overflow_batch[-1]['id']}"
+                      summary_lines.extend(["", f'<a href="{esc_attr(last_url)}">Открыть на Инфостарте</a>'])
+                      send_telegram(token, chat_id, "\n".join(summary_lines))
+                      for c in overflow_batch:
+                          seen_set.add(c["id"])
+                      changed = True
+
+              entry["seen_ids"] = sorted(seen_set)
+              entry["title"] = title
+              status_lines.append(
+                  f"- {article_key}: опубликована, комментариев всего: {len(comments)}, новых отправлено: {len(to_notify)}"
+              )
+
+          if send_test:
+              test_lines = [
+                  f"<b>{esc(repo_short)}</b>",
+                  "Тестовое уведомление: мониторинг публикаций и комментариев на Инфостарте работает.",
+                  "",
+                  *status_lines,
+              ]
+              send_telegram(token, chat_id, "\n".join(test_lines))
+              print("Test Telegram notification sent.")
+
+          prev_updated = int(state.get("updated_at") or 0)
+          need_refresh = (now_ts - prev_updated) >= STATE_REFRESH_SECONDS
+          if changed or need_refresh:
+              state["updated_at"] = now_ts
+              with open(state_file, "w", encoding="utf-8") as fh:
+                  json.dump(state, fh, ensure_ascii=False, indent=2)
+              set_output("save_cache", "true")
+              print(f"State saved (changed={changed}, refresh={need_refresh}).")
+          else:
+              set_output("save_cache", "false")
+              print("No state changes.")
+
+          if had_fetch_error:
+              sys.exit("One or more Infostart articles could not be fetched.")
+
+      - name: Save monitor state
+        if: steps.check.outputs.save_cache == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .infostart-monitor-state.json
+          key: infostart-notify-v1-${{ github.run_id }}-${{ github.run_attempt }}
