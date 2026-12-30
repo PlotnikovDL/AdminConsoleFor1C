@@ -5,30 +5,30 @@
     Title="Создание информационной базы" PrimaryButtonText="Далее" CloseButtonText="Отмена"
     DefaultButton="None" PrimaryButtonClick="Primary_Click" SecondaryButtonClick="Back_Click" Closing="Dialog_Closing"
     Style="{StaticResource DefaultContentDialogStyle}">
-    <ContentDialog.Resources><x:Double x:Key="ContentDialogMaxWidth">820</x:Double></ContentDialog.Resources>
+    <ContentDialog.Resources><x:Double x:Key="ContentDialogMaxWidth">680</x:Double></ContentDialog.Resources>
     <ScrollViewer x:Name="FormScroll" VerticalScrollBarVisibility="Auto">
-        <StackPanel x:Name="DialogBody" Spacing="16" Padding="0,0,12,0">
+        <StackPanel x:Name="DialogBody" Spacing="12" Padding="0,0,12,0">
             <TextBlock x:Name="StepTitle" Text="1 из 2 · Параметры пустой серверной базы" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
             <InfoBar IsOpen="{Binding HasError}" Title="Создание базы" Message="{Binding Error}" Severity="Error" IsClosable="False" AutomationProperties.AutomationId="NewInfobaseError" />
-            <TextBlock Text="{Binding TargetText}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+            <TextBlock Text="{Binding TargetText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
             <StackPanel x:Name="FormPanel" Spacing="12">
                 <TextBox Header="Имя информационной базы в кластере" Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Например, Accounting_test" AutomationProperties.AutomationId="NewInfobaseName" />
-                <TextBox Header="Описание" Text="{Binding Description, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                <Grid ColumnSpacing="16">
+                <Grid ColumnSpacing="14">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                     <ComboBox Header="Тип СУБД" ItemsSource="{Binding DbmsChoices}" SelectedItem="{Binding Dbms, Mode=TwoWay}" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="NewInfobaseDbms" />
                     <TextBox Grid.Column="1" Header="Сервер баз данных" Text="{Binding DbServer, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Имя или адрес сервера СУБД" AutomationProperties.AutomationId="NewInfobaseDbServer" />
                 </Grid>
                 <TextBox Header="Имя базы данных в СУБД" Text="{Binding DbName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.AutomationId="NewInfobaseDbName" />
-                <Grid ColumnSpacing="16">
+                <Grid ColumnSpacing="14">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                     <TextBox Header="Пользователь СУБД" Text="{Binding DbUser, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.AutomationId="NewInfobaseDbUser" />
                     <PasswordBox x:Name="DatabasePassword" Grid.Column="1" Header="Пароль пользователя СУБД" AutomationProperties.AutomationId="NewInfobaseDbPassword" />
                 </Grid>
                 <CheckBox Content="Создать базу данных, если она отсутствует" IsChecked="{Binding CreateDatabase, Mode=TwoWay}" />
-                <Expander Header="Дополнительные параметры" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.AutomationId="NewInfobaseAdvanced">
+                <Expander Header="Дополнительные параметры (описание, язык, лицензии и защита)" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.AutomationId="NewInfobaseAdvanced">
                     <StackPanel Spacing="12">
-                        <Grid ColumnSpacing="16">
+                        <TextBox Header="Описание" Text="{Binding Description, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <Grid ColumnSpacing="14">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                             <ComboBox Header="Язык (страна)" ItemsSource="{Binding LocaleChoices}" SelectedItem="{Binding Locale, Mode=TwoWay}" HorizontalAlignment="Stretch" />
                             <ComboBox Grid.Column="1" Header="Смещение дат" ItemsSource="{Binding DateOffsets}" SelectedItem="{Binding DateOffset, Mode=TwoWay}" HorizontalAlignment="Stretch"

@@ -12,7 +12,7 @@
     Closing="Dialog_Closing"
     Style="{StaticResource DefaultContentDialogStyle}">
     <ContentDialog.Resources>
-        <x:Double x:Key="ContentDialogMaxWidth">820</x:Double>
+        <x:Double x:Key="ContentDialogMaxWidth">700</x:Double>
     </ContentDialog.Resources>
 
     <Grid x:Name="DialogRoot" RowSpacing="10">
@@ -51,9 +51,9 @@
                         Title="Важно для .dt через ibcmd"
                         Message="Утилита ibcmd обращается к СУБД напрямую мимо кластера 1С. При активных сеансах рекомендуется включить автоблокировку ИБ (снятие гарантировано в finally)." />
 
-                    <!-- SQL section -->
+                    <!-- Level 1: SQL folder -->
                     <Border x:Name="SqlSectionCard" Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
-                        <StackPanel Spacing="10">
+                        <StackPanel Spacing="8">
                             <TextBlock x:Name="SqlSectionHeader" Text="Параметры SQL-бэкапа" Style="{StaticResource BodyStrongTextBlockStyle}" />
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
@@ -76,19 +76,62 @@
                                 x:Name="SqlPathHintText"
                                 Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}"
                                 TextWrapping="Wrap" />
-                            <StackPanel x:Name="MsSqlOptionsPanel" Spacing="4">
-                                <CheckBox x:Name="CopyOnlyCheck" Content="COPY_ONLY (не нарушать существующие цепочки бэкапов)" IsChecked="True" Click="FormOption_Changed" />
-                                <CheckBox x:Name="CompressionCheck" Content="COMPRESSION (на MS SQL Express пропускается автоматически)" IsChecked="True" Click="FormOption_Changed" />
-                                <CheckBox x:Name="ChecksumCheck" Content="CHECKSUM (контрольные суммы страниц при записи)" IsChecked="True" Click="FormOption_Changed" />
-                            </StackPanel>
-                            <CheckBox x:Name="VerifyAfterCheck" Content="Проверить целостность копии сразу после создания" IsChecked="True" Click="FormOption_Changed" />
                         </StackPanel>
                     </Border>
 
-                    <!-- DBMS Auth section -->
-                    <Border x:Name="DbAuthCard" Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
-                        <StackPanel Spacing="10">
-                            <TextBlock Text="Подключение к СУБД" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <!-- Level 1: ibcmd .dt section -->
+                    <Border x:Name="DtSectionCard" Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
+                        <StackPanel Spacing="8">
+                            <TextBlock x:Name="DtSectionHeader" Text="Параметры выгрузки .dt (ibcmd)" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                    x:Name="DtFolderBox"
+                                    Header="Папка для файла .dt (локально / UNC)"
+                                    TextChanged="FormField_Changed"
+                                    AutomationProperties.AutomationId="BackupDtFolderBox" />
+                                <Button
+                                    Grid.Column="1"
+                                    VerticalAlignment="Bottom"
+                                    Content="Обзор…"
+                                    Click="BrowseDtFolder_Click" />
+                            </Grid>
+                            <CheckBox
+                                x:Name="LockBeforeDtCheck"
+                                Content="Заблокировать вход и регл. задания через rac перед выгрузкой (снятие в finally)"
+                                IsChecked="True"
+                                Click="LockBeforeDtCheck_Click" />
+                            <Expander Header="Сеансы и администратор 1С для выгрузки .dt" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8">
+                                <StackPanel Spacing="8">
+                                    <CheckBox
+                                        x:Name="TerminateSessionsCheck"
+                                        Content="Принудительно завершить активные сеансы базы перед выгрузкой"
+                                        IsChecked="False"
+                                        Click="FormOption_Changed" />
+                                    <Grid ColumnSpacing="10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="IbUserBox" Header="Администратор ИБ" PlaceholderText="Необязательно" TextChanged="FormField_Changed" />
+                                        <PasswordBox x:Name="IbPasswordBox" Grid.Column="1" Header="Пароль ИБ" />
+                                    </Grid>
+                                </StackPanel>
+                            </Expander>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Level 2: DBMS Connection (auto-expands when server/db or password is missing) -->
+                    <Expander
+                        x:Name="DbAuthExpander"
+                        Header="Подключение к СУБД"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch"
+                        Padding="10">
+                        <StackPanel x:Name="DbAuthCard" Spacing="10">
                             <Grid ColumnSpacing="10">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="0.95*" />
@@ -132,97 +175,70 @@
                                 <TextBox x:Name="DbUserBox" Header="Пользователь СУБД" TextChanged="DbTargetField_Changed" />
                                 <PasswordBox x:Name="DbPasswordBox" Grid.Column="1" Header="Пароль СУБД" PasswordChanged="DbPasswordBox_Changed" />
                             </Grid>
-                            <StackPanel Orientation="Horizontal" Spacing="16">
+                            <StackPanel Spacing="4">
                                 <CheckBox x:Name="RememberDbPasswordCheck" Content="Запомнить пароль СУБД (шифруется средствами Windows)" />
                                 <CheckBox x:Name="TrustCertCheck" Content="Доверять сертификату сервера (TrustServerCertificate)" IsChecked="True" Click="FormOption_Changed" />
                             </StackPanel>
                             <TextBlock x:Name="SavedPwdHintText" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" Visibility="Collapsed" />
                         </StackPanel>
-                    </Border>
+                    </Expander>
 
-                    <!-- ibcmd .dt section -->
-                    <Border x:Name="DtSectionCard" Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
-                        <StackPanel Spacing="10">
-                            <TextBlock x:Name="DtSectionHeader" Text="Параметры выгрузки .dt (ibcmd)" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBox
-                                    x:Name="DtFolderBox"
-                                    Header="Папка для файла .dt (локально / UNC)"
-                                    TextChanged="FormField_Changed"
-                                    AutomationProperties.AutomationId="BackupDtFolderBox" />
-                                <Button
-                                    Grid.Column="1"
-                                    VerticalAlignment="Bottom"
-                                    Content="Обзор…"
-                                    Click="BrowseDtFolder_Click" />
-                            </Grid>
-                            <CheckBox
-                                x:Name="LockBeforeDtCheck"
-                                Content="Заблокировать вход и регл. задания через rac перед выгрузкой (снятие в finally)"
-                                IsChecked="True"
-                                Click="LockBeforeDtCheck_Click" />
-                            <CheckBox
-                                x:Name="TerminateSessionsCheck"
-                                Content="Принудительно завершить активные сеансы базы перед выгрузкой"
-                                IsChecked="False"
-                                Click="FormOption_Changed" />
-                            <Expander Header="Пользователь 1С для ibcmd / rac (если в ИБ включены пользователи)" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8">
-                                <Grid ColumnSpacing="10">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBox x:Name="IbUserBox" Header="Администратор ИБ" PlaceholderText="Необязательно" TextChanged="FormField_Changed" />
-                                    <PasswordBox x:Name="IbPasswordBox" Grid.Column="1" Header="Пароль ИБ" />
-                                </Grid>
-                            </Expander>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Pre-flight check -->
-                    <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
-                        <StackPanel Spacing="8">
-                            <Grid ColumnSpacing="10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Предварительная проверка (Pre-flight)" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                <Button x:Name="PreflightButton" Grid.Column="1" AutomationProperties.Name="Проверить доступ" Click="Preflight_Click">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <ic:FluentIcon Icon="ShieldCheckmark" IconSize="Size16" />
-                                        <TextBlock Text="Проверить доступ" />
-                                    </StackPanel>
-                                </Button>
-                            </Grid>
-                            <TextBlock
-                                x:Name="PreflightSummaryText"
-                                Text="Проверьте подключение к СУБД, наличие ibcmd / pg_dump и свободное место до запуска."
-                                Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}"
-                                TextWrapping="Wrap" />
-                            <StackPanel x:Name="PreflightResultsPanel" Spacing="4" Visibility="Collapsed" />
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Command preview -->
-                    <Expander Header="Предпросмотр команд (секреты скрыты)" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8">
-                        <StackPanel Spacing="8">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button Content="Копировать команды" Click="CopyCommands_Click" />
-                                <Button Content="Копировать .ps1 для Планировщика" Click="CopyPowerShell_Click" />
+                    <!-- Level 2: Advanced options (SQL flags, Preflight & Commands) -->
+                    <Expander
+                        x:Name="AdvancedRunOptionsExpander"
+                        Header="Дополнительные параметры (флаги SQL, проверка доступа и команды)"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch"
+                        Padding="10">
+                        <StackPanel Spacing="12">
+                            <StackPanel Spacing="4">
+                                <StackPanel x:Name="MsSqlOptionsPanel" Spacing="4">
+                                    <CheckBox x:Name="CopyOnlyCheck" Content="COPY_ONLY (не нарушать существующие цепочки бэкапов)" IsChecked="True" Click="FormOption_Changed" />
+                                    <CheckBox x:Name="CompressionCheck" Content="COMPRESSION (на MS SQL Express пропускается автоматически)" IsChecked="True" Click="FormOption_Changed" />
+                                    <CheckBox x:Name="ChecksumCheck" Content="CHECKSUM (контрольные суммы страниц при записи)" IsChecked="True" Click="FormOption_Changed" />
+                                </StackPanel>
+                                <CheckBox x:Name="VerifyAfterCheck" Content="Проверить целостность копии сразу после создания" IsChecked="True" Click="FormOption_Changed" />
                             </StackPanel>
-                            <Border Padding="10" CornerRadius="4" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
-                                <TextBlock
-                                    x:Name="CommandPreviewText"
-                                    FontFamily="Consolas"
-                                    FontSize="12"
-                                    IsTextSelectionEnabled="True"
-                                    TextWrapping="Wrap" />
+
+                            <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
+                                <StackPanel Spacing="8">
+                                    <Grid ColumnSpacing="10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Предварительная проверка (Pre-flight)" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                        <Button x:Name="PreflightButton" Grid.Column="1" AutomationProperties.Name="Проверить доступ" Click="Preflight_Click">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <ic:FluentIcon Icon="ShieldCheckmark" IconSize="Size16" />
+                                                <TextBlock Text="Проверить доступ" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                    <TextBlock
+                                        x:Name="PreflightSummaryText"
+                                        Text="Проверьте подключение к СУБД, наличие ibcmd / pg_dump и свободное место до запуска."
+                                        Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}"
+                                        TextWrapping="Wrap" />
+                                    <StackPanel x:Name="PreflightResultsPanel" Spacing="4" Visibility="Collapsed" />
+                                </StackPanel>
                             </Border>
+
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Предпросмотр команд (секреты скрыты)" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Content="Копировать команды" Click="CopyCommands_Click" />
+                                    <Button Content="Копировать .ps1 для Планировщика" Click="CopyPowerShell_Click" />
+                                </StackPanel>
+                                <Border Padding="10" CornerRadius="4" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                                    <TextBlock
+                                        x:Name="CommandPreviewText"
+                                        FontFamily="Consolas"
+                                        FontSize="12"
+                                        IsTextSelectionEnabled="True"
+                                        TextWrapping="Wrap" />
+                                </Border>
+                            </StackPanel>
                         </StackPanel>
                     </Expander>
                 </StackPanel>

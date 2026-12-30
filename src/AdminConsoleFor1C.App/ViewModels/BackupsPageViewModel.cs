@@ -129,6 +129,12 @@ public sealed partial class BackupsPageViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(IsBasesTabSelected))]
     [NotifyPropertyChangedFor(nameof(IsHistoryTabSelected))]
     [NotifyPropertyChangedFor(nameof(IsSettingsTabSelected))]
+    [NotifyPropertyChangedFor(nameof(IsTableTabSelected))]
+    [NotifyPropertyChangedFor(nameof(ShowServerFilterInBar))]
+    [NotifyPropertyChangedFor(nameof(ShowJobsSearchInBar))]
+    [NotifyPropertyChangedFor(nameof(ShowFiltersButtonInBar))]
+    [NotifyPropertyChangedFor(nameof(ActiveSecondaryFilterCount))]
+    [NotifyPropertyChangedFor(nameof(FiltersButtonLabel))]
     [NotifyPropertyChangedFor(nameof(IsActiveDetailsPaneOpen))]
     [NotifyPropertyChangedFor(nameof(CanToggleDetailsPane))]
     public partial string SelectedTabTag { get; set; } = JobsTabTag;
@@ -221,6 +227,7 @@ public sealed partial class BackupsPageViewModel : ObservableObject, IDisposable
 
     // Live active run state.
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotRunActive))]
     [NotifyPropertyChangedFor(nameof(HasActiveRunBanner))]
     [NotifyPropertyChangedFor(nameof(CanStartBackup))]
     [NotifyPropertyChangedFor(nameof(CanRunSelectedJob))]
@@ -231,6 +238,7 @@ public sealed partial class BackupsPageViewModel : ObservableObject, IDisposable
     public partial bool IsRunActive { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotRunActive))]
     [NotifyPropertyChangedFor(nameof(HasActiveRunBanner))]
     [NotifyPropertyChangedFor(nameof(CanDismissActiveRun))]
     public partial bool HasRunResultBanner { get; set; }
@@ -277,16 +285,43 @@ public sealed partial class BackupsPageViewModel : ObservableObject, IDisposable
     public bool IsSettingRetentionCountVisible => SettingDefaultRetentionKindIndex == 1;
     public bool IsSettingRetentionDaysVisible => SettingDefaultRetentionKindIndex == 2;
 
-    // Tab labels & KPI metrics.
+    // Tab labels & calm 2.0 summary metrics.
     public string JobsTabText => $"Задания ({allJobs.Count})";
     public string BasesTabText => $"Базы ({InfobaseRows.Count})";
-    public string HistoryTabText => $"История и файлы ({allHistory.Count})";
+    public string HistoryTabText => $"Журнал ({allHistory.Count})";
     public string SettingsTabText => "Настройки";
 
     public bool IsJobsTabSelected => string.Equals(SelectedTabTag, JobsTabTag, StringComparison.Ordinal);
     public bool IsBasesTabSelected => string.Equals(SelectedTabTag, BasesTabTag, StringComparison.Ordinal);
     public bool IsHistoryTabSelected => string.Equals(SelectedTabTag, HistoryTabTag, StringComparison.Ordinal);
     public bool IsSettingsTabSelected => string.Equals(SelectedTabTag, SettingsTabTag, StringComparison.Ordinal);
+    public bool IsTableTabSelected => !IsSettingsTabSelected;
+    public bool ShowJobsSearchInBar => IsJobsTabSelected && HasAnyJobs;
+    public bool ShowServerFilterInBar => ShowJobsSearchInBar || IsBasesTabSelected;
+    public bool ShowFiltersButtonInBar => ShowJobsSearchInBar || IsBasesTabSelected || IsHistoryTabSelected;
+
+    public int ActiveSecondaryFilterCount => IsJobsTabSelected
+        ? (!string.Equals(SelectedJobModeFilter, "Все типы", StringComparison.Ordinal) ? 1 : 0)
+            + (!string.Equals(SelectedJobStatusFilter, "Любой статус", StringComparison.Ordinal) ? 1 : 0)
+        : IsBasesTabSelected
+            ? (!string.Equals(SelectedDbmsFilter, "Все СУБД", StringComparison.Ordinal) ? 1 : 0)
+                + (!string.Equals(SelectedStatusFilter, "Любой статус", StringComparison.Ordinal) ? 1 : 0)
+            : IsHistoryTabSelected && !string.Equals(HistoryFilterMode, "all", StringComparison.Ordinal)
+                ? 1
+                : 0;
+
+    public string FiltersButtonLabel => ActiveSecondaryFilterCount > 0
+        ? $"Фильтры ({ActiveSecondaryFilterCount})"
+        : "Фильтры";
+
+    public bool HasAttentionBases => AttentionBasesCount > 0;
+    public string AttentionPillText => AttentionBasesCount == 1
+        ? "1 требует внимания"
+        : $"{AttentionBasesCount} требуют внимания";
+
+    public string InlineMetricsSummaryText => allJobs.Count > 0
+        ? $"{OverviewHealthEvaluator.FormatCount(allJobs.Count, "задание", "задания", "заданий")} по расписанию · копий за 24 ч: {BackedUp24hCount} · в архиве: {TotalArchiveSizeText}"
+        : $"Баз: {TotalBasesCount} · копий за 24 ч: {BackedUp24hCount} · в архиве: {TotalArchiveSizeText}";
 
     public bool HasMessage => !string.IsNullOrWhiteSpace(Message);
     public bool HasAnyJobs => allJobs.Count > 0;
@@ -323,6 +358,7 @@ public sealed partial class BackupsPageViewModel : ObservableObject, IDisposable
         }
     }
 
+    public bool IsNotRunActive => !IsRunActive;
     public bool CanStartBackup => !IsRunActive && SelectedBase is not null;
     public bool CanRunSelectedJob => !IsRunActive && SelectedJob is not null;
     public bool CanManageSelectedJob => !IsRunActive && SelectedJob is not null;
@@ -399,12 +435,12 @@ public sealed partial class BackupsPageViewModel : ObservableObject, IDisposable
         : "Записи журнала по выбранным фильтрам не найдены.";
 
     public string FooterSummaryText => IsJobsTabSelected
-        ? $"Показано заданий: {JobRows.Count} из {allJobs.Count}. Задания по расписанию выполняются без открытого окна через Планировщик Windows (--backup-run)."
+        ? $"Показано заданий: {JobRows.Count} из {allJobs.Count} · расписание выполняется автоматически в фоне"
         : IsBasesTabSelected
-            ? $"Показано баз: {InfobaseRows.Count} из {TotalBasesCount}. Параметры СУБД подставляются из rac infobase info, пароли хранятся в зашифрованном хранилище Windows."
+            ? $"Показано баз: {InfobaseRows.Count} из {TotalBasesCount}"
             : IsHistoryTabSelected
-                ? $"Журнал: {historyStore.HistoryFilePath} (все пароли замаскированы). Записей: {HistoryRows.Count}."
-                : $"Профили: {jobStore.JobsFilePath} · настройки в settings.json · пароли хранятся в зашифрованном хранилище Windows.";
+                ? $"Записей в журнале: {HistoryRows.Count}"
+                : "Параметры резервного копирования по умолчанию";
 
     public BackupScheduledTaskState? TryGetScheduledTaskState(string? taskName)
         => !string.IsNullOrWhiteSpace(taskName) && scheduledTasks.TryGetValue(taskName, out var state)
@@ -515,7 +551,7 @@ public sealed partial class BackupsPageViewModel : ObservableObject, IDisposable
     {
         if (request.OpenHistory)
             SelectedTabTag = HistoryTabTag;
-        else if (request.OpenNewJobDialog)
+        else if (request.OpenNewJobDialog || request.OpenJobs)
             SelectedTabTag = JobsTabTag;
         else
             SelectedTabTag = BasesTabTag;
@@ -1082,6 +1118,21 @@ public sealed partial class BackupsPageViewModel : ObservableObject, IDisposable
         JobSearchText = string.Empty;
     }
 
+    public void ClearBaseFilters()
+    {
+        SelectedServerFilter = "Все серверы";
+        SelectedDbmsFilter = "Все СУБД";
+        SelectedStatusFilter = "Любой статус";
+        BaseSearchText = string.Empty;
+    }
+
+    public void ClearHistoryFilters()
+    {
+        HistoryFilterMode = "all";
+        HistorySearchText = string.Empty;
+        RebuildHistoryRows();
+    }
+
     [RelayCommand(CanExecute = nameof(CanCancelActiveRun))]
     private void CancelActiveRun()
     {
@@ -1610,6 +1661,11 @@ public sealed partial class BackupsPageViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasAnyJobs));
         OnPropertyChanged(nameof(HasNoJobsAtAll));
         OnPropertyChanged(nameof(HasFilteredEmptyJobs));
+        OnPropertyChanged(nameof(ShowJobsSearchInBar));
+        OnPropertyChanged(nameof(ShowServerFilterInBar));
+        OnPropertyChanged(nameof(ShowFiltersButtonInBar));
+        OnPropertyChanged(nameof(ActiveSecondaryFilterCount));
+        OnPropertyChanged(nameof(FiltersButtonLabel));
         OnPropertyChanged(nameof(TotalJobsCount));
         OnPropertyChanged(nameof(EnabledJobsCount));
         OnPropertyChanged(nameof(EnabledJobsSubText));
@@ -1619,6 +1675,9 @@ public sealed partial class BackupsPageViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(BackedUp24hTone));
         OnPropertyChanged(nameof(AttentionBasesCount));
         OnPropertyChanged(nameof(AttentionBasesTone));
+        OnPropertyChanged(nameof(HasAttentionBases));
+        OnPropertyChanged(nameof(AttentionPillText));
+        OnPropertyChanged(nameof(InlineMetricsSummaryText));
         OnPropertyChanged(nameof(VerifiedHistoryCount));
         OnPropertyChanged(nameof(TotalArchiveSizeText));
         OnPropertyChanged(nameof(HistoryAllLabel));
@@ -1713,17 +1772,52 @@ public sealed partial class BackupsPageViewModel : ObservableObject, IDisposable
         Status = $"SQL-бэкапы, выгрузки .dt (ibcmd) и Планировщик Windows · заданий: {allJobs.Count} · подключено серверов 1С: {connectedServers} · баз: {TotalBasesCount}";
     }
 
-    partial void OnSelectedTabTagChanged(string value) => OnPropertyChanged(nameof(FooterSummaryText));
+    partial void OnSelectedTabTagChanged(string value)
+    {
+        OnPropertyChanged(nameof(FooterSummaryText));
+        OnPropertyChanged(nameof(ActiveSecondaryFilterCount));
+        OnPropertyChanged(nameof(FiltersButtonLabel));
+    }
+
     partial void OnSelectedJobServerFilterChanged(string value) => RebuildJobRows();
-    partial void OnSelectedJobModeFilterChanged(string value) => RebuildJobRows();
-    partial void OnSelectedJobStatusFilterChanged(string value) => RebuildJobRows();
+    partial void OnSelectedJobModeFilterChanged(string value)
+    {
+        OnPropertyChanged(nameof(ActiveSecondaryFilterCount));
+        OnPropertyChanged(nameof(FiltersButtonLabel));
+        RebuildJobRows();
+    }
+
+    partial void OnSelectedJobStatusFilterChanged(string value)
+    {
+        OnPropertyChanged(nameof(ActiveSecondaryFilterCount));
+        OnPropertyChanged(nameof(FiltersButtonLabel));
+        RebuildJobRows();
+    }
+
     partial void OnJobSearchTextChanged(string value) => RebuildJobRows();
     partial void OnSelectedServerFilterChanged(string value) => RebuildBaseRows();
-    partial void OnSelectedDbmsFilterChanged(string value) => RebuildBaseRows();
-    partial void OnSelectedStatusFilterChanged(string value) => RebuildBaseRows();
+    partial void OnSelectedDbmsFilterChanged(string value)
+    {
+        OnPropertyChanged(nameof(ActiveSecondaryFilterCount));
+        OnPropertyChanged(nameof(FiltersButtonLabel));
+        RebuildBaseRows();
+    }
+
+    partial void OnSelectedStatusFilterChanged(string value)
+    {
+        OnPropertyChanged(nameof(ActiveSecondaryFilterCount));
+        OnPropertyChanged(nameof(FiltersButtonLabel));
+        RebuildBaseRows();
+    }
+
     partial void OnBaseSearchTextChanged(string value) => RebuildBaseRows();
     partial void OnHistorySearchTextChanged(string value) => RebuildHistoryRows();
-    partial void OnHistoryFilterModeChanged(string value) => RebuildHistoryRows();
+    partial void OnHistoryFilterModeChanged(string value)
+    {
+        OnPropertyChanged(nameof(ActiveSecondaryFilterCount));
+        OnPropertyChanged(nameof(FiltersButtonLabel));
+        RebuildHistoryRows();
+    }
 
     partial void OnSelectedJobChanged(BackupJobRow? value)
     {
@@ -1875,6 +1969,8 @@ public sealed record BackupJobRow(BackupJobProfile Job, BackupHistoryEntry? Last
 
     public string ScheduleText => Job.Schedule.SummaryText;
     public string RetentionText => Job.Retention.DisplayText;
+    public string ModeAndRetentionSummaryText => $"{ModeText} · {RetentionText}";
+    public string LastRunAndSizeSummaryText => LastEntry is null ? "Ещё не запускалось" : $"{LastRunText} · {LastSizeText}";
     public string EventLogText => Job.WriteEventLog switch
     {
         true => "Всегда записывать",

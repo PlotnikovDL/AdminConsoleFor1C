@@ -11,7 +11,7 @@
     Closing="Dialog_Closing"
     Style="{StaticResource DefaultContentDialogStyle}">
     <ContentDialog.Resources>
-        <x:Double x:Key="ContentDialogMaxWidth">820</x:Double>
+        <x:Double x:Key="ContentDialogMaxWidth">740</x:Double>
     </ContentDialog.Resources>
     <Grid x:Name="DialogRoot" RowSpacing="12">
         <Grid.RowDefinitions>
@@ -43,7 +43,7 @@
         <ProgressBar x:Name="BusyBar" Grid.Row="1" IsIndeterminate="True" Visibility="Collapsed" />
 
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" MaxHeight="520">
-            <StackPanel Spacing="16" Padding="0,0,12,4">
+            <StackPanel Spacing="14" Padding="0,0,12,4">
                 <Border Padding="14" CornerRadius="6" BorderThickness="1"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
@@ -52,15 +52,17 @@
                         <TextBlock x:Name="CurrentLockStateText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                         <CheckBox x:Name="DenySessionsCheck" Content="Заблокировать начало новых сеансов" IsChecked="True" />
                         <CheckBox x:Name="DenyJobsCheck" Content="Заблокировать регламентные задания" IsChecked="True" />
-                        <Grid ColumnSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="2*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox x:Name="PermissionCodeBox" Header="Код разрешения" PlaceholderText="Например, update" />
-                            <TextBox x:Name="DeniedMessageBox" Grid.Column="1" Header="Сообщение пользователям"
-                                Text="Выполняется обновление информационной базы." />
-                        </Grid>
+                        <Expander Header="Код разрешения и текст сообщения" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="2*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="PermissionCodeBox" Header="Код разрешения" PlaceholderText="Например, update" />
+                                <TextBox x:Name="DeniedMessageBox" Grid.Column="1" Header="Сообщение пользователям"
+                                    Text="Выполняется обновление информационной базы." />
+                            </Grid>
+                        </Expander>
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Button x:Name="ApplyLockButton" AutomationProperties.Name="Установить блокировку" Style="{StaticResource AccentButtonStyle}" Click="ApplyLock_Click">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
@@ -124,21 +126,23 @@
 
                         <InfoBar x:Name="SensitiveWarningBar" IsOpen="False" IsClosable="False" Severity="Warning" Title="Чувствительные сеансы" />
 
-                        <Grid ColumnSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="1.5*" />
-                            </Grid.ColumnDefinitions>
-                            <ComboBox x:Name="TerminatePresetBox" Header="Шаблон сообщения" HorizontalAlignment="Stretch" SelectionChanged="TerminatePreset_Changed">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" />
-                                    </DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
-                            <TextBox x:Name="TerminateReasonBox" Grid.Column="1" Header="Сообщение при завершении"
-                                Text="Выполняется обновление информационной базы." />
-                        </Grid>
+                        <Expander Header="Сообщение при завершении сеансов" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="1.5*" />
+                                </Grid.ColumnDefinitions>
+                                <ComboBox x:Name="TerminatePresetBox" Header="Шаблон сообщения" HorizontalAlignment="Stretch" SelectionChanged="TerminatePreset_Changed">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <TextBox x:Name="TerminateReasonBox" Grid.Column="1" Header="Сообщение при завершении"
+                                    Text="Выполняется обновление информационной базы." />
+                            </Grid>
+                        </Expander>
 
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Button x:Name="TerminateSelectedButton" Content="Завершить выбранные" IsEnabled="False" Click="TerminateSelected_Click" />
@@ -158,23 +162,27 @@
                             <CheckBox x:Name="BackupSqlCheck" Content="Сделать SQL-бэкап" IsChecked="True" Click="BackupOption_Click" />
                             <CheckBox x:Name="BackupDtCheck" Content="Выгрузить .dt через ibcmd" IsChecked="True" Click="BackupOption_Click" />
                         </StackPanel>
-                        <Grid ColumnSpacing="10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox x:Name="BackupSqlFolderBox" Header="Папка SQL-копии" />
-                            <TextBox x:Name="BackupDtFolderBox" Grid.Column="1" Header="Папка .dt (ibcmd)" />
-                        </Grid>
-                        <CheckBox x:Name="BackupWindowsAuthCheck" Content="Windows-аутентификация СУБД" Click="BackupOption_Click" />
-                        <Grid x:Name="BackupDbCredsGrid" ColumnSpacing="10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox x:Name="BackupDbUserBox" Header="Пользователь СУБД" />
-                            <PasswordBox x:Name="BackupDbPasswordBox" Grid.Column="1" Header="Пароль СУБД" />
-                        </Grid>
+                        <Expander x:Name="InlineBackupOptionsExpander" Header="Папки назначения и подключение к СУБД" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8">
+                            <StackPanel Spacing="10">
+                                <Grid ColumnSpacing="10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="BackupSqlFolderBox" Header="Папка SQL-копии" />
+                                    <TextBox x:Name="BackupDtFolderBox" Grid.Column="1" Header="Папка .dt (ibcmd)" />
+                                </Grid>
+                                <CheckBox x:Name="BackupWindowsAuthCheck" Content="Windows-аутентификация СУБД" Click="BackupOption_Click" />
+                                <Grid x:Name="BackupDbCredsGrid" ColumnSpacing="10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="BackupDbUserBox" Header="Пользователь СУБД" />
+                                    <PasswordBox x:Name="BackupDbPasswordBox" Grid.Column="1" Header="Пароль СУБД" />
+                                </Grid>
+                            </StackPanel>
+                        </Expander>
                         <ProgressBar x:Name="InlineBackupProgressBar" Minimum="0" Maximum="100" Visibility="Collapsed" />
                         <TextBlock x:Name="InlineBackupStatusText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
                         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -187,7 +195,7 @@
                             <Button x:Name="CancelInlineBackupButton" Content="Отменить копию" Click="CancelInlineBackup_Click" Visibility="Collapsed" />
                         </StackPanel>
                         <TextBlock
-                            Text="После завершения копирования блокировка ИБ остаётся активной, чтобы сразу открыть Конфигуратор. Запись сохраняется в «Резервные копии → История и файлы»."
+                            Text="После завершения копирования блокировка ИБ остаётся активной, чтобы сразу открыть Конфигуратор. Запись сохраняется в «Резервные копии → Журнал»."
                             Style="{StaticResource CaptionTextBlockStyle}"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             TextWrapping="Wrap" />

@@ -83,6 +83,8 @@ public sealed class AgentComponentPresentationBuilder
         var primaryPortSummaryText = GetPrimaryServicePortSummaryText(service);
         var versionSummaryText = GetVersionSummaryText(service.VersionText);
         var startModeSummaryText = $"Запуск: {service.StartModeDisplayName}";
+        var (primaryDetails, technicalDetails) = BuildServiceDetailGroups(service, processes);
+        var allDetails = primaryDetails.Concat(technicalDetails).ToList();
 
         return new AgentComponentItemViewModel
         {
@@ -115,7 +117,9 @@ public sealed class AgentComponentPresentationBuilder
                 OneCServiceKind.StandaloneServer => Icon.ServerMultiple,
                 _ => Icon.Server
             },
-            Details = BuildServiceDetails(service, processes),
+            Details = allDetails,
+            PrimaryDetails = primaryDetails,
+            TechnicalDetails = technicalDetails,
             Processes = processItems,
             ServiceName = service.Name,
             ServiceDisplayName = service.DisplayNameText,
@@ -277,35 +281,36 @@ public sealed class AgentComponentPresentationBuilder
         return $"service:{service.Kind}:{service.DisplayNameText}";
     }
 
-    private static IReadOnlyList<AgentComponentDetailItemViewModel> BuildServiceDetails(
+    private static (IReadOnlyList<AgentComponentDetailItemViewModel> Primary, IReadOnlyList<AgentComponentDetailItemViewModel> Technical) BuildServiceDetailGroups(
         OneCServiceInfo service,
         IReadOnlyList<OneCProcessInfo> processes)
     {
-        var details = new List<AgentComponentDetailItemViewModel>();
+        var primary = new List<AgentComponentDetailItemViewModel>();
+        var technical = new List<AgentComponentDetailItemViewModel>();
 
-        AddComponentDetail(details, "Службы Windows", "Отображаемое имя службы", service.DisplayNameText, Icon.Server, includeEmpty: true);
-        AddComponentDetail(details, "Диспетчер задач", "Системное имя службы", service.Name, Icon.TaskListSquare, includeEmpty: true);
-        AddComponentDetail(details, "Тип запуска", "Тип запуска службы Windows", service.StartModeDisplayName, Icon.ArrowClockwise);
-        AddComponentDetail(details, "Запуск от имени", "Пользователь службы", service.AccountText, Icon.Person);
-        AddComponentDetail(details, "PID службы", "Идентификатор процесса службы", service.ProcessIdText, Icon.NumberSymbol);
-        AddComponentDetail(details, "Версия", "Версия платформы 1С", service.VersionText, Icon.AppGeneric);
-        AddServicePortDetails(details, service);
+        AddComponentDetail(primary, "Службы Windows", "Отображаемое имя службы", service.DisplayNameText, Icon.Server, includeEmpty: true);
+        AddComponentDetail(primary, "Версия", "Версия платформы 1С", service.VersionText, Icon.AppGeneric);
+        AddServicePortDetails(primary, service);
+        AddComponentDetail(primary, "Тип запуска", "Тип запуска службы Windows", service.StartModeDisplayName, Icon.ArrowClockwise);
 
         if (processes.Count > 0)
         {
             AddComponentDetail(
-                details,
+                primary,
                 "Связанные процессы",
                 "Подробности доступны в разделе Процессы",
                 AgentComponentTextFormatter.FormatLinkedProcessCount(processes.Count),
                 Icon.AppsListDetail);
         }
 
-        AddComponentDetail(details, "Каталог данных", "Рабочий каталог сервера", service.DataDirectoryText, Icon.Folder);
-        AddComponentDetail(details, "Исполняемый файл", "Путь к файлу службы", service.ExecutablePathText, Icon.AppFolder);
-        AddComponentDetail(details, "Аргументы", "Параметры запуска", service.ArgumentsText, Icon.Code);
+        AddComponentDetail(technical, "Диспетчер задач", "Системное имя службы", service.Name, Icon.TaskListSquare, includeEmpty: true);
+        AddComponentDetail(technical, "PID службы", "Идентификатор процесса службы", service.ProcessIdText, Icon.NumberSymbol);
+        AddComponentDetail(technical, "Запуск от имени", "Пользователь службы", service.AccountText, Icon.Person);
+        AddComponentDetail(technical, "Каталог данных", "Рабочий каталог сервера", service.DataDirectoryText, Icon.Folder);
+        AddComponentDetail(technical, "Исполняемый файл", "Путь к файлу службы", service.ExecutablePathText, Icon.AppFolder);
+        AddComponentDetail(technical, "Аргументы", "Параметры запуска", service.ArgumentsText, Icon.Code);
 
-        return details;
+        return (primary, technical);
     }
 
     private static IReadOnlyList<OneCProcessDetailItemViewModel> BuildProcessDetails(

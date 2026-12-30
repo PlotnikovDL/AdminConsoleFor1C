@@ -16,6 +16,7 @@ public sealed partial class ShellPage : Page
     private readonly IAppSettingsStore settingsStore = App.Services.GetRequiredService<IAppSettingsStore>();
     private readonly AppUpdateCoordinator updateCoordinator = App.Services.GetRequiredService<AppUpdateCoordinator>();
     private readonly BackupsPageViewModel backupsViewModel = App.Services.GetRequiredService<BackupsPageViewModel>();
+    private readonly OverviewPageViewModel overviewViewModel = App.Services.GetRequiredService<OverviewPageViewModel>();
     private AdminConsoleSection? currentSection;
     private bool updatingNavigationSelection;
     private bool? updateBannerActionIsAccent;
@@ -34,6 +35,18 @@ public sealed partial class ShellPage : Page
             updateCoordinator.ReadyToInstallFromUserAction += UpdateCoordinator_ReadyToInstallFromUserAction;
             backupsViewModel.PropertyChanged -= BackupsViewModel_PropertyChanged;
             backupsViewModel.PropertyChanged += BackupsViewModel_PropertyChanged;
+
+            void DispatchToUi(Action action)
+            {
+                if (DispatcherQueue is { } dq && !dq.HasThreadAccess)
+                    dq.TryEnqueue(() => action());
+                else
+                    action();
+            }
+
+            backupsViewModel.AttachUiDispatcher(DispatchToUi);
+            overviewViewModel.AttachUiDispatcher(DispatchToUi);
+            _ = overviewViewModel.EnsureInitializedAsync();
 
             updateCoordinator.InitializeOnStartup(action => DispatcherQueue?.TryEnqueue(() => action()));
             SyncUpdateBannerMargin();
@@ -55,6 +68,7 @@ public sealed partial class ShellPage : Page
 
     private NavigationViewItem? GetNavigationItem(AdminConsoleSection section) => section switch
     {
+        AdminConsoleSection.Overview => OverviewNavigationItem,
         AdminConsoleSection.Agents => AgentsNavigationItem,
         AdminConsoleSection.Processes => ProcessesNavigationItem,
         AdminConsoleSection.Clusters => ClustersNavigationItem,
@@ -121,6 +135,7 @@ public sealed partial class ShellPage : Page
 
         var pageType = section switch
         {
+            AdminConsoleSection.Overview => typeof(OverviewPage),
             AdminConsoleSection.Agents => typeof(AgentsPage),
             AdminConsoleSection.Processes => typeof(ProcessesPage),
             AdminConsoleSection.Clusters => typeof(ClustersPage),

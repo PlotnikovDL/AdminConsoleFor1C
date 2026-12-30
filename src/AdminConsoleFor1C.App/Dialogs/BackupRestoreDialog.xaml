@@ -13,7 +13,7 @@
     Closing="Dialog_Closing"
     Style="{StaticResource DefaultContentDialogStyle}">
     <ContentDialog.Resources>
-        <x:Double x:Key="ContentDialogMaxWidth">800</x:Double>
+        <x:Double x:Key="ContentDialogMaxWidth">680</x:Double>
     </ContentDialog.Resources>
 
     <Grid x:Name="DialogRoot" RowSpacing="10">
@@ -65,9 +65,15 @@
 
                     <TextBlock x:Name="TargetDbSummaryText" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" TextWrapping="Wrap" />
 
-                    <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
+                    <CheckBox x:Name="TerminateSessionsCheck" Content="Завершить активные сеансы целевой базы через rac перед восстановлением" IsChecked="True" Click="AuthOption_Changed" />
+
+                    <Expander
+                        x:Name="RestoreAdvancedExpander"
+                        Header="Подключение к СУБД и предпросмотр команды"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch"
+                        Padding="10">
                         <StackPanel Spacing="10">
-                            <TextBlock Text="Подключение к целевой СУБД" Style="{StaticResource BodyStrongTextBlockStyle}" />
                             <Grid ColumnSpacing="10">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="0.95*" />
@@ -108,20 +114,20 @@
                                 <PasswordBox x:Name="DbPasswordBox" Grid.Column="1" Header="Пароль СУБД" />
                             </Grid>
                             <CheckBox x:Name="TrustCertCheck" Content="Доверять сертификату сервера (TrustServerCertificate)" IsChecked="True" Click="AuthOption_Changed" />
-                            <CheckBox x:Name="TerminateSessionsCheck" Content="Завершить активные сеансы целевой базы через rac перед восстановлением" IsChecked="True" Click="AuthOption_Changed" />
                             <TextBlock x:Name="SavedPwdHintText" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" Visibility="Collapsed" />
-                        </StackPanel>
-                    </Border>
 
-                    <Expander Header="Предпросмотр команды восстановления (секреты скрыты)" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8">
-                        <Border Padding="10" CornerRadius="4" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
-                            <TextBlock
-                                x:Name="CommandPreviewText"
-                                FontFamily="Consolas"
-                                FontSize="12"
-                                IsTextSelectionEnabled="True"
-                                TextWrapping="Wrap" />
-                        </Border>
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Предпросмотр команды восстановления (секреты скрыты)" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <Border Padding="10" CornerRadius="4" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                                    <TextBlock
+                                        x:Name="CommandPreviewText"
+                                        FontFamily="Consolas"
+                                        FontSize="12"
+                                        IsTextSelectionEnabled="True"
+                                        TextWrapping="Wrap" />
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
                     </Expander>
 
                     <TextBox

@@ -30,11 +30,69 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <StackPanel Spacing="4">
-            <TextBlock Text="Резервные копии" Style="{StaticResource AdminConsolePageTitleTextBlockStyle}" />
-            <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-        </StackPanel>
+        <!-- Calm 2.0 Page Header with single-line summary and primary CTA -->
+        <Grid ColumnSpacing="16" RowSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
 
+            <StackPanel Spacing="6">
+                <TextBlock Text="Резервные копии" Style="{StaticResource AdminConsolePageTitleTextBlockStyle}" />
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <TextBlock
+                        Text="{Binding InlineMetricsSummaryText}"
+                        VerticalAlignment="Center"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextTrimming="CharacterEllipsis" />
+                    <Border
+                        Style="{StaticResource AdminConsoleStatusPillCriticalBorderStyle}"
+                        Visibility="{Binding HasAttentionBases, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <TextBlock
+                            Style="{StaticResource AdminConsoleStatusPillCriticalTextStyle}"
+                            Text="{Binding AttentionPillText}" />
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button
+                    x:Name="RefreshHeaderButton"
+                    Style="{StaticResource AdminConsoleIconButtonStyle}"
+                    Click="RefreshAll_Click"
+                    ToolTipService.ToolTip="Обновить список заданий, баз, Планировщик Windows и журнал (F5)"
+                    AutomationProperties.AutomationId="BackupsRefreshButton"
+                    AutomationProperties.Name="Обновить резервные копии">
+                    <ic:FluentIcon Icon="ArrowClockwise" IconSize="Size16" />
+                </Button>
+                <Button
+                    x:Name="StartBackupHeaderButton"
+                    Click="StartBackupHeader_Click"
+                    IsEnabled="{Binding IsNotRunActive}"
+                    ToolTipService.ToolTip="Запустить разовое резервное копирование базы"
+                    AutomationProperties.AutomationId="BackupsStartBackupButton"
+                    AutomationProperties.Name="Сделать разовую резервную копию">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ic:FluentIcon Icon="Play" IconSize="Size16" />
+                        <TextBlock Text="Сделать копию…" />
+                    </StackPanel>
+                </Button>
+                <Button
+                    x:Name="NewJobHeaderButton"
+                    Style="{StaticResource AccentButtonStyle}"
+                    Click="NewJob_Click"
+                    ToolTipService.ToolTip="Создать задание резервного копирования по расписанию"
+                    AutomationProperties.AutomationId="BackupsNewJobButton"
+                    AutomationProperties.Name="Новое задание резервного копирования">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ic:FluentIcon Icon="Add" IconSize="Size16" />
+                        <TextBlock Text="Новое задание" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- Main Workspace Card -->
         <Border
             x:Name="BackupsWorkspace"
             Grid.Row="1"
@@ -48,299 +106,275 @@
                 HorizontalScrollBarVisibility="Disabled"
                 VerticalScrollBarVisibility="Auto"
                 SizeChanged="WorkspaceScroll_SizeChanged">
-            <Grid x:Name="WorkspaceContentGrid">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" MinHeight="200" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-
-                <StackPanel x:Name="WorkspaceHeaderStack" SizeChanged="WorkspaceHeaderStack_SizeChanged">
-                <!-- CommandBar -->
-                <CommandBar x:Name="BackupsCommandBar" Padding="4,0" HorizontalAlignment="Left" Background="Transparent" DefaultLabelPosition="Right" IsDynamicOverflowEnabled="True">
-                    <AppBarButton
-                        x:Name="NewJobCmdButton"
-                        Label="Создать…"
-                        Click="NewJob_Click"
-                        ToolTipService.ToolTip="Создать сохранённый профиль задания с расписанием и ротацией"
-                        AutomationProperties.AutomationId="BackupsNewJobButton">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="Add" IconSize="Size20" /></AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton
-                        x:Name="RunJobCmdButton"
-                        Label="Запустить"
-                        Click="RunSelectedJob_Click"
-                        IsEnabled="{Binding CanRunSelectedJob}"
-                        ToolTipService.ToolTip="Выполнить выбранное задание прямо сейчас"
-                        AutomationProperties.AutomationId="BackupsRunJobButton">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="Play" IconSize="Size20" /></AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton
-                        x:Name="EditJobCmdButton"
-                        Label="Изменить…"
-                        Click="EditSelectedJob_Click"
-                        IsEnabled="{Binding CanManageSelectedJob}"
-                        ToolTipService.ToolTip="Изменить параметры и расписание выбранного задания"
-                        AutomationProperties.AutomationId="BackupsEditJobButton">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="Edit" IconSize="Size20" /></AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton
-                        x:Name="ToggleJobCmdButton"
-                        Label="{Binding ToggleJobEnabledLabel}"
-                        Click="ToggleSelectedJobEnabled_Click"
-                        IsEnabled="{Binding CanManageSelectedJob}"
-                        ToolTipService.ToolTip="Включить или поставить выбранное задание на паузу в Планировщике Windows"
-                        AutomationProperties.AutomationId="BackupsToggleJobButton">
-                        <AppBarButton.Icon><ic:FluentIcon x:Name="ToggleJobCmdIcon" Icon="Pause" IconSize="Size20" /></AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton
-                        x:Name="DeleteJobCmdButton"
-                        Label="Удалить…"
-                        Click="DeleteSelectedJob_Click"
-                        IsEnabled="{Binding CanManageSelectedJob}"
-                        ToolTipService.ToolTip="Удалить профиль задания и задачу Планировщика Windows (Delete)"
-                        AutomationProperties.AutomationId="BackupsDeleteJobButton">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="Delete" IconSize="Size20" /></AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton
-                        x:Name="StartBackupCmdButton"
-                        Label="Сделать копию…"
-                        Click="StartBackup_Click"
-                        IsEnabled="{Binding CanStartBackup}"
-                        ToolTipService.ToolTip="Запустить разовое резервное копирование SQL и/или .dt через ibcmd"
-                        AutomationProperties.AutomationId="BackupsStartBackupButton">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="Play" IconSize="Size20" /></AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton
-                        x:Name="VerifyHistoryCmdButton"
-                        Label="Проверить копию"
-                        Click="VerifySelectedHistory_Click"
-                        IsEnabled="{Binding CanVerifySelectedHistory}"
-                        ToolTipService.ToolTip="Проверить целостность выбранной копии в журнале"
-                        AutomationProperties.AutomationId="BackupsVerifyButton">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="ShieldCheckmark" IconSize="Size20" /></AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton
-                        x:Name="RestoreCmdButton"
-                        Label="Восстановить…"
-                        Click="RestoreBackup_Click"
-                        IsEnabled="{Binding CanRestoreSelectedBase}"
-                        ToolTipService.ToolTip="Восстановить базу из файла .bak, .dump или .dt с подтверждением имени"
-                        AutomationProperties.AutomationId="BackupsRestoreButton">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="ArrowUndo" IconSize="Size20" /></AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarSeparator x:Name="PrimaryToolbarSeparator" />
-                    <AppBarButton
-                        x:Name="RefreshCmdButton"
-                        Label="Обновить"
-                        Click="RefreshAll_Click"
-                        ToolTipService.ToolTip="Обновить список заданий, баз, Планировщик Windows и журнал (F5)"
-                        AutomationProperties.AutomationId="BackupsRefreshButton">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="ArrowClockwise" IconSize="Size20" /></AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarToggleButton
-                        x:Name="DetailsToggleCmdButton"
-                        Label="Подробности"
-                        IsChecked="{Binding IsActiveDetailsPaneOpen, Mode=TwoWay}"
-                        IsEnabled="{Binding CanToggleDetailsPane}"
-                        ToolTipService.ToolTip="Показать или скрыть панель подробностей выбранной строки (или двойной клик по строке)"
-                        AutomationProperties.AutomationId="BackupsToggleDetailsButton">
-                        <AppBarToggleButton.Icon><ic:FluentIcon Icon="PanelRight" IconSize="Size20" /></AppBarToggleButton.Icon>
-                    </AppBarToggleButton>
-                    <AppBarButton
-                        x:Name="GoToInfobasesCmdButton"
-                        Label="К базам"
-                        Click="NavigateToInfobases_Click"
-                        ToolTipService.ToolTip="Перейти в раздел «Информационные базы»"
-                        AutomationProperties.AutomationId="BackupsGoToInfobasesButton">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="Database" IconSize="Size20" /></AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton
-                        x:Name="ColumnsCmdButton"
-                        Label="Колонки"
-                        ToolTipService.ToolTip="Выбрать видимые колонки таблицы"
-                        AutomationProperties.AutomationId="BackupsColumnsButton">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="TableSettings" IconSize="Size20" /></AppBarButton.Icon>
-                        <AppBarButton.Flyout>
-                            <MenuFlyout Opening="ColumnsFlyout_Opening" />
-                        </AppBarButton.Flyout>
-                    </AppBarButton>
-                </CommandBar>
-
-                <!-- SelectorBar -->
-                <Border BorderThickness="0,1,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Padding="8,0">
-                    <SelectorBar
-                        x:Name="BackupTabSelector"
-                        SelectionChanged="BackupTabSelector_SelectionChanged"
-                        AutomationProperties.AutomationId="BackupsTabSelector">
-                        <SelectorBarItem x:Name="JobsTabItem" IsSelected="True" Tag="jobs" Text="{Binding JobsTabText}" AutomationProperties.AutomationId="BackupsJobsTab">
-                            <SelectorBarItem.Icon><ic:FluentIcon Icon="Clock" IconSize="Size16" /></SelectorBarItem.Icon>
-                        </SelectorBarItem>
-                        <SelectorBarItem x:Name="BasesTabItem" Tag="bases" Text="{Binding BasesTabText}" AutomationProperties.AutomationId="BackupsBasesTab">
-                            <SelectorBarItem.Icon><ic:FluentIcon Icon="Database" IconSize="Size16" /></SelectorBarItem.Icon>
-                        </SelectorBarItem>
-                        <SelectorBarItem x:Name="HistoryTabItem" Tag="history" Text="{Binding HistoryTabText}" AutomationProperties.AutomationId="BackupsHistoryTab">
-                            <SelectorBarItem.Icon><ic:FluentIcon Icon="History" IconSize="Size16" /></SelectorBarItem.Icon>
-                        </SelectorBarItem>
-                        <SelectorBarItem x:Name="SettingsTabItem" Tag="settings" Text="{Binding SettingsTabText}" AutomationProperties.AutomationId="BackupsSettingsTab">
-                            <SelectorBarItem.Icon><ic:FluentIcon Icon="Settings" IconSize="Size16" /></SelectorBarItem.Icon>
-                        </SelectorBarItem>
-                    </SelectorBar>
-                </Border>
-
-                <!-- Live Active Run Banner -->
-                <Border
-                    x:Name="ActiveRunBanner"
-                    Margin="12,8,12,0"
-                    Padding="12,10"
-                    CornerRadius="6"
-                    BorderThickness="1"
-                    BorderBrush="{ThemeResource AccentControlElevationBorderBrush}"
-                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                    Visibility="{Binding HasActiveRunBanner, Converter={StaticResource BoolToVisibilityConverter}}"
-                    AutomationProperties.AutomationId="BackupsLiveRunBanner">
-                    <StackPanel Spacing="8">
-                        <Grid ColumnSpacing="10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ProgressRing
-                                Width="18"
-                                Height="18"
-                                IsActive="{Binding IsRunActive}"
-                                Visibility="{Binding IsRunActive, Converter={StaticResource BoolToVisibilityConverter}}" />
-                            <StackPanel Grid.Column="1" Spacing="2">
-                                <TextBlock Text="{Binding ActiveRunTitle}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{Binding ActiveRunStepText}" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" TextWrapping="Wrap" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                <Button Content="Журнал шагов" Click="ShowActiveRunLog_Click" />
-                                <Button
-                                    Content="Отменить"
-                                    Command="{Binding CancelActiveRunCommand}"
-                                    Visibility="{Binding IsRunActive, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                <Button
-                                    Content="Скрыть"
-                                    Command="{Binding DismissActiveRunCommand}"
-                                    Visibility="{Binding CanDismissActiveRun, Converter={StaticResource BoolToVisibilityConverter}}" />
-                            </StackPanel>
-                        </Grid>
-                        <ProgressBar Minimum="0" Maximum="100" Value="{Binding ActiveRunPercent}" ShowError="{Binding IsActiveRunError}" />
-                    </StackPanel>
-                </Border>
-
-                <!-- Message InfoBar -->
-                <InfoBar
-                    x:Name="MessageInfoBar"
-                    Margin="12,6,12,2"
-                    IsOpen="False"
-                    Message="{Binding Message}"
-                    Severity="{Binding MessageSeverity}"
-                    IsClosable="True"
-                    Closed="MessageInfoBar_Closed"
-                    Visibility="{Binding HasMessage, Converter={StaticResource BoolToVisibilityConverter}}" />
-                </StackPanel>
-
-                <!-- TAB 1: JOBS & SCHEDULER -->
-                <Grid Grid.Row="1" Visibility="{Binding IsJobsTabSelected, Converter={StaticResource BoolToVisibilityConverter}}">
+                <Grid x:Name="WorkspaceContentGrid">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" MinHeight="220" />
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <!-- KPI strip -->
-                    <Grid x:Name="JobsKpiGrid" Margin="16,10,16,4" ColumnSpacing="10" RowSpacing="10" SizeChanged="TabHeader_SizeChanged">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Border x:Name="JobsKpiCard0" Style="{StaticResource AdminConsoleDetailCardBorderStyle}" Padding="12,8" ToolTipService.ToolTip="{Binding EnabledJobsSubText}">
-                            <StackPanel Spacing="2">
-                                <TextBlock Text="Всего заданий" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
-                                <TextBlock Text="{Binding TotalJobsCount}" Style="{StaticResource AdminConsoleSummaryMetricValueTextBlockStyle}" AutomationProperties.AutomationId="BackupsKpiTotalJobs" />
-                            </StackPanel>
-                        </Border>
-                        <Border x:Name="JobsKpiCard1" Grid.Column="1" Style="{StaticResource AdminConsoleDetailCardBorderStyle}" Padding="12,8">
-                            <StackPanel Spacing="2">
-                                <TextBlock Text="Копии за 24 ч" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
-                                <TextBlock Text="{Binding BackedUp24hCount}" Style="{Binding BackedUp24hTone, Converter={StaticResource TableCellToneToStyleConverter}, ConverterParameter=Summary}" />
-                            </StackPanel>
-                        </Border>
-                        <Border x:Name="JobsKpiCard2" Grid.Column="2" Style="{StaticResource AdminConsoleDetailCardBorderStyle}" Padding="12,8">
-                            <StackPanel Spacing="2">
-                                <TextBlock Text="Требуют внимания" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
-                                <TextBlock Text="{Binding AttentionBasesCount}" Style="{Binding AttentionBasesTone, Converter={StaticResource TableCellToneToStyleConverter}, ConverterParameter=Summary}" />
-                            </StackPanel>
-                        </Border>
-                        <Border x:Name="JobsKpiCard3" Grid.Column="3" Style="{StaticResource AdminConsoleDetailCardBorderStyle}" Padding="12,8" ToolTipService.ToolTip="Зарегистрировано в папке \AdminConsoleFor1C Планировщика Windows">
-                            <StackPanel Spacing="2">
-                                <TextBlock Text="Планировщик" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
-                                <TextBlock Text="{Binding ScheduledTasksCount}" Style="{StaticResource AdminConsoleSummaryMetricValueTextBlockStyle}" AutomationProperties.AutomationId="BackupsKpiScheduled" />
-                            </StackPanel>
-                        </Border>
-                        <Border x:Name="JobsKpiCard4" Grid.Column="4" Style="{StaticResource AdminConsoleDetailCardBorderStyle}" Padding="12,8">
-                            <StackPanel Spacing="2">
-                                <TextBlock Text="Объём в журнале" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
-                                <TextBlock Text="{Binding TotalArchiveSizeText}" Style="{StaticResource AdminConsoleSummaryMetricValueTextBlockStyle}" />
-                            </StackPanel>
-                        </Border>
-                        <Border x:Name="JobsKpiCard5" Grid.Column="5" Style="{StaticResource AdminConsoleDetailCardBorderStyle}" Padding="12,8" ToolTipService.ToolTip="{Binding ToolsKpiSubText}">
-                            <StackPanel Spacing="2">
-                                <TextBlock Text="ibcmd / pg_dump" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
-                                <TextBlock Text="{Binding ToolsKpiText}" Style="{StaticResource AdminConsoleSummaryMetricValueTextBlockStyle}" />
-                            </StackPanel>
-                        </Border>
-                    </Grid>
+                    <StackPanel x:Name="WorkspaceHeaderStack" SizeChanged="WorkspaceHeaderStack_SizeChanged">
+                        <!-- Unified Single-Row Bar: SelectorBar tabs + compact Server, Search, Filters Flyout, Details Toggle & More -->
+                        <Border BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Padding="10,4,12,4">
+                            <Grid x:Name="WorkspaceTopBarGrid" ColumnSpacing="12" RowSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
 
-                    <!-- Filters (shown when there is at least 1 job) -->
-                    <Grid x:Name="JobsFiltersGrid" Grid.Row="1" Margin="16,6,16,12" ColumnSpacing="12" RowSpacing="10" Visibility="{Binding HasAnyJobs, Converter={StaticResource BoolToVisibilityConverter}}" SizeChanged="TabHeader_SizeChanged">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="1.2*" />
-                            <ColumnDefinition Width="1.0*" />
-                            <ColumnDefinition Width="1.0*" />
-                            <ColumnDefinition Width="2.0*" />
-                        </Grid.ColumnDefinitions>
-                        <ComboBox
-                            x:Name="JobServerFilterCombo"
-                            Header="Сервер 1С"
-                            HorizontalAlignment="Stretch"
-                            ItemsSource="{Binding JobServerFilterOptions}"
-                            SelectedItem="{Binding SelectedJobServerFilter, Mode=TwoWay}"
-                            AutomationProperties.AutomationId="BackupsJobServerFilter" />
-                        <ComboBox
-                            x:Name="JobModeFilterCombo"
-                            Grid.Column="1"
-                            Header="Тип копии"
-                            HorizontalAlignment="Stretch"
-                            ItemsSource="{Binding JobModeFilterOptions}"
-                            SelectedItem="{Binding SelectedJobModeFilter, Mode=TwoWay}"
-                            AutomationProperties.AutomationId="BackupsJobModeFilter" />
-                        <ComboBox
-                            x:Name="JobStatusFilterCombo"
-                            Grid.Column="2"
-                            Header="Статус"
-                            HorizontalAlignment="Stretch"
-                            ItemsSource="{Binding JobStatusFilterOptions}"
-                            SelectedItem="{Binding SelectedJobStatusFilter, Mode=TwoWay}"
-                            AutomationProperties.AutomationId="BackupsJobStatusFilter" />
-                        <TextBox
-                            x:Name="JobSearchBox"
-                            Grid.Column="3"
-                            Header="Поиск"
-                            PlaceholderText="Название задания, база, СУБД или расписание"
-                            Text="{Binding JobSearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.AutomationId="BackupsJobSearch" />
-                    </Grid>
+                                <SelectorBar
+                                    x:Name="BackupTabSelector"
+                                    VerticalAlignment="Center"
+                                    SelectionChanged="BackupTabSelector_SelectionChanged"
+                                    AutomationProperties.AutomationId="BackupsTabSelector">
+                                    <SelectorBarItem x:Name="JobsTabItem" IsSelected="True" Tag="jobs" Text="{Binding JobsTabText}" AutomationProperties.AutomationId="BackupsJobsTab">
+                                        <SelectorBarItem.Icon><ic:FluentIcon Icon="Clock" IconSize="Size16" /></SelectorBarItem.Icon>
+                                    </SelectorBarItem>
+                                    <SelectorBarItem x:Name="BasesTabItem" Tag="bases" Text="{Binding BasesTabText}" AutomationProperties.AutomationId="BackupsBasesTab">
+                                        <SelectorBarItem.Icon><ic:FluentIcon Icon="Database" IconSize="Size16" /></SelectorBarItem.Icon>
+                                    </SelectorBarItem>
+                                    <SelectorBarItem x:Name="HistoryTabItem" Tag="history" Text="{Binding HistoryTabText}" AutomationProperties.AutomationId="BackupsHistoryTab">
+                                        <SelectorBarItem.Icon><ic:FluentIcon Icon="History" IconSize="Size16" /></SelectorBarItem.Icon>
+                                    </SelectorBarItem>
+                                    <SelectorBarItem x:Name="SettingsTabItem" Tag="settings" Text="{Binding SettingsTabText}" AutomationProperties.AutomationId="BackupsSettingsTab">
+                                        <SelectorBarItem.Icon><ic:FluentIcon Icon="Settings" IconSize="Size16" /></SelectorBarItem.Icon>
+                                    </SelectorBarItem>
+                                </SelectorBar>
 
-                    <!-- Split Table + Details -->
-                    <Grid Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                                <!-- Inline compact filter & action tools -->
+                                <StackPanel
+                                    x:Name="WorkspaceToolsBar"
+                                    Grid.Column="1"
+                                    Orientation="Horizontal"
+                                    Spacing="8"
+                                    VerticalAlignment="Center"
+                                    Visibility="{Binding IsTableTabSelected, Converter={StaticResource BoolToVisibilityConverter}}">
+
+                                    <!-- Compact Server selector -->
+                                    <ComboBox
+                                        x:Name="JobServerFilterCombo"
+                                        MinWidth="128"
+                                        MaxWidth="172"
+                                        ItemsSource="{Binding JobServerFilterOptions}"
+                                        SelectedItem="{Binding SelectedJobServerFilter, Mode=TwoWay}"
+                                        ToolTipService.ToolTip="Фильтр по серверу 1С"
+                                        AutomationProperties.AutomationId="BackupsJobServerFilter"
+                                        AutomationProperties.Name="Сервер 1С"
+                                        Visibility="{Binding ShowJobsSearchInBar, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                                    <ComboBox
+                                        x:Name="BaseServerFilterCombo"
+                                        MinWidth="128"
+                                        MaxWidth="172"
+                                        ItemsSource="{Binding ServerFilterOptions}"
+                                        SelectedItem="{Binding SelectedServerFilter, Mode=TwoWay}"
+                                        ToolTipService.ToolTip="Фильтр по серверу 1С"
+                                        AutomationProperties.AutomationId="BackupsServerFilter"
+                                        AutomationProperties.Name="Сервер 1С"
+                                        Visibility="{Binding IsBasesTabSelected, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                                    <!-- Compact Search boxes -->
+                                    <TextBox
+                                        x:Name="JobSearchBox"
+                                        Width="168"
+                                        PlaceholderText="Поиск по заданиям…"
+                                        Text="{Binding JobSearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        AutomationProperties.AutomationId="BackupsJobSearch"
+                                        AutomationProperties.Name="Поиск по заданиям"
+                                        Visibility="{Binding ShowJobsSearchInBar, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                                    <TextBox
+                                        x:Name="BaseSearchBox"
+                                        Width="168"
+                                        PlaceholderText="Поиск по базам…"
+                                        Text="{Binding BaseSearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        AutomationProperties.AutomationId="BackupsBaseSearch"
+                                        AutomationProperties.Name="Поиск по базам"
+                                        Visibility="{Binding IsBasesTabSelected, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                                    <TextBox
+                                        x:Name="HistorySearchBox"
+                                        Width="188"
+                                        PlaceholderText="Поиск по журналу копий…"
+                                        Text="{Binding HistorySearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        AutomationProperties.AutomationId="BackupsHistorySearch"
+                                        AutomationProperties.Name="Поиск по журналу копий"
+                                        Visibility="{Binding IsHistoryTabSelected, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                                    <!-- Secondary Filters Flyout button -->
+                                    <Button
+                                        x:Name="FiltersFlyoutButton"
+                                        AutomationProperties.AutomationId="BackupsFiltersButton"
+                                        AutomationProperties.Name="Дополнительные фильтры"
+                                        Visibility="{Binding ShowFiltersButtonInBar, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <ic:FluentIcon Icon="Filter" IconSize="Size16" />
+                                            <TextBlock Text="{Binding FiltersButtonLabel}" />
+                                        </StackPanel>
+                                        <Button.Flyout>
+                                            <Flyout Placement="BottomEdgeAlignedRight">
+                                                <StackPanel Width="260" Spacing="12">
+                                                    <TextBlock Text="Дополнительные фильтры" Style="{StaticResource BodyStrongTextBlockStyle}" />
+
+                                                    <!-- Jobs secondary filters -->
+                                                    <StackPanel Spacing="10" Visibility="{Binding IsJobsTabSelected, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                        <ComboBox
+                                                            x:Name="JobModeFilterCombo"
+                                                            Header="Тип копии"
+                                                            HorizontalAlignment="Stretch"
+                                                            ItemsSource="{Binding JobModeFilterOptions}"
+                                                            SelectedItem="{Binding SelectedJobModeFilter, Mode=TwoWay}"
+                                                            AutomationProperties.AutomationId="BackupsJobModeFilter" />
+                                                        <ComboBox
+                                                            x:Name="JobStatusFilterCombo"
+                                                            Header="Статус"
+                                                            HorizontalAlignment="Stretch"
+                                                            ItemsSource="{Binding JobStatusFilterOptions}"
+                                                            SelectedItem="{Binding SelectedJobStatusFilter, Mode=TwoWay}"
+                                                            AutomationProperties.AutomationId="BackupsJobStatusFilter" />
+                                                    </StackPanel>
+
+                                                    <!-- Bases secondary filters -->
+                                                    <StackPanel Spacing="10" Visibility="{Binding IsBasesTabSelected, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                        <ComboBox
+                                                            x:Name="BaseDbmsFilterCombo"
+                                                            Header="СУБД"
+                                                            HorizontalAlignment="Stretch"
+                                                            ItemsSource="{Binding DbmsFilterOptions}"
+                                                            SelectedItem="{Binding SelectedDbmsFilter, Mode=TwoWay}"
+                                                            AutomationProperties.AutomationId="BackupsDbmsFilter" />
+                                                        <ComboBox
+                                                            x:Name="BaseStatusFilterCombo"
+                                                            Header="Статус копий"
+                                                            HorizontalAlignment="Stretch"
+                                                            ItemsSource="{Binding StatusFilterOptions}"
+                                                            SelectedItem="{Binding SelectedStatusFilter, Mode=TwoWay}"
+                                                            AutomationProperties.AutomationId="BackupsStatusFilter" />
+                                                    </StackPanel>
+
+                                                    <!-- History quick slices -->
+                                                    <StackPanel Spacing="6" Visibility="{Binding IsHistoryTabSelected, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                        <ToggleButton x:Name="HistPillAll" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="{Binding HistoryAllLabel}" Tag="all" Click="HistoryFilterPill_Click" />
+                                                        <ToggleButton x:Name="HistPillScheduled" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="{Binding HistoryScheduledLabel}" Tag="scheduled" Click="HistoryFilterPill_Click" />
+                                                        <ToggleButton x:Name="HistPillOk" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="{Binding HistoryOkLabel}" Tag="ok" Click="HistoryFilterPill_Click" />
+                                                        <ToggleButton x:Name="HistPillError" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="{Binding HistoryErrorLabel}" Tag="error" Click="HistoryFilterPill_Click" />
+                                                        <ToggleButton x:Name="HistPillVerified" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="{Binding HistoryVerifiedLabel}" Tag="verified" Click="HistoryFilterPill_Click" />
+                                                    </StackPanel>
+
+                                                    <Button
+                                                        HorizontalAlignment="Stretch"
+                                                        Click="ClearActiveFilters_Click"
+                                                        Content="Сбросить фильтры" />
+                                                </StackPanel>
+                                            </Flyout>
+                                        </Button.Flyout>
+                                    </Button>
+
+                                    <!-- Details pane toggle -->
+                                    <ToggleButton
+                                        x:Name="DetailsToggleButton"
+                                        MinWidth="34"
+                                        MinHeight="32"
+                                        Padding="7,6"
+                                        IsChecked="{Binding IsActiveDetailsPaneOpen, Mode=TwoWay}"
+                                        IsEnabled="{Binding CanToggleDetailsPane}"
+                                        ToolTipService.ToolTip="Показать или скрыть панель подробностей выбранной строки"
+                                        AutomationProperties.AutomationId="BackupsToggleDetailsButton"
+                                        AutomationProperties.Name="Панель подробностей">
+                                        <ic:FluentIcon Icon="PanelRight" IconSize="Size16" />
+                                    </ToggleButton>
+
+                                    <!-- Overflow menu -->
+                                    <Button
+                                        x:Name="MoreActionsButton"
+                                        Style="{StaticResource AdminConsoleIconButtonStyle}"
+                                        ToolTipService.ToolTip="Дополнительные действия и колонки"
+                                        AutomationProperties.AutomationId="BackupsMoreActionsButton"
+                                        AutomationProperties.Name="Дополнительные действия и колонки">
+                                        <ic:FluentIcon Icon="MoreHorizontal" IconSize="Size16" />
+                                        <Button.Flyout>
+                                            <MenuFlyout Opening="MoreActionsFlyout_Opening">
+                                                <MenuFlyoutItem Text="Восстановить из копии…" IsEnabled="{Binding CanRestoreSelectedBase}" Click="RestoreBackup_Click">
+                                                    <MenuFlyoutItem.Icon><ic:FluentIcon Icon="ArrowUndo" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutItem Text="Проверить выбранную копию" IsEnabled="{Binding CanVerifySelectedHistory}" Click="VerifySelectedHistory_Click">
+                                                    <MenuFlyoutItem.Icon><ic:FluentIcon Icon="ShieldCheckmark" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutSeparator />
+                                                <MenuFlyoutSubItem x:Name="ColumnsSubMenu" Text="Колонки таблицы">
+                                                    <MenuFlyoutSubItem.Icon><ic:FluentIcon Icon="TableSettings" IconSize="Size16" /></MenuFlyoutSubItem.Icon>
+                                                </MenuFlyoutSubItem>
+                                                <MenuFlyoutItem Text="Перейти к информационным базам" Click="NavigateToInfobases_Click">
+                                                    <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Database" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                            </MenuFlyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <!-- Live Active Run Banner -->
+                        <Border
+                            x:Name="ActiveRunBanner"
+                            Margin="12,8,12,0"
+                            Padding="12,10"
+                            CornerRadius="6"
+                            BorderThickness="1"
+                            BorderBrush="{ThemeResource AccentControlElevationBorderBrush}"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            Visibility="{Binding HasActiveRunBanner, Converter={StaticResource BoolToVisibilityConverter}}"
+                            AutomationProperties.AutomationId="BackupsLiveRunBanner">
+                            <StackPanel Spacing="8">
+                                <Grid ColumnSpacing="10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ProgressRing
+                                        Width="18"
+                                        Height="18"
+                                        IsActive="{Binding IsRunActive}"
+                                        Visibility="{Binding IsRunActive, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                    <StackPanel Grid.Column="1" Spacing="2">
+                                        <TextBlock Text="{Binding ActiveRunTitle}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding ActiveRunStepText}" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <Button Content="Журнал шагов" Click="ShowActiveRunLog_Click" />
+                                        <Button
+                                            Content="Отменить"
+                                            Command="{Binding CancelActiveRunCommand}"
+                                            Visibility="{Binding IsRunActive, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                        <Button
+                                            Content="Скрыть"
+                                            Command="{Binding DismissActiveRunCommand}"
+                                            Visibility="{Binding CanDismissActiveRun, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                    </StackPanel>
+                                </Grid>
+                                <ProgressBar Minimum="0" Maximum="100" Value="{Binding ActiveRunPercent}" ShowError="{Binding IsActiveRunError}" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Message InfoBar -->
+                        <InfoBar
+                            x:Name="MessageInfoBar"
+                            Margin="12,6,12,2"
+                            IsOpen="False"
+                            Message="{Binding Message}"
+                            Severity="{Binding MessageSeverity}"
+                            IsClosable="True"
+                            Closed="MessageInfoBar_Closed"
+                            Visibility="{Binding HasMessage, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    </StackPanel>
+
+                    <!-- TAB 1: JOBS & SCHEDULER -->
+                    <Grid Grid.Row="1" Visibility="{Binding IsJobsTabSelected, Converter={StaticResource BoolToVisibilityConverter}}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" MinWidth="260" />
                             <ColumnDefinition Width="Auto" />
@@ -360,8 +394,8 @@
                                 ShowExportOptions="False"
                                 CornerButtonMode="None"
                                 HeadersVisibility="Columns"
-                                RowMinHeight="36"
-                                RowHeight="36"
+                                RowMinHeight="40"
+                                RowHeight="40"
                                 GridLinesVisibility="Horizontal"
                                 HeaderGridLinesVisibility="Vertical"
                                 BorderThickness="0"
@@ -400,25 +434,25 @@
                                     </MenuFlyout>
                                 </tv:TableView.RowContextFlyout>
                                 <tv:TableView.Columns>
-                                    <tv:TableViewTemplateColumn Tag="name" Header="Задание" CanSort="True" SortMemberPath="NameText" ClipboardContentBinding="{Binding NameText}" Width="*" MinWidth="142">
+                                    <tv:TableViewTemplateColumn Tag="name" Header="Задание" CanSort="True" SortMemberPath="NameText" ClipboardContentBinding="{Binding NameText}" Width="*" MinWidth="160">
                                         <tv:TableViewTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <TextBlock Text="{Binding NameText}" Style="{StaticResource AdminConsoleTableCellStrongTextStyle}" ToolTipService.ToolTip="{Binding NameText}" />
                                             </DataTemplate>
                                         </tv:TableViewTemplateColumn.CellTemplate>
                                     </tv:TableViewTemplateColumn>
-                                    <tv:TableViewTemplateColumn Tag="base" Header="База" CanSort="True" SortMemberPath="InfobaseNameText" ClipboardContentBinding="{Binding InfobaseNameText}" Width="108" MinWidth="96">
+                                    <tv:TableViewTemplateColumn Tag="base" Header="База" CanSort="True" SortMemberPath="InfobaseNameText" ClipboardContentBinding="{Binding InfobaseNameText}" Width="120" MinWidth="100">
                                         <tv:TableViewTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <TextBlock Text="{Binding InfobaseNameText}" Style="{StaticResource AdminConsoleTableCellTextStyle}" ToolTipService.ToolTip="{Binding SubtitleText}" />
                                             </DataTemplate>
                                         </tv:TableViewTemplateColumn.CellTemplate>
                                     </tv:TableViewTemplateColumn>
-                                    <tv:TableViewTextColumn Tag="mode" Header="Тип" Binding="{Binding ModeText}" SortMemberPath="ModeText" Width="86" MinWidth="78" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
-                                    <tv:TableViewTextColumn Tag="schedule" Header="Расписание" Binding="{Binding ScheduleText}" SortMemberPath="ScheduleText" Width="138" MinWidth="120" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
-                                    <tv:TableViewTextColumn Tag="nextRun" Header="Следующий запуск" Binding="{Binding NextRunText}" SortMemberPath="NextRunText" Width="144" MinWidth="136" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
-                                    <tv:TableViewTextColumn Tag="lastRun" Header="Последний запуск" Binding="{Binding LastRunText}" SortMemberPath="LastRunText" Width="144" MinWidth="136" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
-                                    <tv:TableViewTemplateColumn Tag="status" Header="Статус" CanSort="True" SortMemberPath="StatusText" ClipboardContentBinding="{Binding StatusText}" Width="120" MinWidth="108">
+                                    <tv:TableViewTextColumn Tag="mode" Header="Формат" Binding="{Binding ModeText}" SortMemberPath="ModeText" Width="96" MinWidth="84" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
+                                    <tv:TableViewTextColumn Tag="schedule" Header="Расписание" Binding="{Binding ScheduleText}" SortMemberPath="ScheduleText" Width="150" MinWidth="128" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
+                                    <tv:TableViewTextColumn Tag="nextRun" Header="Следующий запуск" Binding="{Binding NextRunText}" SortMemberPath="NextRunText" Width="146" MinWidth="136" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
+                                    <tv:TableViewTextColumn Tag="lastRun" Header="Последний запуск" Binding="{Binding LastRunText}" SortMemberPath="LastRunText" Width="146" MinWidth="136" Visibility="Collapsed" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
+                                    <tv:TableViewTemplateColumn Tag="status" Header="Статус" CanSort="True" SortMemberPath="StatusText" ClipboardContentBinding="{Binding StatusText}" Width="136" MinWidth="112">
                                         <tv:TableViewTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <TextBlock Text="{Binding StatusText}" Style="{Binding StatusTone, Converter={StaticResource TableCellToneToStyleConverter}}" ToolTipService.ToolTip="{Binding StatusText}" />
@@ -429,27 +463,32 @@
                                 </tv:TableView.Columns>
                             </tv:TableView>
 
-                            <!-- Empty state when 0 jobs created -->
+                            <!-- Transparent 2.0 Empty State when 0 jobs created -->
                             <StackPanel
-                                MaxWidth="520"
-                                Margin="24,48,24,24"
+                                MaxWidth="480"
+                                Margin="24,40,24,24"
                                 Spacing="12"
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center"
                                 Visibility="{Binding HasNoJobsAtAll, Converter={StaticResource BoolToVisibilityConverter}}">
-                                <ic:FluentIcon Icon="Clock" IconSize="Size32" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <Image
+                                    Width="104"
+                                    Height="104"
+                                    HorizontalAlignment="Center"
+                                    AutomationProperties.AccessibilityView="Raw"
+                                    Source="ms-appx:///Assets/StatusHero-Ok.png" />
                                 <TextBlock
-                                    Text="Задания резервного копирования пока не созданы"
+                                    Text="Задания по расписанию пока не созданы"
                                     Style="{StaticResource SubtitleTextBlockStyle}"
                                     TextAlignment="Center"
-                                    TextWrapping="Wrap" />
+                                    TextWrapping="WrapWholeWords" />
                                 <TextBlock
-                                    Text="Создайте профиль задания для SQL-копий и выгрузок .dt через ibcmd с ночным расписанием Планировщика Windows (--backup-run), автоматической ротацией старых копий и записью в Журнал событий Windows."
+                                    Text="Настройте автоматическое ночное резервное копирование баз с проверкой целостности и очисткой старых архивов - оно будет работать в фоне даже при закрытой программе."
                                     Style="{StaticResource BodyTextBlockStyle}"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     TextAlignment="Center"
-                                    TextWrapping="Wrap" />
-                                <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" Margin="0,4,0,0">
+                                    TextWrapping="WrapWholeWords" />
+                                <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" Margin="0,6,0,0">
                                     <Button
                                         Style="{StaticResource AccentButtonStyle}"
                                         Click="NewJob_Click"
@@ -457,7 +496,7 @@
                                         AutomationProperties.Name="Создать первое задание">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <ic:FluentIcon Icon="Add" IconSize="Size16" />
-                                            <TextBlock Text="Создать первое задание…" />
+                                            <TextBlock Text="Создать первое задание" />
                                         </StackPanel>
                                     </Button>
                                     <Button Content="Открыть список баз" Click="SwitchToBasesTab_Click" />
@@ -466,7 +505,7 @@
 
                             <!-- Empty state when filters hide all jobs -->
                             <StackPanel
-                                MaxWidth="440"
+                                MaxWidth="420"
                                 Margin="24,48,24,24"
                                 Spacing="10"
                                 HorizontalAlignment="Center"
@@ -481,11 +520,11 @@
                             </StackPanel>
                         </Grid>
 
-                        <!-- Right Details Pane for selected job -->
+                        <!-- Calm Right Details Pane for selected job -->
                         <Border
                             x:Name="JobDetailsPaneBorder"
                             Grid.Column="1"
-                            Width="390"
+                            Width="336"
                             BorderThickness="1,0,0,0"
                             BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                             Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
@@ -513,6 +552,7 @@
 
                                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                                     <StackPanel Padding="16,12,16,16" Spacing="12">
+                                        <!-- 1 primary action + compact secondary row -->
                                         <Button
                                             HorizontalAlignment="Stretch"
                                             Style="{StaticResource AccentButtonStyle}"
@@ -521,7 +561,7 @@
                                             AutomationProperties.Name="Выполнить задание сейчас">
                                             <StackPanel Orientation="Horizontal" Spacing="8">
                                                 <ic:FluentIcon Icon="Play" IconSize="Size16" />
-                                                <TextBlock Text="Выполнить сейчас" />
+                                                <TextBlock Text="Запустить сейчас" />
                                             </StackPanel>
                                         </Button>
 
@@ -529,37 +569,39 @@
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
                                             <Button HorizontalAlignment="Stretch" Click="EditSelectedJob_Click" IsEnabled="{Binding CanManageSelectedJob}" AutomationProperties.Name="Изменить задание">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <ic:FluentIcon Icon="Edit" IconSize="Size16" />
-                                                    <TextBlock Text="Изменить…" />
+                                                    <TextBlock Text="Изменить" />
                                                 </StackPanel>
                                             </Button>
-                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="PreflightSelectedJob_Click" IsEnabled="{Binding CanManageSelectedJob}" AutomationProperties.Name="Проверить доступ">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <ic:FluentIcon Icon="ShieldCheckmark" IconSize="Size16" />
-                                                    <TextBlock Text="Проверить" />
-                                                </StackPanel>
-                                            </Button>
-                                        </Grid>
-
-                                        <Grid ColumnSpacing="8">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <Button HorizontalAlignment="Stretch" Click="ToggleSelectedJobEnabled_Click" IsEnabled="{Binding CanManageSelectedJob}" AutomationProperties.Name="Переключить активность задания">
+                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="ToggleSelectedJobEnabled_Click" IsEnabled="{Binding CanManageSelectedJob}" AutomationProperties.Name="Переключить активность задания">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <ic:FluentIcon x:Name="DetailsToggleJobIcon" Icon="Pause" IconSize="Size16" />
                                                     <TextBlock Text="{Binding ToggleJobEnabledLabel}" />
                                                 </StackPanel>
                                             </Button>
-                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="DeleteSelectedJob_Click" IsEnabled="{Binding CanManageSelectedJob}" AutomationProperties.Name="Удалить задание">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <ic:FluentIcon Icon="Delete" IconSize="Size16" />
-                                                    <TextBlock Text="Удалить…" />
-                                                </StackPanel>
+                                            <Button Grid.Column="2" Style="{StaticResource AdminConsoleIconButtonStyle}" IsEnabled="{Binding CanManageSelectedJob}" ToolTipService.ToolTip="Другие действия с заданием" AutomationProperties.Name="Другие действия с заданием">
+                                                <ic:FluentIcon Icon="MoreHorizontal" IconSize="Size16" />
+                                                <Button.Flyout>
+                                                    <MenuFlyout>
+                                                        <MenuFlyoutItem Text="Проверить доступ" Click="PreflightSelectedJob_Click">
+                                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="ShieldCheckmark" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                        </MenuFlyoutItem>
+                                                        <MenuFlyoutItem Text="Синхронизировать с Планировщиком" Click="SyncSelectedJobScheduler_Click" Visibility="{Binding SelectedJob.NeedsSchedulerSync, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="ArrowClockwise" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                        </MenuFlyoutItem>
+                                                        <MenuFlyoutItem Text="Копировать команду" Click="CopySelectedJobCommand_Click">
+                                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Copy" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                        </MenuFlyoutItem>
+                                                        <MenuFlyoutSeparator />
+                                                        <MenuFlyoutItem Text="Удалить задание…" Click="DeleteSelectedJob_Click">
+                                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Delete" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                        </MenuFlyoutItem>
+                                                    </MenuFlyout>
+                                                </Button.Flyout>
                                             </Button>
                                         </Grid>
 
@@ -571,171 +613,101 @@
                                             Title="Последний запуск с ошибкой"
                                             Visibility="{Binding SelectedJob.HasLastError, Converter={StaticResource BoolToVisibilityConverter}}" />
 
+                                        <Button
+                                            HorizontalAlignment="Stretch"
+                                            Content="Синхронизировать с Планировщиком"
+                                            Click="SyncSelectedJobScheduler_Click"
+                                            Visibility="{Binding SelectedJob.NeedsSchedulerSync, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                                        <!-- Human-readable summary card -->
                                         <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
-                                            <StackPanel Spacing="8">
-                                                <TextBlock Text="Планировщик заданий Windows" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                                <StackPanel Spacing="1"><TextBlock Text="Расписание" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedJob.ScheduleText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                                <StackPanel Spacing="1"><TextBlock Text="Состояние задачи" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedJob.SchedulerStateText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                                <StackPanel Spacing="1"><TextBlock Text="Следующий запуск" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedJob.NextRunText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
-                                                <StackPanel Spacing="1"><TextBlock Text="Задача в Task Scheduler" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedJob.TaskPathText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" FontFamily="Consolas" FontSize="12" /></StackPanel>
-                                                <StackPanel Spacing="1"><TextBlock Text="Режим запуска и учётная запись" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedJob.LogonAccountText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                                <StackPanel Spacing="1"><TextBlock Text="Последний код возврата" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedJob.LastTaskResultText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
-                                                <Button
-                                                    Content="Синхронизировать с Планировщиком"
-                                                    Click="SyncSelectedJobScheduler_Click"
-                                                    Visibility="{Binding SelectedJob.NeedsSchedulerSync, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                            <StackPanel Spacing="10">
+                                                <StackPanel Spacing="1">
+                                                    <TextBlock Text="Расписание" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                                                    <TextBlock Text="{Binding SelectedJob.ScheduleText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" />
+                                                </StackPanel>
+                                                <StackPanel Spacing="1">
+                                                    <TextBlock Text="Формат и хранение" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                                                    <TextBlock Text="{Binding SelectedJob.ModeAndRetentionSummaryText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" />
+                                                </StackPanel>
+                                                <StackPanel Spacing="1">
+                                                    <TextBlock Text="Последняя копия" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                                                    <TextBlock Text="{Binding SelectedJob.LastRunAndSizeSummaryText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" />
+                                                </StackPanel>
+                                                <StackPanel Spacing="1">
+                                                    <TextBlock Text="Следующий запуск" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                                                    <TextBlock Text="{Binding SelectedJob.NextRunText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" />
+                                                </StackPanel>
                                             </StackPanel>
                                         </Border>
 
-                                        <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
-                                            <StackPanel Spacing="8">
-                                                <TextBlock Text="Ротация и Журнал событий Windows" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                                <StackPanel Spacing="1"><TextBlock Text="Ротация старых копий" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedJob.RetentionText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                                <StackPanel Spacing="1"><TextBlock Text="Журнал событий (Event Log)" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedJob.EventLogText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                                <StackPanel Spacing="1"><TextBlock Text="Последний размер" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedJob.LastSizeText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                        <!-- Level 2: Progressive Disclosure for technical details -->
+                                        <Expander
+                                            HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Stretch"
+                                            IsExpanded="False"
+                                            Header="Технические подробности">
+                                            <StackPanel Spacing="10">
+                                                <StackPanel Spacing="1">
+                                                    <TextBlock Text="Состояние в Планировщике" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                                                    <TextBlock Text="{Binding SelectedJob.SchedulerStateText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" />
+                                                </StackPanel>
+                                                <StackPanel Spacing="1">
+                                                    <TextBlock Text="Задача в Task Scheduler" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                                                    <TextBlock Text="{Binding SelectedJob.TaskPathText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" FontFamily="Consolas" FontSize="12" />
+                                                </StackPanel>
+                                                <StackPanel Spacing="1">
+                                                    <TextBlock Text="Режим запуска и учётная запись" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                                                    <TextBlock Text="{Binding SelectedJob.LogonAccountText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" />
+                                                </StackPanel>
+                                                <StackPanel Spacing="1">
+                                                    <TextBlock Text="Последний код возврата" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                                                    <TextBlock Text="{Binding SelectedJob.LastTaskResultText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" />
+                                                </StackPanel>
+                                                <StackPanel Spacing="1">
+                                                    <TextBlock Text="Журнал событий (Event Log)" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                                                    <TextBlock Text="{Binding SelectedJob.EventLogText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" />
+                                                </StackPanel>
+                                                <StackPanel Spacing="4">
+                                                    <TextBlock Text="Цепочка шагов" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                                                    <ItemsControl ItemsSource="{Binding SelectedJobSteps}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <TextBlock Text="{Binding}" Margin="0,2" TextWrapping="Wrap" FontSize="12" />
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                                <StackPanel Spacing="6">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="Команда (секреты скрыты)" VerticalAlignment="Center" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                                                        <Button Grid.Column="1" Click="CopySelectedJobCommand_Click" Style="{StaticResource AdminConsoleIconButtonStyle}" ToolTipService.ToolTip="Копировать команду" AutomationProperties.Name="Копировать команду">
+                                                            <ic:FluentIcon Icon="Copy" IconSize="Size16" />
+                                                        </Button>
+                                                    </Grid>
+                                                    <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto">
+                                                        <TextBlock
+                                                            Text="{Binding SelectedJobCommandPreview}"
+                                                            FontFamily="Consolas"
+                                                            FontSize="11.5"
+                                                            IsTextSelectionEnabled="True"
+                                                            TextWrapping="Wrap" />
+                                                    </ScrollViewer>
+                                                </StackPanel>
                                             </StackPanel>
-                                        </Border>
-
-                                        <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
-                                            <StackPanel Spacing="6">
-                                                <TextBlock Text="Цепочка шагов" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                                <ItemsControl ItemsSource="{Binding SelectedJobSteps}">
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <TextBlock Text="{Binding}" Margin="0,2" TextWrapping="Wrap" FontSize="12.5" />
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-                                            </StackPanel>
-                                        </Border>
-
-                                        <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
-                                            <StackPanel Spacing="8">
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="Auto" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <TextBlock Text="Команда (секреты скрыты)" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                                    <Button Grid.Column="1" Click="CopySelectedJobCommand_Click" Style="{StaticResource AdminConsoleIconButtonStyle}" ToolTipService.ToolTip="Копировать команду" AutomationProperties.Name="Копировать команду">
-                                                        <ic:FluentIcon Icon="Copy" IconSize="Size16" />
-                                                    </Button>
-                                                </Grid>
-                                                <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto">
-                                                    <TextBlock
-                                                        Text="{Binding SelectedJobCommandPreview}"
-                                                        FontFamily="Consolas"
-                                                        FontSize="11.5"
-                                                        IsTextSelectionEnabled="True"
-                                                        TextWrapping="Wrap" />
-                                                </ScrollViewer>
-                                            </StackPanel>
-                                        </Border>
+                                        </Expander>
                                     </StackPanel>
                                 </ScrollViewer>
                             </Grid>
                         </Border>
                     </Grid>
-                </Grid>
 
-                <!-- TAB 2: BASES & ONE-OFF RUN -->
-                <Grid Grid.Row="1" Visibility="{Binding IsBasesTabSelected, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-
-                    <!-- KPI strip -->
-                    <Grid x:Name="BasesKpiGrid" Margin="16,10,16,4" ColumnSpacing="10" RowSpacing="10" SizeChanged="TabHeader_SizeChanged">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Border x:Name="BasesKpiCard0" Style="{StaticResource AdminConsoleDetailCardBorderStyle}" Padding="12,8">
-                            <StackPanel Spacing="2">
-                                <TextBlock Text="Всего баз" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
-                                <TextBlock Text="{Binding TotalBasesCount}" Style="{StaticResource AdminConsoleSummaryMetricValueTextBlockStyle}" AutomationProperties.AutomationId="BackupsKpiTotalBases" />
-                            </StackPanel>
-                        </Border>
-                        <Border x:Name="BasesKpiCard1" Grid.Column="1" Style="{StaticResource AdminConsoleDetailCardBorderStyle}" Padding="12,8">
-                            <StackPanel Spacing="2">
-                                <TextBlock Text="Копии за 24 ч" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
-                                <TextBlock Text="{Binding BackedUp24hCount}" Style="{Binding BackedUp24hTone, Converter={StaticResource TableCellToneToStyleConverter}, ConverterParameter=Summary}" AutomationProperties.AutomationId="BackupsKpi24h" />
-                            </StackPanel>
-                        </Border>
-                        <Border x:Name="BasesKpiCard2" Grid.Column="2" Style="{StaticResource AdminConsoleDetailCardBorderStyle}" Padding="12,8">
-                            <StackPanel Spacing="2">
-                                <TextBlock Text="Требуют внимания" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
-                                <TextBlock Text="{Binding AttentionBasesCount}" Style="{Binding AttentionBasesTone, Converter={StaticResource TableCellToneToStyleConverter}, ConverterParameter=Summary}" AutomationProperties.AutomationId="BackupsKpiErrors" />
-                            </StackPanel>
-                        </Border>
-                        <Border x:Name="BasesKpiCard3" Grid.Column="3" Style="{StaticResource AdminConsoleDetailCardBorderStyle}" Padding="12,8">
-                            <StackPanel Spacing="2">
-                                <TextBlock Text="Проверено копий" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
-                                <TextBlock Text="{Binding VerifiedHistoryCount}" Style="{StaticResource AdminConsoleSummaryMetricValueTextBlockStyle}" AutomationProperties.AutomationId="BackupsKpiVerified" />
-                            </StackPanel>
-                        </Border>
-                        <Border x:Name="BasesKpiCard4" Grid.Column="4" Style="{StaticResource AdminConsoleDetailCardBorderStyle}" Padding="12,8">
-                            <StackPanel Spacing="2">
-                                <TextBlock Text="Объём в журнале" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
-                                <TextBlock Text="{Binding TotalArchiveSizeText}" Style="{StaticResource AdminConsoleSummaryMetricValueTextBlockStyle}" AutomationProperties.AutomationId="BackupsKpiSize" />
-                            </StackPanel>
-                        </Border>
-                        <Border x:Name="BasesKpiCard5" Grid.Column="5" Style="{StaticResource AdminConsoleDetailCardBorderStyle}" Padding="12,8" ToolTipService.ToolTip="{Binding ToolsKpiSubText}">
-                            <StackPanel Spacing="2">
-                                <TextBlock Text="ibcmd / pg_dump" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
-                                <TextBlock Text="{Binding ToolsKpiText}" Style="{StaticResource AdminConsoleSummaryMetricValueTextBlockStyle}" AutomationProperties.AutomationId="BackupsKpiTools" />
-                            </StackPanel>
-                        </Border>
-                    </Grid>
-
-                    <!-- Filters -->
-                    <Grid x:Name="BasesFiltersGrid" Grid.Row="1" Margin="16,6,16,12" ColumnSpacing="12" RowSpacing="10" SizeChanged="TabHeader_SizeChanged">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="1.2*" />
-                            <ColumnDefinition Width="1.0*" />
-                            <ColumnDefinition Width="1.0*" />
-                            <ColumnDefinition Width="2.0*" />
-                        </Grid.ColumnDefinitions>
-                        <ComboBox
-                            x:Name="BaseServerFilterCombo"
-                            Header="Сервер 1С"
-                            HorizontalAlignment="Stretch"
-                            ItemsSource="{Binding ServerFilterOptions}"
-                            SelectedItem="{Binding SelectedServerFilter, Mode=TwoWay}"
-                            AutomationProperties.AutomationId="BackupsServerFilter" />
-                        <ComboBox
-                            x:Name="BaseDbmsFilterCombo"
-                            Grid.Column="1"
-                            Header="СУБД"
-                            HorizontalAlignment="Stretch"
-                            ItemsSource="{Binding DbmsFilterOptions}"
-                            SelectedItem="{Binding SelectedDbmsFilter, Mode=TwoWay}"
-                            AutomationProperties.AutomationId="BackupsDbmsFilter" />
-                        <ComboBox
-                            x:Name="BaseStatusFilterCombo"
-                            Grid.Column="2"
-                            Header="Статус копий"
-                            HorizontalAlignment="Stretch"
-                            ItemsSource="{Binding StatusFilterOptions}"
-                            SelectedItem="{Binding SelectedStatusFilter, Mode=TwoWay}"
-                            AutomationProperties.AutomationId="BackupsStatusFilter" />
-                        <TextBox
-                            x:Name="BaseSearchBox"
-                            Grid.Column="3"
-                            Header="Поиск"
-                            PlaceholderText="Имя базы, описание, сервер, СУБД или БД"
-                            Text="{Binding BaseSearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.AutomationId="BackupsBaseSearch" />
-                    </Grid>
-
-                    <!-- Split Table + Details -->
-                    <Grid Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                    <!-- TAB 2: BASES & ONE-OFF RUN -->
+                    <Grid Grid.Row="1" Visibility="{Binding IsBasesTabSelected, Converter={StaticResource BoolToVisibilityConverter}}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" MinWidth="260" />
                             <ColumnDefinition Width="Auto" />
@@ -755,8 +727,8 @@
                                 ShowExportOptions="False"
                                 CornerButtonMode="None"
                                 HeadersVisibility="Columns"
-                                RowMinHeight="36"
-                                RowHeight="36"
+                                RowMinHeight="40"
+                                RowHeight="40"
                                 GridLinesVisibility="Horizontal"
                                 HeaderGridLinesVisibility="Vertical"
                                 BorderThickness="0"
@@ -812,10 +784,10 @@
                                             </DataTemplate>
                                         </tv:TableViewTemplateColumn.CellTemplate>
                                     </tv:TableViewTemplateColumn>
-                                    <tv:TableViewTextColumn Tag="dbms" Header="СУБД" Binding="{Binding DbmsText}" SortMemberPath="DbmsText" Width="114" MinWidth="98" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
+                                    <tv:TableViewTextColumn Tag="dbms" Header="СУБД" Binding="{Binding DbmsText}" SortMemberPath="DbmsText" Width="118" MinWidth="98" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
                                     <tv:TableViewTextColumn Tag="server" Header="Сервер 1С" Binding="{Binding ServerText}" SortMemberPath="ServerText" Width="142" MinWidth="115" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
-                                    <tv:TableViewTextColumn Tag="platform" Header="Платформа" Binding="{Binding PlatformText}" SortMemberPath="PlatformText" Width="98" MinWidth="90" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
-                                    <tv:TableViewTextColumn Tag="lastTime" Header="Последняя копия" Binding="{Binding LastBackupTimeText}" SortMemberPath="LastBackupTimeText" Width="140" MinWidth="132" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
+                                    <tv:TableViewTextColumn Tag="platform" Header="Платформа" Binding="{Binding PlatformText}" SortMemberPath="PlatformText" Width="98" MinWidth="90" Visibility="Collapsed" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
+                                    <tv:TableViewTextColumn Tag="lastTime" Header="Последняя копия" Binding="{Binding LastBackupTimeText}" SortMemberPath="LastBackupTimeText" Width="142" MinWidth="132" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
                                     <tv:TableViewTemplateColumn Tag="lastStatus" Header="Статус" CanSort="True" SortMemberPath="LastStatusText" ClipboardContentBinding="{Binding LastStatusText}" Width="144" MinWidth="110">
                                         <tv:TableViewTemplateColumn.CellTemplate>
                                             <DataTemplate>
@@ -823,7 +795,7 @@
                                             </DataTemplate>
                                         </tv:TableViewTemplateColumn.CellTemplate>
                                     </tv:TableViewTemplateColumn>
-                                    <tv:TableViewTextColumn Tag="size" Header="Размер" Binding="{Binding LastSizeText}" SortMemberPath="LastSizeText" Width="80" MinWidth="72" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
+                                    <tv:TableViewTextColumn Tag="size" Header="Размер" Binding="{Binding LastSizeText}" SortMemberPath="LastSizeText" Width="84" MinWidth="72" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
                                 </tv:TableView.Columns>
                             </tv:TableView>
                             <TextBlock
@@ -838,11 +810,11 @@
                                 Visibility="Collapsed" />
                         </Grid>
 
-                        <!-- Right Details Pane for selected base -->
+                        <!-- Calm Right Details Pane for selected base -->
                         <Border
                             x:Name="BaseDetailsPaneBorder"
                             Grid.Column="1"
-                            Width="390"
+                            Width="336"
                             BorderThickness="1,0,0,0"
                             BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                             Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
@@ -864,7 +836,7 @@
                                         <TextBlock Text="{Binding SelectedBase.NameText}" Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                                         <TextBlock Text="{Binding SelectedBase.ClusterText}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
-                                    <Button Grid.Column="1" Click="RefreshBaseDetails_Click" ToolTipService.ToolTip="Обновить параметры БД из rac" AutomationProperties.Name="Обновить параметры базы" Style="{StaticResource AdminConsoleIconButtonStyle}">
+                                    <Button Grid.Column="1" Click="RefreshBaseDetails_Click" ToolTipService.ToolTip="Обновить параметры БД" AutomationProperties.Name="Обновить параметры базы" Style="{StaticResource AdminConsoleIconButtonStyle}">
                                         <ic:FluentIcon Icon="ArrowClockwise" IconSize="Size16" />
                                     </Button>
                                     <Button Grid.Column="2" Click="CloseBaseDetails_Click" ToolTipService.ToolTip="Скрыть панель деталей (Esc)" AutomationProperties.Name="Скрыть панель деталей" Style="{StaticResource AdminConsoleIconButtonStyle}">
@@ -883,36 +855,36 @@
                                             AutomationProperties.Name="Сделать резервную копию">
                                             <StackPanel Orientation="Horizontal" Spacing="8">
                                                 <ic:FluentIcon Icon="Play" IconSize="Size16" />
-                                                <TextBlock Text="Сделать разовую копию…" />
-                                            </StackPanel>
-                                        </Button>
-
-                                        <Button
-                                            HorizontalAlignment="Stretch"
-                                            Click="NewJobForSelectedBase_Click"
-                                            AutomationProperties.Name="Создать задание по расписанию">
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <ic:FluentIcon Icon="Clock" IconSize="Size16" />
-                                                <TextBlock Text="Создать задание по расписанию…" />
+                                                <TextBlock Text="Сделать копию…" />
                                             </StackPanel>
                                         </Button>
 
                                         <Grid ColumnSpacing="8">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <Button HorizontalAlignment="Stretch" Click="RestoreBackup_Click" IsEnabled="{Binding CanRestoreSelectedBase}" AutomationProperties.Name="Восстановить из копии">
+                                            <Button HorizontalAlignment="Stretch" Click="NewJobForSelectedBase_Click" AutomationProperties.Name="Создать задание по расписанию">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <ic:FluentIcon Icon="ArrowUndo" IconSize="Size16" />
-                                                    <TextBlock Text="Восстановить…" />
+                                                    <ic:FluentIcon Icon="Clock" IconSize="Size16" />
+                                                    <TextBlock Text="По расписанию…" />
                                                 </StackPanel>
                                             </Button>
-                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="OpenHistoryForSelectedBase_Click" AutomationProperties.Name="История базы">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <ic:FluentIcon Icon="History" IconSize="Size16" />
-                                                    <TextBlock Text="История базы" />
-                                                </StackPanel>
+                                            <Button Grid.Column="1" Style="{StaticResource AdminConsoleIconButtonStyle}" ToolTipService.ToolTip="Другие действия с базой" AutomationProperties.Name="Другие действия с базой">
+                                                <ic:FluentIcon Icon="MoreHorizontal" IconSize="Size16" />
+                                                <Button.Flyout>
+                                                    <MenuFlyout>
+                                                        <MenuFlyoutItem Text="Восстановить из копии…" IsEnabled="{Binding CanRestoreSelectedBase}" Click="RestoreBackup_Click">
+                                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="ArrowUndo" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                        </MenuFlyoutItem>
+                                                        <MenuFlyoutItem Text="История этой базы" Click="OpenHistoryForSelectedBase_Click">
+                                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="History" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                        </MenuFlyoutItem>
+                                                        <MenuFlyoutItem Text="Открыть в разделе баз" Click="NavigateToInfobases_Click">
+                                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Database" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                        </MenuFlyoutItem>
+                                                    </MenuFlyout>
+                                                </Button.Flyout>
                                             </Button>
                                         </Grid>
 
@@ -923,7 +895,7 @@
                                             Message="{Binding BaseDetailsError}"
                                             Severity="Warning"
                                             IsClosable="False"
-                                            Title="Параметры базы (rac)"
+                                            Title="Параметры базы"
                                             Visibility="{Binding HasBaseDetailsError, Converter={StaticResource BoolToVisibilityConverter}}" />
 
                                         <InfoBar
@@ -934,61 +906,36 @@
                                             Title="Последний запуск с ошибкой"
                                             Visibility="{Binding SelectedBase.HasLastError, Converter={StaticResource BoolToVisibilityConverter}}" />
 
-                                        <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}" Visibility="{Binding HasLoadedBaseDetails, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
+                                            <StackPanel Spacing="10">
+                                                <StackPanel Spacing="1"><TextBlock Text="Последняя копия" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedBase.LastBackupTimeText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Формат и размер" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedBase.LastModeText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Статус" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedBase.LastStatusText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="СУБД" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedBase.DbmsText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Expander
+                                            HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Stretch"
+                                            IsExpanded="False"
+                                            Header="Технические подробности"
+                                            Visibility="{Binding HasLoadedBaseDetails, Converter={StaticResource BoolToVisibilityConverter}}">
                                             <StackPanel Spacing="8">
-                                                <TextBlock Text="{Binding SelectedBaseDetailsHeaderText}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                                <StackPanel Spacing="1"><TextBlock Text="СУБД" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedBaseDetails.DbmsText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
                                                 <StackPanel Spacing="1"><TextBlock Text="Сервер БД" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedBaseDetails.DbServerText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
                                                 <StackPanel Spacing="1"><TextBlock Text="Имя базы в СУБД" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedBaseDetails.DbNameText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
                                                 <StackPanel Spacing="1"><TextBlock Text="Пользователь СУБД" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedBaseDetails.DbUserText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
                                                 <StackPanel Spacing="1"><TextBlock Text="Платформа сервера 1С" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedBase.PlatformText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
                                             </StackPanel>
-                                        </Border>
-
-                                        <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
-                                            <StackPanel Spacing="8">
-                                                <TextBlock Text="Последняя резервная копия" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                                <StackPanel Spacing="1"><TextBlock Text="Дата и время" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedBase.LastBackupTimeText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                                <StackPanel Spacing="1"><TextBlock Text="Тип и размер" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedBase.LastModeText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                                <StackPanel Spacing="1"><TextBlock Text="Статус" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedBase.LastStatusText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                            </StackPanel>
-                                        </Border>
+                                        </Expander>
                                     </StackPanel>
                                 </ScrollViewer>
                             </Grid>
                         </Border>
                     </Grid>
-                </Grid>
 
-                <!-- TAB 3: HISTORY & FILES -->
-                <Grid Grid.Row="1" Visibility="{Binding IsHistoryTabSelected, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-
-                    <StackPanel x:Name="HistoryHeaderStack" SizeChanged="TabHeader_SizeChanged">
-                    <Grid Margin="16,10,16,6" ColumnSpacing="12">
-                        <TextBox
-                            x:Name="HistorySearchBox"
-                            Header="Поиск по журналу и файлам"
-                            PlaceholderText="Имя базы, задания, сервер, путь к файлу или текст статуса"
-                            Text="{Binding HistorySearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.AutomationId="BackupsHistorySearch" />
-                    </Grid>
-
-                    <ScrollViewer Margin="16,0,16,10" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <ToggleButton x:Name="HistPillAll" Content="{Binding HistoryAllLabel}" Tag="all" Click="HistoryFilterPill_Click" />
-                            <ToggleButton x:Name="HistPillScheduled" Content="{Binding HistoryScheduledLabel}" Tag="scheduled" Click="HistoryFilterPill_Click" />
-                            <ToggleButton x:Name="HistPillOk" Content="{Binding HistoryOkLabel}" Tag="ok" Click="HistoryFilterPill_Click" />
-                            <ToggleButton x:Name="HistPillError" Content="{Binding HistoryErrorLabel}" Tag="error" Click="HistoryFilterPill_Click" />
-                            <ToggleButton x:Name="HistPillVerified" Content="{Binding HistoryVerifiedLabel}" Tag="verified" Click="HistoryFilterPill_Click" />
-                        </StackPanel>
-                    </ScrollViewer>
-                    </StackPanel>
-
-                    <Grid Grid.Row="1" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                    <!-- TAB 3: HISTORY & FILES -->
+                    <Grid Grid.Row="1" Visibility="{Binding IsHistoryTabSelected, Converter={StaticResource BoolToVisibilityConverter}}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" MinWidth="260" />
                             <ColumnDefinition Width="Auto" />
@@ -1008,8 +955,8 @@
                                 ShowExportOptions="False"
                                 CornerButtonMode="None"
                                 HeadersVisibility="Columns"
-                                RowMinHeight="36"
-                                RowHeight="36"
+                                RowMinHeight="40"
+                                RowHeight="40"
                                 GridLinesVisibility="Horizontal"
                                 HeaderGridLinesVisibility="Vertical"
                                 BorderThickness="0"
@@ -1052,18 +999,18 @@
                                             </DataTemplate>
                                         </tv:TableViewTemplateColumn.CellTemplate>
                                     </tv:TableViewTemplateColumn>
-                                    <tv:TableViewTextColumn Tag="mode" Header="Тип" Binding="{Binding ModeText}" SortMemberPath="ModeText" Width="100" MinWidth="86" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
-                                    <tv:TableViewTextColumn Tag="trigger" Header="Запуск" Binding="{Binding TriggerText}" SortMemberPath="TriggerText" Width="108" MinWidth="92" ElementStyle="{StaticResource AdminConsoleTableCellStatusNeutralTextBlockStyle}" />
-                                    <tv:TableViewTextColumn Tag="duration" Header="Длительность" Binding="{Binding DurationText}" SortMemberPath="DurationText" Width="118" MinWidth="108" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
+                                    <tv:TableViewTextColumn Tag="mode" Header="Формат" Binding="{Binding ModeText}" SortMemberPath="ModeText" Width="100" MinWidth="86" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
+                                    <tv:TableViewTextColumn Tag="trigger" Header="Запуск" Binding="{Binding TriggerText}" SortMemberPath="TriggerText" Width="108" MinWidth="92" Visibility="Collapsed" ElementStyle="{StaticResource AdminConsoleTableCellStatusNeutralTextBlockStyle}" />
+                                    <tv:TableViewTextColumn Tag="duration" Header="Длительность" Binding="{Binding DurationText}" SortMemberPath="DurationText" Width="114" MinWidth="102" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
                                     <tv:TableViewTextColumn Tag="size" Header="Размер" Binding="{Binding SizeText}" SortMemberPath="SizeText" Width="86" MinWidth="76" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
-                                    <tv:TableViewTemplateColumn Tag="verified" Header="Проверка" CanSort="True" SortMemberPath="VerifiedText" ClipboardContentBinding="{Binding VerifiedText}" Width="126" MinWidth="112">
+                                    <tv:TableViewTemplateColumn Tag="verified" Header="Проверка" CanSort="True" SortMemberPath="VerifiedText" ClipboardContentBinding="{Binding VerifiedText}" Width="122" MinWidth="108">
                                         <tv:TableViewTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <TextBlock Text="{Binding VerifiedText}" Style="{Binding VerifiedTone, Converter={StaticResource TableCellToneToStyleConverter}}" ToolTipService.ToolTip="{Binding VerificationSummaryText}" />
                                             </DataTemplate>
                                         </tv:TableViewTemplateColumn.CellTemplate>
                                     </tv:TableViewTemplateColumn>
-                                    <tv:TableViewTemplateColumn Tag="status" Header="Статус" CanSort="True" SortMemberPath="StatusText" ClipboardContentBinding="{Binding StatusText}" Width="98" MinWidth="88">
+                                    <tv:TableViewTemplateColumn Tag="status" Header="Статус" CanSort="True" SortMemberPath="StatusText" ClipboardContentBinding="{Binding StatusText}" Width="104" MinWidth="88">
                                         <tv:TableViewTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <TextBlock Text="{Binding StatusText}" Style="{Binding StatusTone, Converter={StaticResource TableCellToneToStyleConverter}}" ToolTipService.ToolTip="{Binding Entry.StatusSummary}" />
@@ -1084,11 +1031,11 @@
                                 Visibility="Collapsed" />
                         </Grid>
 
-                        <!-- Right Details Pane for selected history entry -->
+                        <!-- Calm Right Details Pane for selected history entry -->
                         <Border
                             x:Name="HistoryDetailsPaneBorder"
                             Grid.Column="1"
-                            Width="390"
+                            Width="336"
                             BorderThickness="1,0,0,0"
                             BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                             Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
@@ -1116,355 +1063,366 @@
 
                                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                                     <StackPanel Padding="16,12,16,16" Spacing="12">
+                                        <Button
+                                            HorizontalAlignment="Stretch"
+                                            Style="{StaticResource AccentButtonStyle}"
+                                            Click="VerifySelectedHistory_Click"
+                                            IsEnabled="{Binding CanVerifySelectedHistory}"
+                                            AutomationProperties.Name="Проверить копию">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <ic:FluentIcon Icon="ShieldCheckmark" IconSize="Size16" />
+                                                <TextBlock Text="Проверить копию" />
+                                            </StackPanel>
+                                        </Button>
+
                                         <Grid ColumnSpacing="8">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <Button HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" Click="VerifySelectedHistory_Click" IsEnabled="{Binding CanVerifySelectedHistory}" AutomationProperties.Name="Проверить копию">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <ic:FluentIcon Icon="ShieldCheckmark" IconSize="Size16" />
-                                                    <TextBlock Text="Проверить копию" />
-                                                </StackPanel>
-                                            </Button>
-                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="RestoreFromSelectedHistory_Click" IsEnabled="{Binding CanRestoreSelectedBase}" AutomationProperties.Name="Восстановить из копии">
+                                            <Button HorizontalAlignment="Stretch" Click="RestoreFromSelectedHistory_Click" IsEnabled="{Binding CanRestoreSelectedBase}" AutomationProperties.Name="Восстановить из копии">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <ic:FluentIcon Icon="ArrowUndo" IconSize="Size16" />
-                                                    <TextBlock Text="Восстановить…" />
+                                                    <TextBlock Text="Восстановить" />
                                                 </StackPanel>
                                             </Button>
-                                        </Grid>
-
-                                        <Grid ColumnSpacing="8">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <Button HorizontalAlignment="Stretch" Click="OpenHistoryFolder_Click" IsEnabled="{Binding CanOpenSelectedHistoryFolder}" AutomationProperties.Name="Открыть папку">
+                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="OpenHistoryFolder_Click" IsEnabled="{Binding CanOpenSelectedHistoryFolder}" AutomationProperties.Name="Открыть папку">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <ic:FluentIcon Icon="FolderOpen" IconSize="Size16" />
-                                                    <TextBlock Text="Открыть папку" />
+                                                    <TextBlock Text="Папка" />
                                                 </StackPanel>
                                             </Button>
-                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="DeleteSelectedHistory_Click" AutomationProperties.Name="Удалить запись">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <ic:FluentIcon Icon="Delete" IconSize="Size16" />
-                                                    <TextBlock Text="Удалить запись" />
-                                                </StackPanel>
+                                            <Button Grid.Column="2" Style="{StaticResource AdminConsoleIconButtonStyle}" ToolTipService.ToolTip="Другие действия с записью" AutomationProperties.Name="Другие действия с записью">
+                                                <ic:FluentIcon Icon="MoreHorizontal" IconSize="Size16" />
+                                                <Button.Flyout>
+                                                    <MenuFlyout>
+                                                        <MenuFlyoutItem Text="Копировать журнал" Click="CopySelectedHistoryLog_Click">
+                                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Copy" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                        </MenuFlyoutItem>
+                                                        <MenuFlyoutSeparator />
+                                                        <MenuFlyoutItem Text="Удалить запись…" Click="DeleteSelectedHistory_Click">
+                                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Delete" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                        </MenuFlyoutItem>
+                                                    </MenuFlyout>
+                                                </Button.Flyout>
                                             </Button>
                                         </Grid>
-
-                                        <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
-                                            <StackPanel Spacing="6">
-                                                <TextBlock Text="Созданные файлы и проверка" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                                <TextBlock Text="{Binding SelectedHistory.AllArtifactsText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" FontFamily="Consolas" FontSize="12" />
-                                                <TextBlock Text="{Binding SelectedHistory.VerificationSummaryText}" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
-                                            </StackPanel>
-                                        </Border>
-
-                                        <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}" Visibility="{Binding SelectedHistory.HasRetentionSummary, Converter={StaticResource BoolToVisibilityConverter}}">
-                                            <StackPanel Spacing="4">
-                                                <TextBlock Text="Ротация старых копий" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                                <TextBlock Text="{Binding SelectedHistory.RetentionSummaryText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" TextWrapping="Wrap" />
-                                            </StackPanel>
-                                        </Border>
-
-                                        <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
-                                            <StackPanel Spacing="6">
-                                                <TextBlock Text="Этапы выполнения" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                                <ItemsControl ItemsSource="{Binding SelectedHistorySteps}">
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <Grid Margin="0,2" ColumnSpacing="8">
-                                                                <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="18" />
-                                                                    <ColumnDefinition Width="*" />
-                                                                    <ColumnDefinition Width="Auto" />
-                                                                </Grid.ColumnDefinitions>
-                                                                <TextBlock Text="{Binding Marker}" Style="{Binding Tone, Converter={StaticResource TableCellToneToStyleConverter}}" Margin="0" />
-                                                                <StackPanel Grid.Column="1" Spacing="1">
-                                                                    <TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontSize="12.5" />
-                                                                    <TextBlock Text="{Binding Detail}" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" Visibility="{Binding HasDetail, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                                                </StackPanel>
-                                                                <TextBlock Grid.Column="2" Text="{Binding DurationText}" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" Typography.NumeralAlignment="Tabular" />
-                                                            </Grid>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-                                            </StackPanel>
-                                        </Border>
 
                                         <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
                                             <StackPanel Spacing="8">
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="Auto" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <TextBlock Text="Журнал (пароли скрыты)" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                                    <Button Grid.Column="1" Click="CopySelectedHistoryLog_Click" Style="{StaticResource AdminConsoleIconButtonStyle}" ToolTipService.ToolTip="Копировать журнал" AutomationProperties.Name="Копировать журнал">
-                                                        <ic:FluentIcon Icon="Copy" IconSize="Size16" />
-                                                    </Button>
-                                                </Grid>
-                                                <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
-                                                    <TextBlock
-                                                        Text="{Binding SelectedHistory.LogText}"
-                                                        FontFamily="Consolas"
-                                                        FontSize="11.5"
-                                                        IsTextSelectionEnabled="True"
-                                                        TextWrapping="Wrap" />
-                                                </ScrollViewer>
+                                                <StackPanel Spacing="1"><TextBlock Text="Статус" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedHistory.StatusText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Проверка целостности" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedHistory.VerificationSummaryText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Размер и длительность" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedHistory.SizeText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                                <StackPanel Spacing="1" Visibility="{Binding SelectedHistory.HasRetentionSummary, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                    <TextBlock Text="Ротация старых копий" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                                                    <TextBlock Text="{Binding SelectedHistory.RetentionSummaryText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" />
+                                                </StackPanel>
                                             </StackPanel>
                                         </Border>
+
+                                        <Expander
+                                            HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Stretch"
+                                            IsExpanded="False"
+                                            Header="Технические подробности и журнал">
+                                            <StackPanel Spacing="10">
+                                                <StackPanel Spacing="4">
+                                                    <TextBlock Text="Созданные файлы" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                                                    <TextBlock Text="{Binding SelectedHistory.AllArtifactsText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" FontFamily="Consolas" FontSize="12" />
+                                                </StackPanel>
+                                                <StackPanel Spacing="4">
+                                                    <TextBlock Text="Этапы выполнения" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                                                    <ItemsControl ItemsSource="{Binding SelectedHistorySteps}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Grid Margin="0,2" ColumnSpacing="8">
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="18" />
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <TextBlock Text="{Binding Marker}" Style="{Binding Tone, Converter={StaticResource TableCellToneToStyleConverter}}" Margin="0" />
+                                                                    <StackPanel Grid.Column="1" Spacing="1">
+                                                                        <TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontSize="12" />
+                                                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" Visibility="{Binding HasDetail, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                                                    </StackPanel>
+                                                                    <TextBlock Grid.Column="2" Text="{Binding DurationText}" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" Typography.NumeralAlignment="Tabular" />
+                                                                </Grid>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                                <StackPanel Spacing="6">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="Журнал (пароли скрыты)" VerticalAlignment="Center" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                                                        <Button Grid.Column="1" Click="CopySelectedHistoryLog_Click" Style="{StaticResource AdminConsoleIconButtonStyle}" ToolTipService.ToolTip="Копировать журнал" AutomationProperties.Name="Копировать журнал">
+                                                            <ic:FluentIcon Icon="Copy" IconSize="Size16" />
+                                                        </Button>
+                                                    </Grid>
+                                                    <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto">
+                                                        <TextBlock
+                                                            Text="{Binding SelectedHistory.LogText}"
+                                                            FontFamily="Consolas"
+                                                            FontSize="11.5"
+                                                            IsTextSelectionEnabled="True"
+                                                            TextWrapping="Wrap" />
+                                                    </ScrollViewer>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Expander>
                                     </StackPanel>
                                 </ScrollViewer>
                             </Grid>
                         </Border>
                     </Grid>
-                </Grid>
 
-                <!-- TAB 4: BACKUP SETTINGS -->
-                <ScrollViewer
-                    Grid.Row="1"
-                    HorizontalScrollBarVisibility="Disabled"
-                    VerticalScrollBarVisibility="Auto"
-                    Visibility="{Binding IsSettingsTabSelected, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <Grid Padding="20,16,20,24" HorizontalAlignment="Stretch">
-                        <StackPanel Spacing="{StaticResource AdminConsoleSettingsCardSpacing}" MaxWidth="{StaticResource AdminConsoleContentPageMaxWidth}" HorizontalAlignment="Stretch">
-                        <TextBlock Text="Утилиты платформы 1С и СУБД" Style="{StaticResource AdminConsoleSettingsSectionHeaderTextBlockStyle}" />
+                    <!-- TAB 4: BACKUP SETTINGS -->
+                    <ScrollViewer
+                        Grid.Row="1"
+                        HorizontalScrollBarVisibility="Disabled"
+                        VerticalScrollBarVisibility="Auto"
+                        Visibility="{Binding IsSettingsTabSelected, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Grid Padding="20,16,20,24" HorizontalAlignment="Stretch">
+                            <StackPanel Spacing="{StaticResource AdminConsoleSettingsCardSpacing}" MaxWidth="{StaticResource AdminConsoleContentPageMaxWidth}" HorizontalAlignment="Stretch">
+                                <TextBlock Text="Утилиты платформы 1С и СУБД" Style="{StaticResource AdminConsoleSettingsSectionHeaderTextBlockStyle}" />
 
-                        <toolkit:SettingsExpander
-                            Header="Обнаруженные версии ibcmd.exe"
-                            Description="{Binding IbcmdToolsSummary}">
-                            <toolkit:SettingsExpander.HeaderIcon>
-                                <ic:FluentIcon Icon="Code" IconSize="Size20" />
-                            </toolkit:SettingsExpander.HeaderIcon>
-                            <Button Content="Обновить поиск" Click="RediscoverTools_Click" />
-                            <toolkit:SettingsExpander.Items>
-                                <toolkit:SettingsCard>
-                                    <TextBlock
-                                        Text="{Binding IbcmdToolsListText}"
-                                        FontFamily="Consolas"
-                                        FontSize="12"
-                                        IsTextSelectionEnabled="True"
-                                        TextWrapping="Wrap" />
+                                <toolkit:SettingsExpander
+                                    Header="Обнаруженные версии ibcmd.exe"
+                                    Description="{Binding IbcmdToolsSummary}">
+                                    <toolkit:SettingsExpander.HeaderIcon>
+                                        <ic:FluentIcon Icon="Code" IconSize="Size20" />
+                                    </toolkit:SettingsExpander.HeaderIcon>
+                                    <Button Content="Обновить поиск" Click="RediscoverTools_Click" />
+                                    <toolkit:SettingsExpander.Items>
+                                        <toolkit:SettingsCard>
+                                            <TextBlock
+                                                Text="{Binding IbcmdToolsListText}"
+                                                FontFamily="Consolas"
+                                                FontSize="12"
+                                                IsTextSelectionEnabled="True"
+                                                TextWrapping="Wrap" />
+                                        </toolkit:SettingsCard>
+                                    </toolkit:SettingsExpander.Items>
+                                </toolkit:SettingsExpander>
+
+                                <toolkit:SettingsCard
+                                    Header="Утилита pg_dump.exe для PostgreSQL"
+                                    Description="{Binding PgToolsStatusText}"
+                                    ContentAlignment="Vertical"
+                                    HorizontalContentAlignment="Stretch">
+                                    <toolkit:SettingsCard.HeaderIcon>
+                                        <ic:FluentIcon Icon="Database" IconSize="Size20" />
+                                    </toolkit:SettingsCard.HeaderIcon>
+                                    <Grid HorizontalAlignment="Stretch" ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox
+                                            HorizontalAlignment="Stretch"
+                                            AutomationProperties.Name="Путь к утилите pg_dump.exe"
+                                            PlaceholderText="Автопоиск (C:\Program Files\PostgreSQL\16\bin\pg_dump.exe)"
+                                            Text="{Binding SettingPgDumpPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            ToolTipService.ToolTip="{Binding SettingPgDumpPath}" />
+                                        <Button Grid.Column="1" Content="Обзор…" Click="BrowsePgDumpSetting_Click" />
+                                    </Grid>
                                 </toolkit:SettingsCard>
-                            </toolkit:SettingsExpander.Items>
-                        </toolkit:SettingsExpander>
 
-                        <toolkit:SettingsCard
-                            Header="Утилита pg_dump.exe для PostgreSQL"
-                            Description="{Binding PgToolsStatusText}"
-                            ContentAlignment="Vertical"
-                            HorizontalContentAlignment="Stretch">
-                            <toolkit:SettingsCard.HeaderIcon>
-                                <ic:FluentIcon Icon="Database" IconSize="Size20" />
-                            </toolkit:SettingsCard.HeaderIcon>
-                            <Grid HorizontalAlignment="Stretch" ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBox
-                                    HorizontalAlignment="Stretch"
-                                    AutomationProperties.Name="Путь к утилите pg_dump.exe"
-                                    PlaceholderText="Автопоиск (C:\Program Files\PostgreSQL\16\bin\pg_dump.exe)"
-                                    Text="{Binding SettingPgDumpPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                    ToolTipService.ToolTip="{Binding SettingPgDumpPath}" />
-                                <Button Grid.Column="1" Content="Обзор…" Click="BrowsePgDumpSetting_Click" />
-                            </Grid>
-                        </toolkit:SettingsCard>
+                                <TextBlock Margin="1,16,0,6" Text="Каталоги по умолчанию" Style="{StaticResource AdminConsoleSettingsSectionHeaderTextBlockStyle}" />
 
-                        <TextBlock Margin="1,16,0,6" Text="Каталоги по умолчанию" Style="{StaticResource AdminConsoleSettingsSectionHeaderTextBlockStyle}" />
+                                <toolkit:SettingsCard
+                                    Header="Локальная папка для .dt и PostgreSQL"
+                                    Description="Корневая папка на этом компьютере для выгрузок ibcmd (.dt) и дампов pg_dump (.dump)"
+                                    ContentAlignment="Vertical"
+                                    HorizontalContentAlignment="Stretch">
+                                    <toolkit:SettingsCard.HeaderIcon>
+                                        <ic:FluentIcon Icon="FolderOpen" IconSize="Size20" />
+                                    </toolkit:SettingsCard.HeaderIcon>
+                                    <Grid HorizontalAlignment="Stretch" ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox
+                                            HorizontalAlignment="Stretch"
+                                            AutomationProperties.Name="Локальная папка для выгрузок .dt и PostgreSQL"
+                                            Text="{Binding SettingDefaultRootDirectory, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            ToolTipService.ToolTip="{Binding SettingDefaultRootDirectory}" />
+                                        <Button Grid.Column="1" Content="Обзор…" Click="BrowseRootDirSetting_Click" />
+                                    </Grid>
+                                </toolkit:SettingsCard>
 
-                        <toolkit:SettingsCard
-                            Header="Локальная папка для .dt и PostgreSQL"
-                            Description="Корневая папка на этом компьютере для выгрузок ibcmd (.dt) и дампов pg_dump (.dump)"
-                            ContentAlignment="Vertical"
-                            HorizontalContentAlignment="Stretch">
-                            <toolkit:SettingsCard.HeaderIcon>
-                                <ic:FluentIcon Icon="FolderOpen" IconSize="Size20" />
-                            </toolkit:SettingsCard.HeaderIcon>
-                            <Grid HorizontalAlignment="Stretch" ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBox
-                                    HorizontalAlignment="Stretch"
-                                    AutomationProperties.Name="Локальная папка для выгрузок .dt и PostgreSQL"
-                                    Text="{Binding SettingDefaultRootDirectory, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                    ToolTipService.ToolTip="{Binding SettingDefaultRootDirectory}" />
-                                <Button Grid.Column="1" Content="Обзор…" Click="BrowseRootDirSetting_Click" />
-                            </Grid>
-                        </toolkit:SettingsCard>
+                                <toolkit:SettingsCard
+                                    Header="Папка по умолчанию для MS SQL Server"
+                                    Description="Путь на сервере MS SQL или UNC-шара, доступная учётной записи службы MSSQLSERVER"
+                                    ContentAlignment="Vertical"
+                                    HorizontalContentAlignment="Stretch">
+                                    <toolkit:SettingsCard.HeaderIcon>
+                                        <ic:FluentIcon Icon="Server" IconSize="Size20" />
+                                    </toolkit:SettingsCard.HeaderIcon>
+                                    <TextBox
+                                        HorizontalAlignment="Stretch"
+                                        AutomationProperties.Name="Папка по умолчанию для MS SQL Server"
+                                        PlaceholderText="Например, \\srv-nas\backups\sql или D:\SQLBackups"
+                                        Text="{Binding SettingDefaultSqlDirectory, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        ToolTipService.ToolTip="{Binding SettingDefaultSqlDirectory}" />
+                                </toolkit:SettingsCard>
 
-                        <toolkit:SettingsCard
-                            Header="Папка по умолчанию для MS SQL Server"
-                            Description="Путь на сервере MS SQL или UNC-шара, доступная учётной записи службы MSSQLSERVER"
-                            ContentAlignment="Vertical"
-                            HorizontalContentAlignment="Stretch">
-                            <toolkit:SettingsCard.HeaderIcon>
-                                <ic:FluentIcon Icon="Server" IconSize="Size20" />
-                            </toolkit:SettingsCard.HeaderIcon>
-                            <TextBox
-                                HorizontalAlignment="Stretch"
-                                AutomationProperties.Name="Папка по умолчанию для MS SQL Server"
-                                PlaceholderText="Например, \\srv-nas\backups\sql или D:\SQLBackups"
-                                Text="{Binding SettingDefaultSqlDirectory, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                ToolTipService.ToolTip="{Binding SettingDefaultSqlDirectory}" />
-                        </toolkit:SettingsCard>
+                                <TextBlock Margin="1,16,0,6" Text="Планировщик заданий Windows и ротация по умолчанию" Style="{StaticResource AdminConsoleSettingsSectionHeaderTextBlockStyle}" />
 
-                        <TextBlock Margin="1,16,0,6" Text="Планировщик заданий Windows и ротация по умолчанию" Style="{StaticResource AdminConsoleSettingsSectionHeaderTextBlockStyle}" />
+                                <toolkit:SettingsCard
+                                    Header="Режим запуска по расписанию для новых заданий"
+                                    Description="«Вне зависимости от входа» работает даже после ночной перезагрузки без входа в систему. При блокировке экрана (Win+L) работают оба режима"
+                                    ContentAlignment="Vertical"
+                                    HorizontalContentAlignment="Stretch">
+                                    <toolkit:SettingsCard.HeaderIcon>
+                                        <ic:FluentIcon Icon="Clock" IconSize="Size20" />
+                                    </toolkit:SettingsCard.HeaderIcon>
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <ComboBox
+                                            HorizontalAlignment="Stretch"
+                                            AutomationProperties.Name="Режим запуска по расписанию для новых заданий"
+                                            ItemsSource="{Binding SchedulerLogonModeOptions}"
+                                            SelectedIndex="{Binding SettingDefaultSchedulerLogonModeIndex, Mode=TwoWay}" />
+                                        <Button Grid.Column="1" Content="Открыть Планировщик…" Click="OpenWindowsTaskScheduler_Click" />
+                                    </Grid>
+                                </toolkit:SettingsCard>
 
-                        <toolkit:SettingsCard
-                            Header="Режим запуска по расписанию для новых заданий"
-                            Description="«Вне зависимости от входа» работает даже после ночной перезагрузки без входа в систему. При блокировке экрана (Win+L) работают оба режима"
-                            ContentAlignment="Vertical"
-                            HorizontalContentAlignment="Stretch">
-                            <toolkit:SettingsCard.HeaderIcon>
-                                <ic:FluentIcon Icon="Clock" IconSize="Size20" />
-                            </toolkit:SettingsCard.HeaderIcon>
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <ComboBox
-                                    HorizontalAlignment="Stretch"
-                                    AutomationProperties.Name="Режим запуска по расписанию для новых заданий"
-                                    ItemsSource="{Binding SchedulerLogonModeOptions}"
-                                    SelectedIndex="{Binding SettingDefaultSchedulerLogonModeIndex, Mode=TwoWay}" />
-                                <Button Grid.Column="1" Content="Открыть Планировщик…" Click="OpenWindowsTaskScheduler_Click" />
-                            </Grid>
-                        </toolkit:SettingsCard>
+                                <toolkit:SettingsCard
+                                    Header="Политика ротации старых копий по умолчанию"
+                                    Description="Ротация запускается только после успешного создания новой копии и всегда сохраняет минимум 1 копию">
+                                    <toolkit:SettingsCard.HeaderIcon>
+                                        <ic:FluentIcon Icon="History" IconSize="Size20" />
+                                    </toolkit:SettingsCard.HeaderIcon>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <ComboBox
+                                            MinWidth="220"
+                                            AutomationProperties.Name="Политика ротации старых копий по умолчанию"
+                                            ItemsSource="{Binding DefaultRetentionKindOptions}"
+                                            SelectedIndex="{Binding SettingDefaultRetentionKindIndex, Mode=TwoWay}" />
+                                        <NumberBox
+                                            MinWidth="110"
+                                            AutomationProperties.Name="Количество хранимых копий"
+                                            Minimum="1"
+                                            Maximum="365"
+                                            SpinButtonPlacementMode="Inline"
+                                            Value="{Binding SettingDefaultRetentionCount, Mode=TwoWay}"
+                                            Visibility="{Binding IsSettingRetentionCountVisible, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                        <NumberBox
+                                            MinWidth="110"
+                                            AutomationProperties.Name="Срок хранения копий в днях"
+                                            Minimum="1"
+                                            Maximum="3650"
+                                            SpinButtonPlacementMode="Inline"
+                                            Value="{Binding SettingDefaultRetentionDays, Mode=TwoWay}"
+                                            Visibility="{Binding IsSettingRetentionDaysVisible, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                    </StackPanel>
+                                </toolkit:SettingsCard>
 
-                        <toolkit:SettingsCard
-                            Header="Политика ротации старых копий по умолчанию"
-                            Description="Ротация запускается только после успешного создания новой копии и всегда сохраняет минимум 1 копию">
-                            <toolkit:SettingsCard.HeaderIcon>
-                                <ic:FluentIcon Icon="History" IconSize="Size20" />
-                            </toolkit:SettingsCard.HeaderIcon>
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <ComboBox
-                                    MinWidth="220"
-                                    AutomationProperties.Name="Политика ротации старых копий по умолчанию"
-                                    ItemsSource="{Binding DefaultRetentionKindOptions}"
-                                    SelectedIndex="{Binding SettingDefaultRetentionKindIndex, Mode=TwoWay}" />
-                                <NumberBox
-                                    MinWidth="110"
-                                    AutomationProperties.Name="Количество хранимых копий"
-                                    Minimum="1"
-                                    Maximum="365"
-                                    SpinButtonPlacementMode="Inline"
-                                    Value="{Binding SettingDefaultRetentionCount, Mode=TwoWay}"
-                                    Visibility="{Binding IsSettingRetentionCountVisible, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                <NumberBox
-                                    MinWidth="110"
-                                    AutomationProperties.Name="Срок хранения копий в днях"
-                                    Minimum="1"
-                                    Maximum="3650"
-                                    SpinButtonPlacementMode="Inline"
-                                    Value="{Binding SettingDefaultRetentionDays, Mode=TwoWay}"
-                                    Visibility="{Binding IsSettingRetentionDaysVisible, Converter={StaticResource BoolToVisibilityConverter}}" />
-                            </StackPanel>
-                        </toolkit:SettingsCard>
+                                <TextBlock Margin="1,16,0,6" Text="Журнал событий Windows (Event Log)" Style="{StaticResource AdminConsoleSettingsSectionHeaderTextBlockStyle}" />
 
-                        <TextBlock Margin="1,16,0,6" Text="Журнал событий Windows (Event Log)" Style="{StaticResource AdminConsoleSettingsSectionHeaderTextBlockStyle}" />
+                                <toolkit:SettingsCard
+                                    Header="Записывать итоги копирования и восстановления в Журнал событий Windows"
+                                    Description="Журнал Application, коды событий 101 (успех), 102 (отмена/предупреждение), 103 (ошибка), 110/111 (восстановление), 120 (ротация) - удобно для Zabbix и локального мониторинга">
+                                    <toolkit:SettingsCard.HeaderIcon>
+                                        <ic:FluentIcon Icon="Info" IconSize="Size20" />
+                                    </toolkit:SettingsCard.HeaderIcon>
+                                    <ToggleSwitch AutomationProperties.Name="Записывать итоги в Журнал событий Windows" IsOn="{Binding SettingEventLogEnabled, Mode=TwoWay}" OnContent="Вкл" OffContent="Выкл" />
+                                </toolkit:SettingsCard>
 
-                        <toolkit:SettingsCard
-                            Header="Записывать итоги копирования и восстановления в Журнал событий Windows"
-                            Description="Журнал Application, коды событий 101 (успех), 102 (отмена/предупреждение), 103 (ошибка), 110/111 (восстановление), 120 (ротация) - удобно для Zabbix и локального мониторинга">
-                            <toolkit:SettingsCard.HeaderIcon>
-                                <ic:FluentIcon Icon="Info" IconSize="Size20" />
-                            </toolkit:SettingsCard.HeaderIcon>
-                            <ToggleSwitch AutomationProperties.Name="Записывать итоги в Журнал событий Windows" IsOn="{Binding SettingEventLogEnabled, Mode=TwoWay}" OnContent="Вкл" OffContent="Выкл" />
-                        </toolkit:SettingsCard>
+                                <toolkit:SettingsCard
+                                    Header="Источник событий AdminConsoleFor1C"
+                                    Description="{Binding EventLogSourceStatusText}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button Content="Зарегистрировать источник" Click="RegisterEventLogSource_Click" />
+                                        <Button Content="Тест записи" Click="TestEventLog_Click" />
+                                    </StackPanel>
+                                </toolkit:SettingsCard>
 
-                        <toolkit:SettingsCard
-                            Header="Источник событий AdminConsoleFor1C"
-                            Description="{Binding EventLogSourceStatusText}">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button Content="Зарегистрировать источник" Click="RegisterEventLogSource_Click" />
-                                <Button Content="Тест записи" Click="TestEventLog_Click" />
-                            </StackPanel>
-                        </toolkit:SettingsCard>
+                                <TextBlock Margin="1,16,0,6" Text="Параметры безопасности и надёжности по умолчанию" Style="{StaticResource AdminConsoleSettingsSectionHeaderTextBlockStyle}" />
 
-                        <TextBlock Margin="1,16,0,6" Text="Параметры безопасности и надёжности по умолчанию" Style="{StaticResource AdminConsoleSettingsSectionHeaderTextBlockStyle}" />
+                                <toolkit:SettingsCard
+                                    Header="COPY_ONLY для MS SQL Server"
+                                    Description="Не нарушает существующие цепочки дифференциальных копий и журналов транзакций">
+                                    <toolkit:SettingsCard.HeaderIcon>
+                                        <ic:FluentIcon Icon="ShieldCheckmark" IconSize="Size20" />
+                                    </toolkit:SettingsCard.HeaderIcon>
+                                    <ToggleSwitch AutomationProperties.Name="COPY_ONLY для MS SQL Server" IsOn="{Binding SettingCopyOnly, Mode=TwoWay}" OnContent="Вкл" OffContent="Выкл" />
+                                </toolkit:SettingsCard>
 
-                        <toolkit:SettingsCard
-                            Header="COPY_ONLY для MS SQL Server"
-                            Description="Не нарушает существующие цепочки дифференциальных копий и журналов транзакций">
-                            <toolkit:SettingsCard.HeaderIcon>
-                                <ic:FluentIcon Icon="ShieldCheckmark" IconSize="Size20" />
-                            </toolkit:SettingsCard.HeaderIcon>
-                            <ToggleSwitch AutomationProperties.Name="COPY_ONLY для MS SQL Server" IsOn="{Binding SettingCopyOnly, Mode=TwoWay}" OnContent="Вкл" OffContent="Выкл" />
-                        </toolkit:SettingsCard>
+                                <toolkit:SettingsCard
+                                    Header="Сжатие COMPRESSION (MS SQL)"
+                                    Description="На бесплатном MS SQL Server Express флаг пропускается автоматически (защита от ошибки 3098)">
+                                    <ToggleSwitch AutomationProperties.Name="Сжатие COMPRESSION для MS SQL" IsOn="{Binding SettingCompression, Mode=TwoWay}" OnContent="Вкл" OffContent="Выкл" />
+                                </toolkit:SettingsCard>
 
-                        <toolkit:SettingsCard
-                            Header="Сжатие COMPRESSION (MS SQL)"
-                            Description="На бесплатном MS SQL Server Express флаг пропускается автоматически (защита от ошибки 3098)">
-                            <ToggleSwitch AutomationProperties.Name="Сжатие COMPRESSION для MS SQL" IsOn="{Binding SettingCompression, Mode=TwoWay}" OnContent="Вкл" OffContent="Выкл" />
-                        </toolkit:SettingsCard>
+                                <toolkit:SettingsCard
+                                    Header="Контрольные суммы CHECKSUM и проверка после бэкапа"
+                                    Description="Включать CHECKSUM и выполнять RESTORE VERIFYONLY / pg_restore --list сразу после создания копии">
+                                    <StackPanel Orientation="Horizontal" Spacing="16">
+                                        <CheckBox Content="CHECKSUM" IsChecked="{Binding SettingChecksum, Mode=TwoWay}" />
+                                        <CheckBox Content="Проверять копию" IsChecked="{Binding SettingVerifyAfter, Mode=TwoWay}" />
+                                    </StackPanel>
+                                </toolkit:SettingsCard>
 
-                        <toolkit:SettingsCard
-                            Header="Контрольные суммы CHECKSUM и проверка после бэкапа"
-                            Description="Включать CHECKSUM и выполнять RESTORE VERIFYONLY / pg_restore --list сразу после создания копии">
-                            <StackPanel Orientation="Horizontal" Spacing="16">
-                                <CheckBox Content="CHECKSUM" IsChecked="{Binding SettingChecksum, Mode=TwoWay}" />
-                                <CheckBox Content="Проверять копию" IsChecked="{Binding SettingVerifyAfter, Mode=TwoWay}" />
-                            </StackPanel>
-                        </toolkit:SettingsCard>
+                                <toolkit:SettingsCard
+                                    Header="Доверять сертификату MS SQL Server (TrustServerCertificate)"
+                                    Description="Рекомендуется для локальных серверов с самоподписанным TLS-сертификатом">
+                                    <ToggleSwitch AutomationProperties.Name="Доверять сертификату MS SQL Server" IsOn="{Binding SettingTrustServerCertificate, Mode=TwoWay}" OnContent="Вкл" OffContent="Выкл" />
+                                </toolkit:SettingsCard>
 
-                        <toolkit:SettingsCard
-                            Header="Доверять сертификату MS SQL Server (TrustServerCertificate)"
-                            Description="Рекомендуется для локальных серверов с самоподписанным TLS-сертификатом">
-                            <ToggleSwitch AutomationProperties.Name="Доверять сертификату MS SQL Server" IsOn="{Binding SettingTrustServerCertificate, Mode=TwoWay}" OnContent="Вкл" OffContent="Выкл" />
-                        </toolkit:SettingsCard>
+                                <toolkit:SettingsCard
+                                    Header="Автоблокировка ИБ перед ibcmd .dt (со снятием в finally)"
+                                    Description="Устанавливать блокировку сеансов и регл. заданий через rac перед выгрузкой и гарантированно снимать её по завершении">
+                                    <ToggleSwitch AutomationProperties.Name="Автоблокировка информационной базы перед выгрузкой ibcmd" IsOn="{Binding SettingUnlockInFinally, Mode=TwoWay}" OnContent="Вкл" OffContent="Выкл" />
+                                </toolkit:SettingsCard>
 
-                        <toolkit:SettingsCard
-                            Header="Автоблокировка ИБ перед ibcmd .dt (со снятием в finally)"
-                            Description="Устанавливать блокировку сеансов и регл. заданий через rac перед выгрузкой и гарантированно снимать её по завершении">
-                            <ToggleSwitch AutomationProperties.Name="Автоблокировка информационной базы перед выгрузкой ibcmd" IsOn="{Binding SettingUnlockInFinally, Mode=TwoWay}" OnContent="Вкл" OffContent="Выкл" />
-                        </toolkit:SettingsCard>
+                                <toolkit:SettingsCard
+                                    Header="Таймаут операций резервного копирования (мин)"
+                                    Description="Максимальная длительность одного шага SQL / pg_dump / ibcmd (от 1 до 1440 мин)">
+                                    <NumberBox
+                                        MinWidth="140"
+                                        AutomationProperties.Name="Таймаут операций резервного копирования в минутах"
+                                        Minimum="1"
+                                        Maximum="1440"
+                                        SmallChange="10"
+                                        LargeChange="30"
+                                        SpinButtonPlacementMode="Inline"
+                                        Value="{Binding SettingTimeoutMinutes, Mode=TwoWay}" />
+                                </toolkit:SettingsCard>
 
-                        <toolkit:SettingsCard
-                            Header="Таймаут операций резервного копирования (мин)"
-                            Description="Максимальная длительность одного шага SQL / pg_dump / ibcmd (от 1 до 1440 мин)">
-                            <NumberBox
-                                MinWidth="140"
-                                AutomationProperties.Name="Таймаут операций резервного копирования в минутах"
-                                Minimum="1"
-                                Maximum="1440"
-                                SmallChange="10"
-                                LargeChange="30"
-                                SpinButtonPlacementMode="Inline"
-                                Value="{Binding SettingTimeoutMinutes, Mode=TwoWay}" />
-                        </toolkit:SettingsCard>
-
-                        <StackPanel Margin="0,12,0,0" Orientation="Horizontal" Spacing="10">
-                            <Button Style="{StaticResource AccentButtonStyle}" Click="SaveBackupSettings_Click" AutomationProperties.AutomationId="BackupsSaveSettingsButton" AutomationProperties.Name="Сохранить настройки бэкапов">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <ic:FluentIcon Icon="Save" IconSize="Size16" />
-                                    <TextBlock Text="Сохранить настройки бэкапов" />
+                                <StackPanel Margin="0,12,0,0" Orientation="Horizontal" Spacing="10">
+                                    <Button Style="{StaticResource AccentButtonStyle}" Click="SaveBackupSettings_Click" AutomationProperties.AutomationId="BackupsSaveSettingsButton" AutomationProperties.Name="Сохранить настройки бэкапов">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <ic:FluentIcon Icon="Save" IconSize="Size16" />
+                                            <TextBlock Text="Сохранить настройки бэкапов" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Content="Открыть папку журнала" Click="OpenHistoryStoreFolder_Click" />
                                 </StackPanel>
-                            </Button>
-                            <Button Content="Открыть папку журнала" Click="OpenHistoryStoreFolder_Click" />
-                        </StackPanel>
-                        </StackPanel>
-                    </Grid>
-                </ScrollViewer>
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
 
-                <!-- Footer -->
-                <Grid x:Name="WorkspaceFooter" Grid.Row="2" Padding="16,10" ColumnSpacing="12" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding FooterSummaryText}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
-                    <ProgressRing Grid.Column="1" IsActive="{Binding IsUpdating}" Width="16" Height="16" />
+                    <!-- Footer -->
+                    <Grid x:Name="WorkspaceFooter" Grid.Row="2" Padding="16,10" ColumnSpacing="12" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding FooterSummaryText}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
+                        <ProgressRing Grid.Column="1" IsActive="{Binding IsUpdating}" Width="16" Height="16" />
+                    </Grid>
                 </Grid>
-            </Grid>
             </ScrollViewer>
         </Border>
     </Grid>

@@ -45,8 +45,12 @@ public sealed partial class ServerConnectionDialog : ContentDialog, IDisposable
 
             if ((clusterHasPersisted && clusterPassword is null) || (infobaseHasPersisted && infobasePassword is null))
                 viewModel.DiscoveryMessage = "Не удалось расшифровать сохранённый пароль. При необходимости введите его заново.";
-            if (!string.IsNullOrWhiteSpace(profile.InfobaseUser) || InfobasePassword.Password.Length > 0)
-                InfobaseCredentialsExpander.IsExpanded = true;
+            if (!string.IsNullOrWhiteSpace(profile.InfobaseUser)
+                || InfobasePassword.Password.Length > 0
+                || profile.RasMode != OneCRasConnectionMode.LocalManaged)
+            {
+                AdvancedConnectionExpander.IsExpanded = true;
+            }
         }
 
         Loaded += async (_, _) => await viewModel.LoadAsync(lifetimeCts.Token);
@@ -123,7 +127,7 @@ public sealed partial class ServerConnectionDialog : ContentDialog, IDisposable
         var cts = testCts;
         if (cts is null) return;
         try { cts.Cancel(); }
-        catch (ObjectDisposedException) { }
+        catch (ObjectDisposedException ex) { App.Logger.Warning("ServerConnectionDialog", $"Test cancellation token already disposed: {ex.Message}"); }
     }
 
     private async void Save_Click(ContentDialog sender, ContentDialogButtonClickEventArgs args)
@@ -137,7 +141,12 @@ public sealed partial class ServerConnectionDialog : ContentDialog, IDisposable
         try
         {
             var profile = await viewModel.ValidateAsync(lifetimeCts.Token);
-            if (profile is null) return;
+            if (profile is null)
+            {
+                if (string.IsNullOrWhiteSpace(viewModel.PlatformDirectory))
+                    AdvancedConnectionExpander.IsExpanded = true;
+                return;
+            }
             var credentials = new OneCServerCredentialsInput(
                 ClusterPassword.Password,
                 viewModel.RememberClusterPassword,

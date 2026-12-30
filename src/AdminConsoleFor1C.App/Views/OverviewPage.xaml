@@ -1,0 +1,592 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="AdminConsoleFor1C.App.Views.OverviewPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:ic="using:FluentIcons.WinUI"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <ScrollViewer
+        HorizontalScrollBarVisibility="Disabled"
+        HorizontalScrollMode="Disabled"
+        VerticalScrollBarVisibility="Auto"
+        VerticalScrollMode="Enabled">
+        <Grid
+            x:Name="PageLayoutRoot"
+            Padding="{StaticResource AdminConsoleContentPageWidePadding}"
+            HorizontalAlignment="Stretch">
+            <VisualStateManager.VisualStateGroups>
+                <VisualStateGroup>
+                    <VisualState x:Name="WideLayout">
+                        <VisualState.StateTriggers>
+                            <AdaptiveTrigger MinWindowWidth="1180" />
+                        </VisualState.StateTriggers>
+                        <VisualState.Setters>
+                            <Setter Target="PageLayoutRoot.Padding" Value="{StaticResource AdminConsoleContentPageWidePadding}" />
+                        </VisualState.Setters>
+                    </VisualState>
+
+                    <VisualState x:Name="MediumLayout">
+                        <VisualState.StateTriggers>
+                            <AdaptiveTrigger MinWindowWidth="720" />
+                        </VisualState.StateTriggers>
+                        <VisualState.Setters>
+                            <Setter Target="PageLayoutRoot.Padding" Value="{StaticResource AdminConsoleContentPageMediumPadding}" />
+                        </VisualState.Setters>
+                    </VisualState>
+
+                    <VisualState x:Name="NarrowLayout">
+                        <VisualState.Setters>
+                            <Setter Target="PageLayoutRoot.Padding" Value="{StaticResource AdminConsoleContentPageNarrowPadding}" />
+                        </VisualState.Setters>
+                    </VisualState>
+                </VisualStateGroup>
+            </VisualStateManager.VisualStateGroups>
+
+            <StackPanel
+                x:Name="PageContentStack"
+                MaxWidth="{StaticResource AdminConsoleContentPageMaxWidth}"
+                HorizontalAlignment="Stretch"
+                SizeChanged="PageContentStack_SizeChanged"
+                Spacing="14">
+
+                <!-- Header -->
+                <Grid ColumnSpacing="16" RowSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Spacing="4">
+                        <TextBlock
+                            Style="{StaticResource AdminConsolePageTitleTextBlockStyle}"
+                            Text="Обзор" />
+                        <TextBlock
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{Binding HeaderSubtitle}"
+                            TextWrapping="WrapWholeWords" />
+                    </StackPanel>
+
+                    <StackPanel
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal"
+                        Spacing="8">
+                        <ProgressRing
+                            Width="18"
+                            Height="18"
+                            IsActive="{Binding IsRefreshing}"
+                            Visibility="{Binding IsRefreshing, Converter={StaticResource BoolToVisibilityConverter}}" />
+                        <Button
+                            x:Name="RefreshButton"
+                            AutomationProperties.AutomationId="OverviewRefreshButton"
+                            AutomationProperties.Name="Обновить обзор"
+                            Click="Refresh_Click"
+                            ToolTipService.ToolTip="Обновить состояние всех разделов (F5)">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ic:FluentIcon Icon="ArrowClockwise" IconSize="Size16" />
+                                <TextBlock Text="Обновить" />
+                            </StackPanel>
+                        </Button>
+                        <Button
+                            x:Name="AddServerButton"
+                            AutomationProperties.AutomationId="OverviewAddServerButton"
+                            AutomationProperties.Name="Подключить сервер 1С"
+                            Click="AddServer_Click"
+                            Style="{StaticResource AccentButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ic:FluentIcon Icon="Add" IconSize="Size16" />
+                                <TextBlock Text="Подключить сервер" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Hero status card with dynamic D1 status illustration -->
+                <Border
+                    CornerRadius="10"
+                    BorderThickness="1"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                    <StackPanel>
+                        <Grid Padding="20,16" ColumnSpacing="18">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <Image
+                                x:Name="HeroStatusImage"
+                                Width="68"
+                                Height="68"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AccessibilityView="Raw"
+                                Source="{Binding HeroIconUri}" />
+
+                            <StackPanel
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                Spacing="4">
+                                <TextBlock
+                                    Style="{StaticResource SubtitleTextBlockStyle}"
+                                    Text="{Binding HeroTitle}"
+                                    TextWrapping="WrapWholeWords" />
+                                <TextBlock
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Text="{Binding HeroSubtitle}"
+                                    TextWrapping="WrapWholeWords" />
+
+                                <StackPanel
+                                    Margin="0,8,0,0"
+                                    Orientation="Horizontal"
+                                    Spacing="8"
+                                    Visibility="{Binding IsEmptyOnboarding, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <Button
+                                        AutomationProperties.Name="Добавить первый сервер 1С"
+                                        Click="AddServer_Click"
+                                        Content="Добавить сервер…"
+                                        Style="{StaticResource AccentButtonStyle}" />
+                                    <Button
+                                        AutomationProperties.Name="Открыть настройки каталогов 1С"
+                                        Click="OpenSettings_Click"
+                                        Content="Настройки каталогов" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <StackPanel
+                                x:Name="HeroMetricsPanel"
+                                Grid.Column="2"
+                                Padding="20,0,4,0"
+                                VerticalAlignment="Center"
+                                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                BorderThickness="1,0,0,0"
+                                Orientation="Horizontal"
+                                Spacing="24">
+                                <StackPanel Spacing="2">
+                                    <TextBlock
+                                        Style="{StaticResource AdminConsoleSummaryMetricValueTextBlockStyle}"
+                                        Text="{Binding PrimaryStatValue}" />
+                                    <TextBlock
+                                        Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}"
+                                        Text="{Binding PrimaryStatLabel}" />
+                                </StackPanel>
+                                <StackPanel Spacing="2">
+                                    <TextBlock
+                                        Style="{StaticResource AdminConsoleSummaryMetricValueTextBlockStyle}"
+                                        Text="{Binding SecondaryStatValue}" />
+                                    <TextBlock
+                                        Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}"
+                                        Text="{Binding SecondaryStatLabel}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Actionable attention items -->
+                        <Border
+                            Padding="20,10"
+                            Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                            BorderThickness="0,1,0,0"
+                            Visibility="{Binding HasAttentionItems, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <ItemsControl ItemsSource="{Binding AttentionItems}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border
+                                            Margin="0,4"
+                                            Style="{StaticResource AdminConsoleOverviewAttentionRowBorderStyle}">
+                                            <Grid ColumnSpacing="12">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <Border Style="{Binding Tone, Converter={StaticResource TableCellToneToStyleConverter}, ConverterParameter=PillBorder}">
+                                                    <TextBlock
+                                                        Style="{Binding Tone, Converter={StaticResource TableCellToneToStyleConverter}, ConverterParameter=PillText}"
+                                                        Text="{Binding SectionLabel}" />
+                                                </Border>
+
+                                                <TextBlock
+                                                    Grid.Column="1"
+                                                    VerticalAlignment="Center"
+                                                    Text="{Binding Title}"
+                                                    TextWrapping="WrapWholeWords" />
+
+                                                <Button
+                                                    Grid.Column="3"
+                                                    AutomationProperties.Name="{Binding AccessibleActionName}"
+                                                    Click="AttentionItemAction_Click"
+                                                    Style="{StaticResource SubtleButtonStyle}"
+                                                    Tag="{Binding Target}">
+                                                    <TextBlock
+                                                        FontWeight="SemiBold"
+                                                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                        Text="{Binding ActionLabel}" />
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- 2x2 Responsive Health Cards -->
+                <Grid
+                    x:Name="HealthCardsGrid"
+                    ColumnSpacing="14"
+                    RowSpacing="14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Card 1: Servers & Services -->
+                    <Border
+                        x:Name="ServersHealthCard"
+                        Style="{StaticResource AdminConsoleOverviewCardBorderStyle}">
+                        <Grid RowSpacing="10">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ic:FluentIcon
+                                    VerticalAlignment="Center"
+                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                    Icon="ServerMultiple"
+                                    IconSize="Size20" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                                    Text="Серверы и службы" />
+                                <Border
+                                    Grid.Column="2"
+                                    Style="{Binding ServersCard.BadgeTone, Converter={StaticResource TableCellToneToStyleConverter}, ConverterParameter=PillBorder}">
+                                    <TextBlock
+                                        Style="{Binding ServersCard.BadgeTone, Converter={StaticResource TableCellToneToStyleConverter}, ConverterParameter=PillText}"
+                                        Text="{Binding ServersCard.BadgeText}" />
+                                </Border>
+                            </Grid>
+
+                            <TextBlock
+                                Grid.Row="1"
+                                Style="{StaticResource SubtitleTextBlockStyle}"
+                                Text="{Binding ServersCard.HeadlineText}"
+                                TextWrapping="WrapWholeWords" />
+
+                            <TextBlock
+                                Grid.Row="2"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="{Binding ServersCard.DescriptionText}"
+                                TextWrapping="WrapWholeWords" />
+
+                            <Grid
+                                Grid.Row="3"
+                                Padding="0,10,0,0"
+                                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                BorderThickness="0,1,0,0"
+                                ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}"
+                                    Text="{Binding ServersCard.FooterText}" />
+                                <Button
+                                    Grid.Column="1"
+                                    AutomationProperties.Name="Открыть кластеры и серверы"
+                                    Click="OpenClusters_Click"
+                                    Content="Кластеры →"
+                                    Style="{StaticResource SubtleButtonStyle}" />
+                            </Grid>
+                        </Grid>
+                    </Border>
+
+                    <!-- Card 2: Backups -->
+                    <Border
+                        x:Name="BackupsHealthCard"
+                        Grid.Column="1"
+                        Style="{StaticResource AdminConsoleOverviewCardBorderStyle}">
+                        <Grid RowSpacing="10">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ic:FluentIcon
+                                    VerticalAlignment="Center"
+                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                    Icon="History"
+                                    IconSize="Size20" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                                    Text="Резервные копии" />
+                                <Border
+                                    Grid.Column="2"
+                                    Style="{Binding BackupsCard.BadgeTone, Converter={StaticResource TableCellToneToStyleConverter}, ConverterParameter=PillBorder}">
+                                    <TextBlock
+                                        Style="{Binding BackupsCard.BadgeTone, Converter={StaticResource TableCellToneToStyleConverter}, ConverterParameter=PillText}"
+                                        Text="{Binding BackupsCard.BadgeText}" />
+                                </Border>
+                            </Grid>
+
+                            <TextBlock
+                                Grid.Row="1"
+                                Style="{StaticResource SubtitleTextBlockStyle}"
+                                Text="{Binding BackupsCard.HeadlineText}"
+                                TextWrapping="WrapWholeWords" />
+
+                            <TextBlock
+                                Grid.Row="2"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="{Binding BackupsCard.DescriptionText}"
+                                TextWrapping="WrapWholeWords" />
+
+                            <Grid
+                                Grid.Row="3"
+                                Padding="0,10,0,0"
+                                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                BorderThickness="0,1,0,0"
+                                ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}"
+                                    Text="{Binding BackupsCard.FooterText}" />
+                                <Button
+                                    Grid.Column="1"
+                                    AutomationProperties.Name="Открыть задания резервного копирования"
+                                    Click="OpenBackups_Click"
+                                    Content="К заданиям →"
+                                    Style="{StaticResource SubtleButtonStyle}" />
+                            </Grid>
+                        </Grid>
+                    </Border>
+
+                    <!-- Card 3: Sessions & Load -->
+                    <Border
+                        x:Name="SessionsHealthCard"
+                        Grid.Row="1"
+                        Style="{StaticResource AdminConsoleOverviewCardBorderStyle}">
+                        <Grid RowSpacing="10">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ic:FluentIcon
+                                    VerticalAlignment="Center"
+                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                    Icon="People"
+                                    IconSize="Size20" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                                    Text="Сеансы и нагрузка" />
+                                <Border
+                                    Grid.Column="2"
+                                    Style="{Binding SessionsCard.BadgeTone, Converter={StaticResource TableCellToneToStyleConverter}, ConverterParameter=PillBorder}">
+                                    <TextBlock
+                                        Style="{Binding SessionsCard.BadgeTone, Converter={StaticResource TableCellToneToStyleConverter}, ConverterParameter=PillText}"
+                                        Text="{Binding SessionsCard.BadgeText}" />
+                                </Border>
+                            </Grid>
+
+                            <TextBlock
+                                Grid.Row="1"
+                                Style="{StaticResource SubtitleTextBlockStyle}"
+                                Text="{Binding SessionsCard.HeadlineText}"
+                                TextWrapping="WrapWholeWords" />
+
+                            <TextBlock
+                                Grid.Row="2"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="{Binding SessionsCard.DescriptionText}"
+                                TextWrapping="WrapWholeWords" />
+
+                            <Grid
+                                Grid.Row="3"
+                                Padding="0,10,0,0"
+                                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                BorderThickness="0,1,0,0"
+                                ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}"
+                                    Text="{Binding SessionsCard.FooterText}" />
+                                <Button
+                                    Grid.Column="1"
+                                    AutomationProperties.Name="Открыть активные сеансы"
+                                    Click="OpenSessions_Click"
+                                    Content="Сеансы →"
+                                    Style="{StaticResource SubtleButtonStyle}" />
+                            </Grid>
+                        </Grid>
+                    </Border>
+
+                    <!-- Card 4: Licenses -->
+                    <Border
+                        x:Name="LicensesHealthCard"
+                        Grid.Row="1"
+                        Grid.Column="1"
+                        Style="{StaticResource AdminConsoleOverviewCardBorderStyle}">
+                        <Grid RowSpacing="10">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ic:FluentIcon
+                                    VerticalAlignment="Center"
+                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                    Icon="Key"
+                                    IconSize="Size20" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                                    Text="Лицензии" />
+                                <Border
+                                    Grid.Column="2"
+                                    Style="{Binding LicensesCard.BadgeTone, Converter={StaticResource TableCellToneToStyleConverter}, ConverterParameter=PillBorder}">
+                                    <TextBlock
+                                        Style="{Binding LicensesCard.BadgeTone, Converter={StaticResource TableCellToneToStyleConverter}, ConverterParameter=PillText}"
+                                        Text="{Binding LicensesCard.BadgeText}" />
+                                </Border>
+                            </Grid>
+
+                            <TextBlock
+                                Grid.Row="1"
+                                Style="{StaticResource SubtitleTextBlockStyle}"
+                                Text="{Binding LicensesCard.HeadlineText}"
+                                TextWrapping="WrapWholeWords" />
+
+                            <TextBlock
+                                Grid.Row="2"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="{Binding LicensesCard.DescriptionText}"
+                                TextWrapping="WrapWholeWords" />
+
+                            <Grid
+                                Grid.Row="3"
+                                Padding="0,10,0,0"
+                                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                BorderThickness="0,1,0,0"
+                                ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}"
+                                    Text="{Binding LicensesCard.FooterText}" />
+                                <Button
+                                    Grid.Column="1"
+                                    AutomationProperties.Name="Открыть лицензии и ключи"
+                                    Click="OpenLicenses_Click"
+                                    Content="Лицензии →"
+                                    Style="{StaticResource SubtleButtonStyle}" />
+                            </Grid>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- Quick actions strip -->
+                <Border
+                    Padding="20,14"
+                    CornerRadius="10"
+                    BorderThickness="1"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                    <Grid ColumnSpacing="16" RowSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource BodyStrongTextBlockStyle}"
+                            Text="Частые действия" />
+
+                        <StackPanel
+                            Grid.Column="1"
+                            Orientation="Horizontal"
+                            Spacing="8">
+                            <Button
+                                AutomationProperties.AutomationId="OverviewQuickBackupButton"
+                                Click="QuickBackup_Click"
+                                Content="Сделать резервную копию" />
+                            <Button
+                                AutomationProperties.AutomationId="OverviewQuickInfobasesButton"
+                                Click="OpenInfobases_Click"
+                                Content="Информационные базы" />
+                            <Button
+                                AutomationProperties.AutomationId="OverviewQuickAgentsButton"
+                                Click="OpenAgents_Click"
+                                Content="Службы этого ПК" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</Page>

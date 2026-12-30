@@ -17,6 +17,16 @@
             <SolidColorBrush x:Key="ToggleButtonBorderBrushPointerOver" Color="#33000000" />
             <SolidColorBrush x:Key="ToggleButtonBackgroundPressed" Color="#1A000000" />
             <SolidColorBrush x:Key="ToggleButtonBorderBrushPressed" Color="#40000000" />
+            <SolidColorBrush x:Key="AdminConsolePillNeutralBackgroundBrush" Color="#0D000000" />
+            <SolidColorBrush x:Key="AdminConsolePillNeutralBorderBrush" Color="#1A000000" />
+            <SolidColorBrush x:Key="AdminConsolePillSuccessBackgroundBrush" Color="#180F7B0F" />
+            <SolidColorBrush x:Key="AdminConsolePillSuccessBorderBrush" Color="#330F7B0F" />
+            <SolidColorBrush x:Key="AdminConsolePillAttentionBackgroundBrush" Color="#1F9D5D00" />
+            <SolidColorBrush x:Key="AdminConsolePillAttentionBorderBrush" Color="#3D9D5D00" />
+            <SolidColorBrush x:Key="AdminConsolePillCriticalBackgroundBrush" Color="#1AC42B1C" />
+            <SolidColorBrush x:Key="AdminConsolePillCriticalBorderBrush" Color="#38C42B1C" />
+            <SolidColorBrush x:Key="AdminConsolePillAccentBackgroundBrush" Color="#180067C0" />
+            <SolidColorBrush x:Key="AdminConsolePillAccentBorderBrush" Color="#330067C0" />
         </ResourceDictionary>
         <!-- WinUI 3 XamlControlsResources stores its Dark palette under Default. -->
         <ResourceDictionary x:Key="Default">
@@ -28,6 +38,16 @@
             <SolidColorBrush x:Key="ToggleButtonBorderBrushPointerOver" Color="#42FFFFFF" />
             <SolidColorBrush x:Key="ToggleButtonBackgroundPressed" Color="#30FFFFFF" />
             <SolidColorBrush x:Key="ToggleButtonBorderBrushPressed" Color="#4DFFFFFF" />
+            <SolidColorBrush x:Key="AdminConsolePillNeutralBackgroundBrush" Color="#18FFFFFF" />
+            <SolidColorBrush x:Key="AdminConsolePillNeutralBorderBrush" Color="#29FFFFFF" />
+            <SolidColorBrush x:Key="AdminConsolePillSuccessBackgroundBrush" Color="#266CCB5F" />
+            <SolidColorBrush x:Key="AdminConsolePillSuccessBorderBrush" Color="#456CCB5F" />
+            <SolidColorBrush x:Key="AdminConsolePillAttentionBackgroundBrush" Color="#26FCE100" />
+            <SolidColorBrush x:Key="AdminConsolePillAttentionBorderBrush" Color="#45FCE100" />
+            <SolidColorBrush x:Key="AdminConsolePillCriticalBackgroundBrush" Color="#29FF99A4" />
+            <SolidColorBrush x:Key="AdminConsolePillCriticalBorderBrush" Color="#47FF99A4" />
+            <SolidColorBrush x:Key="AdminConsolePillAccentBackgroundBrush" Color="#2660CDFF" />
+            <SolidColorBrush x:Key="AdminConsolePillAccentBorderBrush" Color="#4560CDFF" />
         </ResourceDictionary>
         <!-- Matches WinUI 3 generic.xaml HighContrast button/toggle brushes using dynamic ThemeResource colors. -->
         <ResourceDictionary x:Key="HighContrast">
@@ -39,6 +59,16 @@
             <SolidColorBrush x:Key="ToggleButtonBorderBrushPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="ToggleButtonBackgroundPressed" Color="{ThemeResource SystemColorHighlightTextColor}" />
             <SolidColorBrush x:Key="ToggleButtonBorderBrushPressed" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="AdminConsolePillNeutralBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AdminConsolePillNeutralBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AdminConsolePillSuccessBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AdminConsolePillSuccessBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AdminConsolePillAttentionBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AdminConsolePillAttentionBorderBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AdminConsolePillCriticalBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AdminConsolePillCriticalBorderBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AdminConsolePillAccentBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AdminConsolePillAccentBorderBrush" Color="{ThemeResource SystemColorHighlightColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 
@@ -279,6 +309,107 @@
         <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
     </Style>
 
+    <Style
+        x:Key="AdminConsoleOverviewCardBorderStyle"
+        TargetType="Border">
+        <Setter Property="Padding" Value="18,14" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+        <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleOverviewAttentionRowBorderStyle"
+        TargetType="Border">
+        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+        <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleStatusPillNeutralBorderStyle"
+        TargetType="Border">
+        <Setter Property="Padding" Value="10,3" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Background" Value="{ThemeResource AdminConsolePillNeutralBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource AdminConsolePillNeutralBorderBrush}" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleStatusPillSuccessBorderStyle"
+        BasedOn="{StaticResource AdminConsoleStatusPillNeutralBorderStyle}"
+        TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource AdminConsolePillSuccessBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource AdminConsolePillSuccessBorderBrush}" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleStatusPillAttentionBorderStyle"
+        BasedOn="{StaticResource AdminConsoleStatusPillNeutralBorderStyle}"
+        TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource AdminConsolePillAttentionBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource AdminConsolePillAttentionBorderBrush}" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleStatusPillCriticalBorderStyle"
+        BasedOn="{StaticResource AdminConsoleStatusPillNeutralBorderStyle}"
+        TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource AdminConsolePillCriticalBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource AdminConsolePillCriticalBorderBrush}" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleStatusPillAccentBorderStyle"
+        BasedOn="{StaticResource AdminConsoleStatusPillNeutralBorderStyle}"
+        TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource AdminConsolePillAccentBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource AdminConsolePillAccentBorderBrush}" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleStatusPillNeutralTextStyle"
+        TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="TextWrapping" Value="NoWrap" />
+        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleStatusPillSuccessTextStyle"
+        BasedOn="{StaticResource AdminConsoleStatusPillNeutralTextStyle}"
+        TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleStatusPillAttentionTextStyle"
+        BasedOn="{StaticResource AdminConsoleStatusPillNeutralTextStyle}"
+        TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCautionBrush}" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleStatusPillCriticalTextStyle"
+        BasedOn="{StaticResource AdminConsoleStatusPillNeutralTextStyle}"
+        TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleStatusPillAccentTextStyle"
+        BasedOn="{StaticResource AdminConsoleStatusPillNeutralTextStyle}"
+        TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+    </Style>
+
     <!-- Based on SubtleButtonStyle so transparent icon buttons get standard Fluent hover/pressed fills
          (including inside clickable SettingsCard) and stay borderless without a fill box when disabled. -->
     <Style
@@ -288,6 +419,16 @@
         <Setter Property="MinWidth" Value="32" />
         <Setter Property="MinHeight" Value="32" />
         <Setter Property="Padding" Value="6" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <Style
+        x:Key="AdminConsoleIconToggleButtonStyle"
+        TargetType="ToggleButton">
+        <Setter Property="MinWidth" Value="34" />
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="Padding" Value="7,6" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>

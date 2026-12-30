@@ -11,10 +11,10 @@
     Closing="Dialog_Closing"
     Style="{StaticResource DefaultContentDialogStyle}">
     <ContentDialog.Resources>
-        <x:Double x:Key="ContentDialogMaxWidth">760</x:Double>
+        <x:Double x:Key="ContentDialogMaxWidth">660</x:Double>
     </ContentDialog.Resources>
     <ScrollViewer x:Name="FormScroll" VerticalScrollBarVisibility="Auto">
-        <StackPanel x:Name="DialogBody" Spacing="14" Padding="0,0,12,0">
+        <StackPanel x:Name="DialogBody" Spacing="12" Padding="0,0,12,0">
             <TextBlock
                 x:Name="TargetSubtitle"
                 Style="{StaticResource CaptionTextBlockStyle}"
@@ -34,7 +34,7 @@
                 IsTabStop="False"
                 HorizontalAlignment="Stretch"
                 HorizontalContentAlignment="Stretch">
-                <StackPanel Spacing="14">
+                <StackPanel Spacing="12">
                     <Button
                         x:Name="AuthButton"
                         Content="Указать администратора ИБ…"
@@ -57,17 +57,12 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- Level 1: Primary infobase & DBMS fields -->
                     <TextBox
                         x:Name="DescriptionBox"
                         Header="Описание"
                         TextWrapping="Wrap"
                         AutomationProperties.AutomationId="EditInfobaseDescription" />
-
-                    <ComboBox
-                        x:Name="LicenseDistributionBox"
-                        Header="Выдача лицензий сервером 1С:Предприятия"
-                        HorizontalAlignment="Stretch"
-                        AutomationProperties.AutomationId="EditInfobaseLicenseDistribution" />
 
                     <Grid ColumnSpacing="14">
                         <Grid.ColumnDefinitions>
@@ -103,34 +98,45 @@
                             AutomationProperties.AutomationId="EditInfobaseDbUser" />
                     </Grid>
 
-                    <StackPanel Spacing="8">
-                        <CheckBox
-                            x:Name="ChangePasswordCheck"
-                            Content="Изменить пароль СУБД"
-                            Checked="ChangePasswordCheck_Changed"
-                            Unchecked="ChangePasswordCheck_Changed"
-                            AutomationProperties.AutomationId="EditInfobaseChangeDbPassword" />
-                        <PasswordBox
-                            x:Name="DatabasePasswordBox"
-                            Header="Новый пароль пользователя СУБД"
-                            IsEnabled="False"
-                            PlaceholderText="Оставьте пустым, чтобы очистить пароль"
-                            AutomationProperties.AutomationId="EditInfobaseDbPassword" />
-                    </StackPanel>
+                    <!-- Level 2: Password, licenses & security level -->
+                    <Expander
+                        Header="Дополнительные параметры (пароль СУБД, лицензии, защита)"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch">
+                        <StackPanel Spacing="12">
+                            <StackPanel Spacing="8">
+                                <CheckBox
+                                    x:Name="ChangePasswordCheck"
+                                    Content="Изменить пароль СУБД"
+                                    Checked="ChangePasswordCheck_Changed"
+                                    Unchecked="ChangePasswordCheck_Changed"
+                                    AutomationProperties.AutomationId="EditInfobaseChangeDbPassword" />
+                                <PasswordBox
+                                    x:Name="DatabasePasswordBox"
+                                    Header="Новый пароль пользователя СУБД"
+                                    IsEnabled="False"
+                                    PlaceholderText="Оставьте пустым, чтобы очистить пароль"
+                                    AutomationProperties.AutomationId="EditInfobaseDbPassword" />
+                            </StackPanel>
 
-                    <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="Защищённое соединение" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
-                            <TextBlock
-                                x:Name="SecurityLevelText"
-                                Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}"
-                                AutomationProperties.AutomationId="EditInfobaseSecurityLevel" />
-                            <TextBlock
-                                Text="Только для чтения: утилита rac infobase update не поддерживает изменение уровня безопасности. Чтобы сменить его, используйте перенос регистрации."
-                                Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}"
-                                Margin="0,2,0,0" />
+                            <ComboBox
+                                x:Name="LicenseDistributionBox"
+                                Header="Выдача лицензий сервером 1С:Предприятия"
+                                HorizontalAlignment="Stretch"
+                                AutomationProperties.AutomationId="EditInfobaseLicenseDistribution" />
+
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Защищённое соединение" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                                <TextBlock
+                                    x:Name="SecurityLevelText"
+                                    Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}"
+                                    AutomationProperties.AutomationId="EditInfobaseSecurityLevel" />
+                                <TextBlock
+                                    Text="Только для чтения: изменить уровень защиты можно через перенос регистрации."
+                                    Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                            </StackPanel>
                         </StackPanel>
-                    </Border>
+                    </Expander>
                 </StackPanel>
             </ContentControl>
 

@@ -5,21 +5,35 @@
     Title="Удаление службы" PrimaryButtonText="Удалить" CloseButtonText="Отмена"
     DefaultButton="Close" PrimaryButtonClick="Delete_Click" Closing="Dialog_Closing"
     Style="{StaticResource DefaultContentDialogStyle}">
-    <StackPanel Spacing="16" MaxWidth="560">
+    <StackPanel Spacing="14" MaxWidth="540">
         <TextBlock Text="Служба будет остановлена и удалена из Windows. Подключения пользователей к этому серверу будут прерваны."
             TextWrapping="Wrap" />
-        <TextBox Header="Служба Windows" Text="{Binding DisplayName}" IsReadOnly="True" TextWrapping="Wrap" />
-        <TextBox Header="Системное имя" Text="{Binding Name}" IsReadOnly="True" TextWrapping="Wrap" />
-        <TextBox Header="Каталог данных · /d" Text="{Binding DataDirectoryText}" IsReadOnly="True"
-            TextWrapping="Wrap" AutomationProperties.AutomationId="DeletionDataDirectory" />
+        <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
+            <StackPanel Spacing="8">
+                <StackPanel Spacing="2">
+                    <TextBlock Text="Службы Windows" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                    <TextBlock Text="{Binding DisplayName}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" />
+                </StackPanel>
+                <StackPanel Spacing="2">
+                    <TextBlock Text="Диспетчер задач (системное имя)" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                    <TextBlock Text="{Binding Name}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" />
+                </StackPanel>
+                <StackPanel Spacing="2">
+                    <TextBlock Text="Каталог данных (/d)" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
+                    <TextBlock Text="{Binding DataDirectoryText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}"
+                        AutomationProperties.AutomationId="DeletionDataDirectory" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
         <CheckBox x:Name="DeleteData" Content="Также удалить каталог данных со всем содержимым"
             Checked="DeleteData_Changed" Unchecked="DeleteData_Changed"
             AutomationProperties.AutomationId="DeleteServiceData" />
-        <TextBlock x:Name="DataWarning" Text="Будут безвозвратно удалены файлы кластера, его настройки и все остальные файлы в указанном каталоге."
+        <TextBlock x:Name="DataWarning" Text="Каталог данных и его содержимое будут сохранены."
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
             TextWrapping="Wrap" />
         <InfoBar x:Name="ErrorBar" IsOpen="False" IsClosable="False" Severity="Error" Title="Удаление не завершено" />
         <ProgressBar x:Name="Progress" IsIndeterminate="True" Visibility="Collapsed" />
         <TextBlock Text="Windows запросит права администратора." TextWrapping="Wrap"
-            Style="{StaticResource CaptionTextBlockStyle}" />
+            Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
     </StackPanel>
 </ContentDialog>

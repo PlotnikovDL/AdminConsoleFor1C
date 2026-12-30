@@ -1,3 +1,4 @@
+using AdminConsoleFor1C.App.Dialogs;
 using AdminConsoleFor1C.App.ViewModels;
 using AdminConsoleFor1C.Application.Services;
 using CommunityToolkit.Mvvm.Input;
@@ -14,6 +15,7 @@ public sealed partial class AgentsPage : Page, ISectionShortcutHandler
     private readonly AgentsPageViewModel viewModel;
     private readonly IElevatedSessionController elevatedSession;
     private string? pendingServiceName;
+    private bool dialogOpen;
 
     public AgentsPage()
     {
@@ -95,6 +97,23 @@ public sealed partial class AgentsPage : Page, ISectionShortcutHandler
         ElevationSessionToggle.IsChecked = viewModel.IsElevatedSessionActive;
         await viewModel.ToggleElevatedSessionAsync();
         ElevationSessionToggle.IsChecked = viewModel.IsElevatedSessionActive;
+    }
+
+    private async void RegisterService_Click(object sender, RoutedEventArgs e)
+    {
+        if (dialogOpen || !viewModel.CanRegisterService)
+            return;
+
+        dialogOpen = true;
+        try
+        {
+            var dialog = new ServiceRegistrationDialog(viewModel, XamlRoot);
+            await dialog.ShowAsync();
+        }
+        finally
+        {
+            dialogOpen = false;
+        }
     }
 
     private void HeaderBreadcrumb_ItemClicked(

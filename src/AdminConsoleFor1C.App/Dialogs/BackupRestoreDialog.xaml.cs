@@ -34,7 +34,7 @@ public sealed partial class BackupRestoreDialog : ContentDialog
         InitializeComponent();
         XamlRoot = root;
         AdminDialogHelpers.ApplyTheme(this, root);
-        DialogRoot.Width = Math.Max(340, Math.Min(700, root.Size.Width - 96));
+        DialogRoot.Width = Math.Max(340, Math.Min(620, root.Size.Width - 96));
 
         TargetBaseComboBox.ItemsSource = this.targets;
         if (initialTarget is not null)
@@ -137,6 +137,11 @@ public sealed partial class BackupRestoreDialog : ContentDialog
                     ? $"Кластер 1С не ответил на rac infobase info. Параметры СУБД подставлены из {fallbackSource} - при необходимости проверьте их ниже."
                     : $"Кластер 1С не вернул параметры базы ({racError}). Укажите СУБД, сервер и имя целевой базы вручную ниже.";
             }
+
+            RestoreAdvancedExpander.IsExpanded = !string.IsNullOrWhiteSpace(racError)
+                || string.IsNullOrWhiteSpace(DbServerBox.Text)
+                || string.IsNullOrWhiteSpace(DbNameBox.Text)
+                || (WindowsAuthCheck.IsChecked != true && string.IsNullOrWhiteSpace(savedDbPassword));
         }
         finally
         {

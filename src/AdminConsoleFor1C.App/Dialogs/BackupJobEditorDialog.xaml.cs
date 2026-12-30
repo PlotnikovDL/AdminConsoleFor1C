@@ -60,7 +60,7 @@ public sealed partial class BackupJobEditorDialog : ContentDialog
         InitializeComponent();
         XamlRoot = root;
         AdminDialogHelpers.ApplyTheme(this, root);
-        DialogRoot.Width = Math.Max(360, Math.Min(760, root.Size.Width - 96));
+        DialogRoot.Width = Math.Max(360, Math.Min(660, root.Size.Width - 96));
         Title = existingJob is null
             ? "Новое задание резервного копирования"
             : $"Изменить задание · {existingJob.Name}";
@@ -228,7 +228,17 @@ public sealed partial class BackupJobEditorDialog : ContentDialog
         }
 
         LoadSavedCredentialHints();
+        SyncDbmsExpanderState();
         _ = EnsureTargetDetailsLoadedAsync();
+    }
+
+    private void SyncDbmsExpanderState()
+    {
+        var needsDbTarget = string.IsNullOrWhiteSpace(DbServerBox.Text) || string.IsNullOrWhiteSpace(DbNameBox.Text);
+        var needsSqlPwd = WindowsAuthCheck.IsChecked != true
+            && string.IsNullOrWhiteSpace(savedDbPassword)
+            && string.IsNullOrEmpty(DbPasswordBox.Password);
+        DbmsAuthExpander.IsExpanded = needsDbTarget || needsSqlPwd;
     }
 
     private void ApplySelectedTargetMetadata(bool preserveExistingPaths)
@@ -750,6 +760,7 @@ public sealed partial class BackupJobEditorDialog : ContentDialog
         ValidationInfoBar.IsOpen = false;
         ApplySelectedTargetMetadata(preserveExistingPaths: false);
         LoadSavedCredentialHints();
+        SyncDbmsExpanderState();
         UpdateVisibilityAndPreview();
         _ = EnsureTargetDetailsLoadedAsync();
     }
@@ -987,6 +998,7 @@ public sealed partial class BackupJobEditorDialog : ContentDialog
         if (string.IsNullOrWhiteSpace(job.Target.DbServer))
         {
             args.Cancel = true;
+            DbmsAuthExpander.IsExpanded = true;
             ShowValidation("Укажите сервер СУБД в блоке «Подключение к СУБД».");
             return;
         }
@@ -994,6 +1006,7 @@ public sealed partial class BackupJobEditorDialog : ContentDialog
         if (string.IsNullOrWhiteSpace(job.Target.DbName))
         {
             args.Cancel = true;
+            DbmsAuthExpander.IsExpanded = true;
             ShowValidation("Укажите имя базы в СУБД в блоке «Подключение к СУБД».");
             return;
         }

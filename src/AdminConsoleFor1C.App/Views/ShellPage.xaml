@@ -19,30 +19,19 @@
         SelectionChanged="RootNavigation_SelectionChanged">
         <NavigationView.MenuItems>
             <NavigationViewItem
-                x:Name="AgentsNavigationItem"
-                AutomationProperties.AutomationId="AgentsNavigationItem"
-                Content="Службы"
-                Tag="agents">
+                x:Name="OverviewNavigationItem"
+                AutomationProperties.AutomationId="OverviewNavigationItem"
+                Content="Обзор"
+                Tag="overview">
                 <NavigationViewItem.Icon>
                     <ic:FluentIcon
-                        Icon="Server"
+                        Icon="Grid"
                         IconSize="Size20"
                         IconVariant="Regular" />
                 </NavigationViewItem.Icon>
             </NavigationViewItem>
 
-            <NavigationViewItem
-                x:Name="ProcessesNavigationItem"
-                AutomationProperties.AutomationId="ProcessesNavigationItem"
-                Content="Процессы"
-                Tag="processes">
-                <NavigationViewItem.Icon>
-                    <ic:FluentIcon
-                        Icon="AppsListDetail"
-                        IconSize="Size20"
-                        IconVariant="Regular" />
-                </NavigationViewItem.Icon>
-            </NavigationViewItem>
+            <NavigationViewItemHeader Content="Инфраструктура 1С" />
 
             <NavigationViewItem
                 x:Name="ClustersNavigationItem"
@@ -110,6 +99,35 @@
                 <NavigationViewItem.Icon>
                     <ic:FluentIcon
                         Icon="Key"
+                        IconSize="Size20"
+                        IconVariant="Regular" />
+                </NavigationViewItem.Icon>
+            </NavigationViewItem>
+
+            <NavigationViewItemSeparator />
+            <NavigationViewItemHeader Content="Этот компьютер" />
+
+            <NavigationViewItem
+                x:Name="AgentsNavigationItem"
+                AutomationProperties.AutomationId="AgentsNavigationItem"
+                Content="Службы"
+                Tag="agents">
+                <NavigationViewItem.Icon>
+                    <ic:FluentIcon
+                        Icon="Server"
+                        IconSize="Size20"
+                        IconVariant="Regular" />
+                </NavigationViewItem.Icon>
+            </NavigationViewItem>
+
+            <NavigationViewItem
+                x:Name="ProcessesNavigationItem"
+                AutomationProperties.AutomationId="ProcessesNavigationItem"
+                Content="Процессы"
+                Tag="processes">
+                <NavigationViewItem.Icon>
+                    <ic:FluentIcon
+                        Icon="AppsListDetail"
                         IconSize="Size20"
                         IconVariant="Regular" />
                 </NavigationViewItem.Icon>

@@ -29,11 +29,80 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <StackPanel Spacing="4">
-            <TextBlock Text="Сеансы" Style="{StaticResource AdminConsolePageTitleTextBlockStyle}" />
-            <TextBlock Text="{Binding Status}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+        <!-- Calm 2.0 Page Header -->
+        <StackPanel Spacing="6">
+            <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Сеансы" Style="{StaticResource AdminConsolePageTitleTextBlockStyle}" />
+                    <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button
+                        Command="{Binding CancelRefreshCommand}"
+                        Visibility="{Binding CanCancel, Converter={StaticResource BoolToVisibilityConverter}}"
+                        ToolTipService.ToolTip="Остановить текущее обновление (Esc)"
+                        AutomationProperties.AutomationId="CancelRefreshSessions"
+                        AutomationProperties.Name="Отменить обновление сеансов">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ic:FluentIcon Icon="Dismiss" IconSize="Size16" />
+                            <TextBlock Text="Отмена" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        Style="{StaticResource AdminConsoleIconButtonStyle}"
+                        Command="{Binding RefreshScopeCommand}"
+                        ToolTipService.ToolTip="Обновить сеансы выбранной области (F5)"
+                        AutomationProperties.AutomationId="RefreshSessions"
+                        AutomationProperties.Name="Обновить сеансы">
+                        <ic:FluentIcon Icon="ArrowClockwise" IconSize="Size16" />
+                    </Button>
+                    <ToggleButton
+                        x:Name="AutoRefresh"
+                        IsChecked="{Binding IsAutoRefreshEnabled, Mode=TwoWay}"
+                        ToolTipService.ToolTip="Обновлять текущую область автоматически с сохранением выделения"
+                        AutomationProperties.Name="Автообновление сеансов">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ic:FluentIcon Icon="ArrowSync" IconSize="Size16" />
+                            <TextBlock Text="Авто" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <Button
+                        Click="AddConnection_Click"
+                        IsEnabled="{Binding CanEdit}"
+                        ToolTipService.ToolTip="Подключить ещё один сервер 1С"
+                        AutomationProperties.AutomationId="AddServerConnection"
+                        AutomationProperties.Name="Подключить сервер">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ic:FluentIcon Icon="Server" IconSize="Size16" />
+                            <TextBlock Text="Сервер…" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        x:Name="TerminateButton"
+                        Style="{StaticResource AccentButtonStyle}"
+                        Click="Terminate_Click"
+                        IsEnabled="False"
+                        ToolTipService.ToolTip="Завершить выбранные сеансы (Delete)"
+                        AutomationProperties.AutomationId="TerminateSelectedSessions"
+                        AutomationProperties.Name="Завершить выбранные сеансы">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ic:FluentIcon Icon="DismissCircle" IconSize="Size16" />
+                            <TextBlock x:Name="TerminateButtonText" Text="Завершить" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
             <InfoBar IsOpen="{Binding HasDiscoveryError}" Message="{Binding DiscoveryError}" Severity="Warning" IsClosable="False" />
         </StackPanel>
+
         <Border
             x:Name="SessionWorkspace"
             Grid.Row="1"
@@ -46,428 +115,438 @@
                 HorizontalScrollBarVisibility="Disabled"
                 VerticalScrollBarVisibility="Auto"
                 SizeChanged="WorkspaceScroll_SizeChanged">
-            <Grid x:Name="WorkspaceContentGrid">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" MinHeight="180" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <StackPanel x:Name="WorkspaceHeaderStack" SizeChanged="WorkspaceHeaderStack_SizeChanged">
-                <CommandBar Padding="4,0" HorizontalAlignment="Left" Background="Transparent" DefaultLabelPosition="Right" IsDynamicOverflowEnabled="True">
-                    <AppBarButton Label="Обновить" Command="{Binding RefreshScopeCommand}" ToolTipService.ToolTip="Обновить сеансы выбранной области (F5)" AutomationProperties.AutomationId="RefreshSessions">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="ArrowClockwise" IconSize="Size20" /></AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton Label="Отмена" Command="{Binding CancelRefreshCommand}" Visibility="{Binding CanCancel, Converter={StaticResource BoolToVisibilityConverter}}" ToolTipService.ToolTip="Остановить текущее обновление (Esc)" AutomationProperties.AutomationId="CancelRefreshSessions">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="Dismiss" IconSize="Size20" /></AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton Label="Добавить сервер" Click="AddConnection_Click" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="AddServerConnection">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="Add" IconSize="Size20" /></AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton Label="Подключение" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="ServerConnectionMenu">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="Settings" IconSize="Size20" /></AppBarButton.Icon>
-                        <AppBarButton.Flyout>
-                            <MenuFlyout Opening="ConnectionFlyout_Opening" />
-                        </AppBarButton.Flyout>
-                    </AppBarButton>
-                    <AppBarToggleButton x:Name="AutoRefresh" Label="Автообновление" IsChecked="{Binding IsAutoRefreshEnabled, Mode=TwoWay}"
-                        ToolTipService.ToolTip="Обновлять текущую область автоматически с сохранением выделения">
-                        <AppBarToggleButton.Icon><ic:FluentIcon Icon="ArrowSync" IconSize="Size20" /></AppBarToggleButton.Icon>
-                    </AppBarToggleButton>
-                    <AppBarSeparator />
-                    <AppBarButton x:Name="TerminateButton" Label="Завершить" Click="Terminate_Click" IsEnabled="False"
-                        ToolTipService.ToolTip="Завершить выбранные сеансы (Delete)"
-                        AutomationProperties.AutomationId="TerminateSelectedSessions">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="DismissCircle" IconSize="Size20" /></AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarSeparator />
-                    <AppBarToggleButton
-                        Label="Подробности"
-                        IsChecked="{Binding IsDetailsPaneOpen, Mode=TwoWay}"
-                        IsEnabled="{Binding CanToggleDetailsPane}"
-                        ToolTipService.ToolTip="Показать или скрыть панель подробностей выбранного сеанса (или двойной клик по строке)"
-                        AutomationProperties.AutomationId="SessionsToggleDetailsButton">
-                        <AppBarToggleButton.Icon><ic:FluentIcon Icon="PanelRight" IconSize="Size20" /></AppBarToggleButton.Icon>
-                    </AppBarToggleButton>
-                    <AppBarButton Label="Колонки" ToolTipService.ToolTip="Выбрать видимые колонки таблицы" AutomationProperties.AutomationId="SessionsColumnsButton">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="TableSettings" IconSize="Size20" /></AppBarButton.Icon>
-                        <AppBarButton.Flyout>
-                            <MenuFlyout Opening="ColumnsFlyout_Opening" />
-                        </AppBarButton.Flyout>
-                    </AppBarButton>
-                </CommandBar>
-                <InfoBar x:Name="MessageInfoBar" Margin="12,4,12,4" IsOpen="False" Message="{Binding Message}" Severity="{Binding MessageSeverity}" IsClosable="True" Closed="MessageInfoBar_Closed" Visibility="{Binding HasMessage, Converter={StaticResource BoolToVisibilityConverter}}" />
-                <controls:CollapsibleErrorInfoBar
-                    Title="Подключение"
-                    IsOpen="{Binding HasConnectionError}"
-                    Message="{Binding SelectedConnectionError}"
-                    Severity="{Binding ConnectionErrorSeverity}"
-                    ItemCount="{Binding ConnectionErrorCount}"
-                    ToggleAutomationId="ToggleSessionConnectionErrors"
-                    CopyAutomationId="CopySessionConnectionErrors" />
-                <controls:CollapsibleErrorInfoBar
-                    Title="Версия платформы"
-                    IsOpen="{Binding HasConnectionWarning}"
-                    Message="{Binding ConnectionWarnings}"
-                    Severity="Warning"
-                    ItemCount="{Binding ConnectionWarningCount}"
-                    ToggleAutomationId="ToggleSessionConnectionWarnings"
-                    CopyAutomationId="CopySessionConnectionWarnings" />
-                <controls:ServerScopeFilterBar
-                    x:Name="ScopeFilterBar"
-                    ClusterAutomationId="SessionClusterFilter"
-                    DataContext="{Binding Scope}"
-                    InfobaseAutomationId="SessionInfobaseFilter"
-                    SearchAutomationId="SessionSearch" />
+                <Grid x:Name="WorkspaceContentGrid">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" MinHeight="180" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
 
-                <Grid Padding="14,4,16,8" ColumnSpacing="12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <CheckBox x:Name="SelectAllCheckBox" Content="Выбрать все" IsThreeState="True" Click="SelectAll_Click"
-                        KeyDown="SelectAll_KeyDown" MinWidth="0" VerticalAlignment="Center" AutomationProperties.AutomationId="SelectAllSessions" />
-                    <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <ToggleButton
-                                x:Name="FilterDesignerToggle"
-                                IsChecked="{Binding FilterDesignerOnly, Mode=TwoWay}"
-                                Padding="10,4"
-                                FontSize="12"
-                                ToolTipService.ToolTip="Показать сеансы Конфигуратора (Designer). С «Фоновые» объединяется через ИЛИ, со статусами - через И."
-                                AutomationProperties.AutomationId="FilterSessionsDesigner"
-                                AutomationProperties.Name="{Binding DesignerFilterLabel}">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <ic:FluentIcon Icon="Code" IconSize="Size16" />
-                                    <TextBlock Text="{Binding DesignerFilterLabel}" />
-                                </StackPanel>
-                            </ToggleButton>
-                            <ToggleButton
-                                x:Name="FilterBackgroundToggle"
-                                IsChecked="{Binding FilterBackgroundJobsOnly, Mode=TwoWay}"
-                                Padding="10,4"
-                                FontSize="12"
-                                ToolTipService.ToolTip="Показать фоновые задания (BackgroundJob / SystemBackgroundJob). С «Конфигуратор» объединяется через ИЛИ, со статусами - через И."
-                                AutomationProperties.AutomationId="FilterSessionsBackground"
-                                AutomationProperties.Name="{Binding BackgroundJobFilterLabel}">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <ic:FluentIcon Icon="Wrench" IconSize="Size16" />
-                                    <TextBlock Text="{Binding BackgroundJobFilterLabel}" />
-                                </StackPanel>
-                            </ToggleButton>
-                            <ToggleButton
-                                x:Name="FilterBlockedToggle"
-                                IsChecked="{Binding FilterBlockedOnly, Mode=TwoWay}"
-                                Padding="10,4"
-                                FontSize="12"
-                                ToolTipService.ToolTip="Показать сеансы с блокировками СУБД или 1С (&gt; 0). Объединяется с остальными фильтрами через И."
-                                AutomationProperties.AutomationId="FilterSessionsBlocked"
-                                AutomationProperties.Name="{Binding BlockedFilterLabel}">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <ic:FluentIcon Icon="Warning" IconSize="Size16" />
-                                    <TextBlock Text="{Binding BlockedFilterLabel}" />
-                                </StackPanel>
-                            </ToggleButton>
-                            <ToggleButton
-                                x:Name="FilterHibernateToggle"
-                                IsChecked="{Binding FilterHibernateOnly, Mode=TwoWay}"
-                                Padding="10,4"
-                                FontSize="12"
-                                ToolTipService.ToolTip="Показать спящие сеансы. Объединяется с остальными фильтрами через И."
-                                AutomationProperties.AutomationId="FilterSessionsHibernate"
-                                AutomationProperties.Name="{Binding HibernateFilterLabel}">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <ic:FluentIcon Icon="WeatherMoon" IconSize="Size16" />
-                                    <TextBlock Text="{Binding HibernateFilterLabel}" />
-                                </StackPanel>
-                            </ToggleButton>
-                            <Button
-                                Style="{StaticResource SubtleButtonStyle}"
-                                Padding="8,4"
-                                FontSize="12"
-                                Command="{Binding ClearQuickFiltersCommand}"
-                                Visibility="{Binding HasActiveQuickFilters, Converter={StaticResource BoolToVisibilityConverter}}"
-                                ToolTipService.ToolTip="Сбросить все быстрые фильтры"
-                                AutomationProperties.AutomationId="ClearSessionsQuickFilters"
-                                AutomationProperties.Name="Сбросить быстрые фильтры">
-                                <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <ic:FluentIcon Icon="FilterDismiss" IconSize="Size16" />
-                                    <TextBlock Text="Сбросить" />
-                                </StackPanel>
-                            </Button>
-                        </StackPanel>
-                    </ScrollViewer>
-                </Grid>
-                </StackPanel>
-
-                <Grid Grid.Row="1" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" MinWidth="260" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <Grid>
-                        <tv:TableView
-                            x:Name="SessionsTable"
-                            AutoGenerateColumns="False"
-                            IsReadOnly="True"
-                            SelectionMode="Multiple"
-                            IsMultiSelectCheckBoxEnabled="True"
-                            SelectionUnit="Row"
-                            CanSortColumns="True"
-                            CanResizeColumns="True"
-                            CanReorderColumns="True"
-                            CanFilterColumns="False"
-                            ShowExportOptions="False"
-                            CornerButtonMode="None"
-                            HeadersVisibility="Columns"
-                            RowMinHeight="36"
-                            RowHeight="36"
-                            GridLinesVisibility="Horizontal"
-                            HeaderGridLinesVisibility="Vertical"
-                            BorderThickness="0"
-                            ItemsSource="{Binding Sessions}"
-                            SelectionChanged="Sessions_SelectionChanged"
-                            RowDoubleTapped="SessionsTable_RowDoubleTapped"
-                            RowContextFlyoutOpening="SessionsTable_RowContextFlyoutOpening"
-                            CopyToClipboard="SessionsTable_CopyToClipboard"
-                            AutomationProperties.AutomationId="ServerSessionsList">
-                            <tv:TableView.Columns>
-                                <tv:TableViewTemplateColumn Tag="user" Header="Пользователь" CanSort="True" SortMemberPath="UserName" ClipboardContentBinding="{Binding UserName}" Width="*" MinWidth="110">
-                                    <tv:TableViewTemplateColumn.CellTemplate>
-                                        <DataTemplate x:DataType="local:ServerSessionRow">
-                                            <TextBlock Text="{Binding UserName}" Style="{StaticResource AdminConsoleTableCellTextStyle}" ToolTipService.ToolTip="{Binding UserName}" />
-                                        </DataTemplate>
-                                    </tv:TableViewTemplateColumn.CellTemplate>
-                                </tv:TableViewTemplateColumn>
-                                <tv:TableViewTemplateColumn Tag="infobase" Header="База" CanSort="True" SortMemberPath="InfobaseName" ClipboardContentBinding="{Binding InfobaseName}" Width="106" MinWidth="92">
-                                    <tv:TableViewTemplateColumn.CellTemplate>
-                                        <DataTemplate x:DataType="local:ServerSessionRow">
-                                            <TextBlock Text="{Binding InfobaseName}" Style="{StaticResource AdminConsoleTableCellTextStyle}" ToolTipService.ToolTip="{Binding InfobaseName}" />
-                                        </DataTemplate>
-                                    </tv:TableViewTemplateColumn.CellTemplate>
-                                </tv:TableViewTemplateColumn>
-                                <tv:TableViewTemplateColumn Tag="application" Header="Приложение" CanSort="True" SortMemberPath="Application" ClipboardContentBinding="{Binding Application}" Width="110" MinWidth="96">
-                                    <tv:TableViewTemplateColumn.CellTemplate>
-                                        <DataTemplate x:DataType="local:ServerSessionRow">
-                                            <TextBlock Text="{Binding Application}" Style="{Binding ApplicationTone, Converter={StaticResource TableCellToneToStyleConverter}}" ToolTipService.ToolTip="{Binding ApplicationTooltip}" />
-                                        </DataTemplate>
-                                    </tv:TableViewTemplateColumn.CellTemplate>
-                                </tv:TableViewTemplateColumn>
-                                <tv:TableViewTextColumn Tag="host" Header="Компьютер" Binding="{Binding Host}" SortMemberPath="Host" Width="130" MinWidth="90" Visibility="Collapsed" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
-                                <tv:TableViewTextColumn Tag="sessionId" Header="Сеанс" Binding="{Binding SessionId}" SortMemberPath="SessionIdNumber" Width="80" MinWidth="68" Visibility="Collapsed" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
-                                <tv:TableViewTextColumn Tag="startedAt" Header="Начало" Binding="{Binding StartedAt}" SortMemberPath="StartedAtSort" Width="146" MinWidth="138" Visibility="Collapsed" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
-                                <tv:TableViewTextColumn Tag="lastActive" Header="Активность" Binding="{Binding LastActiveAt}" SortMemberPath="LastActiveAtSort" Width="134" MinWidth="126" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
-                                <tv:TableViewTemplateColumn Tag="blockedDbms" Header="Блок. СУБД" CanSort="True" SortMemberPath="BlockedByDbmsValue" ClipboardContentBinding="{Binding BlockedByDbmsText}" Width="96" MinWidth="88">
-                                    <tv:TableViewTemplateColumn.CellTemplate>
-                                        <DataTemplate x:DataType="local:ServerSessionRow">
-                                            <TextBlock Text="{Binding BlockedByDbmsText}" Style="{Binding BlockedByDbmsTone, Converter={StaticResource TableCellToneToStyleConverter}, ConverterParameter=Right}" />
-                                        </DataTemplate>
-                                    </tv:TableViewTemplateColumn.CellTemplate>
-                                </tv:TableViewTemplateColumn>
-                                <tv:TableViewTemplateColumn Tag="blockedLs" Header="Блок. 1С" CanSort="True" SortMemberPath="BlockedByLsValue" ClipboardContentBinding="{Binding BlockedByLsText}" Width="78" MinWidth="72">
-                                    <tv:TableViewTemplateColumn.CellTemplate>
-                                        <DataTemplate x:DataType="local:ServerSessionRow">
-                                            <TextBlock Text="{Binding BlockedByLsText}" Style="{Binding BlockedByLsTone, Converter={StaticResource TableCellToneToStyleConverter}, ConverterParameter=Right}" />
-                                        </DataTemplate>
-                                    </tv:TableViewTemplateColumn.CellTemplate>
-                                </tv:TableViewTemplateColumn>
-                                <tv:TableViewTemplateColumn Tag="hibernate" Header="Спящий" CanSort="True" SortMemberPath="HibernateSort" ClipboardContentBinding="{Binding HibernateText}" Width="82" MinWidth="74" Visibility="Collapsed">
-                                    <tv:TableViewTemplateColumn.CellTemplate>
-                                        <DataTemplate x:DataType="local:ServerSessionRow">
-                                            <TextBlock Text="{Binding HibernateText}" Style="{Binding HibernateTone, Converter={StaticResource TableCellToneToStyleConverter}}" />
-                                        </DataTemplate>
-                                    </tv:TableViewTemplateColumn.CellTemplate>
-                                </tv:TableViewTemplateColumn>
-                                <tv:TableViewTemplateColumn Tag="duration" Header="Вызов" CanSort="True" SortMemberPath="DurationCurrentValue" ClipboardContentBinding="{Binding DurationCurrentText}" Width="86" MinWidth="74" Visibility="Collapsed">
-                                    <tv:TableViewTemplateColumn.CellTemplate>
-                                        <DataTemplate x:DataType="local:ServerSessionRow">
-                                            <TextBlock Text="{Binding DurationCurrentText}" Style="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" ToolTipService.ToolTip="{Binding DurationTooltip}" />
-                                        </DataTemplate>
-                                    </tv:TableViewTemplateColumn.CellTemplate>
-                                </tv:TableViewTemplateColumn>
-                                <tv:TableViewTemplateColumn Tag="cpu" Header="CPU" CanSort="True" SortMemberPath="CpuTimeValue" ClipboardContentBinding="{Binding CpuTimeText}" Width="58" MinWidth="54">
-                                    <tv:TableViewTemplateColumn.CellTemplate>
-                                        <DataTemplate x:DataType="local:ServerSessionRow">
-                                            <TextBlock Text="{Binding CpuTimeText}" Style="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" ToolTipService.ToolTip="{Binding CpuTimeTooltip}" />
-                                        </DataTemplate>
-                                    </tv:TableViewTemplateColumn.CellTemplate>
-                                </tv:TableViewTemplateColumn>
-                                <tv:TableViewTemplateColumn Tag="ram" Header="RAM" CanSort="True" SortMemberPath="MemoryValue" ClipboardContentBinding="{Binding MemoryText}" Width="62" MinWidth="58">
-                                    <tv:TableViewTemplateColumn.CellTemplate>
-                                        <DataTemplate x:DataType="local:ServerSessionRow">
-                                            <TextBlock Text="{Binding MemoryText}" Style="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" ToolTipService.ToolTip="{Binding MemoryTooltip}" />
-                                        </DataTemplate>
-                                    </tv:TableViewTemplateColumn.CellTemplate>
-                                </tv:TableViewTemplateColumn>
-                                <tv:TableViewTextColumn Tag="bytes" Header="Обмен" Binding="{Binding BytesAllText}" SortMemberPath="BytesAllValue" Width="90" MinWidth="76" Visibility="Collapsed" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
-                                <tv:TableViewTemplateColumn Tag="clientIp" Header="IP клиента" CanSort="True" SortMemberPath="ClientIpText" ClipboardContentBinding="{Binding ClientIpText}" Width="148" MinWidth="105" Visibility="Collapsed">
-                                    <tv:TableViewTemplateColumn.CellTemplate>
-                                        <DataTemplate x:DataType="local:ServerSessionRow">
-                                            <TextBlock Text="{Binding ClientIpText}" Style="{StaticResource AdminConsoleTableCellTabularTextStyle}" ToolTipService.ToolTip="{Binding ClientIpText}" />
-                                        </DataTemplate>
-                                    </tv:TableViewTemplateColumn.CellTemplate>
-                                </tv:TableViewTemplateColumn>
-                                <tv:TableViewTemplateColumn Tag="rphost" Header="rphost" CanSort="True" SortMemberPath="RphostText" ClipboardContentBinding="{Binding RphostText}" Width="148" MinWidth="110" Visibility="Collapsed">
-                                    <tv:TableViewTemplateColumn.CellTemplate>
-                                        <DataTemplate x:DataType="local:ServerSessionRow">
-                                            <TextBlock Text="{Binding RphostText}" Style="{StaticResource AdminConsoleTableCellTabularTextStyle}" ToolTipService.ToolTip="{Binding RphostTooltip}" />
-                                        </DataTemplate>
-                                    </tv:TableViewTemplateColumn.CellTemplate>
-                                </tv:TableViewTemplateColumn>
-                                <tv:TableViewTemplateColumn Tag="license" Header="Лицензия" CanSort="True" SortMemberPath="LicenseTypeText" ClipboardContentBinding="{Binding LicenseTypeText}" Width="88" MinWidth="82">
-                                    <tv:TableViewTemplateColumn.CellTemplate>
-                                        <DataTemplate x:DataType="local:ServerSessionRow">
-                                            <TextBlock Text="{Binding LicenseTypeText}" Style="{StaticResource AdminConsoleTableCellTextStyle}" ToolTipService.ToolTip="{Binding LicenseTooltip}" />
-                                        </DataTemplate>
-                                    </tv:TableViewTemplateColumn.CellTemplate>
-                                </tv:TableViewTemplateColumn>
-                                <tv:TableViewTemplateColumn Tag="server" Header="Сервер" CanSort="True" SortMemberPath="ServerText" ClipboardContentBinding="{Binding ServerText}" Width="170" MinWidth="120" Visibility="Collapsed">
-                                    <tv:TableViewTemplateColumn.CellTemplate>
-                                        <DataTemplate x:DataType="local:ServerSessionRow">
-                                            <TextBlock Text="{Binding ServerText}" Style="{StaticResource AdminConsoleTableCellTabularTextStyle}" ToolTipService.ToolTip="{Binding ServerDetails}" />
-                                        </DataTemplate>
-                                    </tv:TableViewTemplateColumn.CellTemplate>
-                                </tv:TableViewTemplateColumn>
-                            </tv:TableView.Columns>
-                            <tv:TableView.RowContextFlyout>
-                                <MenuFlyout>
-                                    <MenuFlyoutItem Text="Подробности сеанса" Click="ContextShowDetails_Click">
-                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="PanelRight" IconSize="Size16" /></MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                    <MenuFlyoutItem x:Name="ContextOpenInfobaseItem" Text="Открыть базу" Click="ContextOpenInfobase_Click">
-                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Database" IconSize="Size16" /></MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                    <MenuFlyoutItem x:Name="ContextFilterUserItem" Text="Фильтр по пользователю" Click="ContextFilterUser_Click">
-                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Filter" IconSize="Size16" /></MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                    <MenuFlyoutItem Text="Копировать строку" Click="ContextCopyRow_Click">
-                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Copy" IconSize="Size16" /></MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                    <MenuFlyoutSeparator />
-                                    <MenuFlyoutItem x:Name="ContextTerminateItem" Text="Завершить сеанс…" Click="ContextTerminate_Click">
-                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="DismissCircle" IconSize="Size16" /></MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                </MenuFlyout>
-                            </tv:TableView.RowContextFlyout>
-                        </tv:TableView>
-                        <TextBlock x:Name="EmptyState" Text="Нажмите «Обновить», чтобы получить сеансы выбранной области."
-                            HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="24,48,24,24"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
-                    </Grid>
-
-                    <Border
-                        x:Name="SessionDetailsPane"
-                        Grid.Column="1"
-                        Width="390"
-                        BorderThickness="1,0,0,0"
-                        BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-                        Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
-                        Visibility="{Binding HasDetailsSession, Converter={StaticResource BoolToVisibilityConverter}}"
-                        AutomationProperties.AutomationId="SessionDetailsPane">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="*" />
-                            </Grid.RowDefinitions>
-
-                            <Grid Padding="16,12" ColumnSpacing="8" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                    <StackPanel x:Name="WorkspaceHeaderStack" SizeChanged="WorkspaceHeaderStack_SizeChanged">
+                        <!-- Unified Single-Row Scope & Tools Bar -->
+                        <Border Padding="2,0,12,0" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                            <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <StackPanel Spacing="2">
-                                    <TextBlock Text="{Binding DetailsSession.UserName}" Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding DetailsSession.UserName}" />
-                                    <TextBlock Text="{Binding DetailsSession.DetailsSubtitle}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding DetailsSession.DetailsSubtitle}" />
+
+                                <controls:ServerScopeFilterBar
+                                    x:Name="ScopeFilterBar"
+                                    ClusterAutomationId="SessionClusterFilter"
+                                    DataContext="{Binding Scope}"
+                                    InfobaseAutomationId="SessionInfobaseFilter"
+                                    SearchAutomationId="SessionSearch" />
+
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <ToggleButton
+                                        Style="{StaticResource AdminConsoleIconToggleButtonStyle}"
+                                        IsChecked="{Binding IsDetailsPaneOpen, Mode=TwoWay}"
+                                        IsEnabled="{Binding CanToggleDetailsPane}"
+                                        ToolTipService.ToolTip="Показать или скрыть панель подробностей выбранного сеанса (или двойной клик по строке)"
+                                        AutomationProperties.AutomationId="SessionsToggleDetailsButton"
+                                        AutomationProperties.Name="Панель подробностей сеанса">
+                                        <ic:FluentIcon Icon="PanelRight" IconSize="Size16" />
+                                    </ToggleButton>
+                                    <Button
+                                        Style="{StaticResource AdminConsoleIconButtonStyle}"
+                                        ToolTipService.ToolTip="Подключения серверов и колонки таблицы"
+                                        AutomationProperties.AutomationId="SessionsColumnsButton"
+                                        AutomationProperties.Name="Подключения и колонки">
+                                        <ic:FluentIcon Icon="MoreHorizontal" IconSize="Size16" />
+                                        <Button.Flyout>
+                                            <MenuFlyout Opening="MoreActionsFlyout_Opening">
+                                                <MenuFlyoutSubItem x:Name="ServerConnectionsSubMenu" Text="Подключения серверов" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="ServerConnectionMenu">
+                                                    <MenuFlyoutSubItem.Icon><ic:FluentIcon Icon="Server" IconSize="Size16" /></MenuFlyoutSubItem.Icon>
+                                                </MenuFlyoutSubItem>
+                                                <MenuFlyoutSubItem x:Name="ColumnsSubMenu" Text="Колонки таблицы">
+                                                    <MenuFlyoutSubItem.Icon><ic:FluentIcon Icon="Grid" IconSize="Size16" /></MenuFlyoutSubItem.Icon>
+                                                </MenuFlyoutSubItem>
+                                            </MenuFlyout>
+                                        </Button.Flyout>
+                                    </Button>
                                 </StackPanel>
-                                <Button Grid.Column="1" Click="CloseDetails_Click" ToolTipService.ToolTip="Скрыть панель деталей (Esc)" Style="{StaticResource AdminConsoleIconButtonStyle}" Padding="6" AutomationProperties.AutomationId="CloseSessionDetails" AutomationProperties.Name="Скрыть панель деталей">
-                                    <ic:FluentIcon Icon="Dismiss" IconSize="Size16" />
-                                </Button>
                             </Grid>
+                        </Border>
 
-                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" AutomationProperties.AutomationId="SessionDetailsScrollViewer">
-                                <StackPanel Padding="16,12,16,16" Spacing="10">
-                                    <StackPanel Spacing="8">
-                                        <Button HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" Click="TerminateDetailsSession_Click" IsEnabled="{Binding CanTerminateDetailsSession}" AutomationProperties.AutomationId="DetailsTerminateSession" AutomationProperties.Name="Завершить сеанс">
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <ic:FluentIcon Icon="DismissCircle" IconSize="Size16" />
-                                                <TextBlock Text="Завершить сеанс…" />
-                                            </StackPanel>
-                                        </Button>
-                                        <Grid ColumnSpacing="8">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <Button HorizontalAlignment="Stretch" Click="OpenDetailsInfobase_Click" IsEnabled="{Binding DetailsSession.CanOpenInfobase}" AutomationProperties.AutomationId="DetailsOpenInfobase" AutomationProperties.Name="Открыть базу">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <ic:FluentIcon Icon="Database" IconSize="Size16" />
-                                                    <TextBlock Text="Открыть базу" />
-                                                </StackPanel>
-                                            </Button>
-                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="CopyDetailsSummary_Click" AutomationProperties.AutomationId="DetailsCopySessionSummary" AutomationProperties.Name="Копировать сводку">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <ic:FluentIcon Icon="Copy" IconSize="Size16" />
-                                                    <TextBlock Text="Копировать сводку" TextTrimming="CharacterEllipsis" />
-                                                </StackPanel>
-                                            </Button>
-                                        </Grid>
-                                    </StackPanel>
-
-                                    <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
-                                        <StackPanel Spacing="8">
-                                            <TextBlock Text="Сеанс" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                            <StackPanel Spacing="1"><TextBlock Text="Пользователь" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.UserName}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                            <StackPanel Spacing="1"><TextBlock Text="База" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.InfobaseName}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                            <StackPanel Spacing="1"><TextBlock Text="Приложение" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.ApplicationTooltip}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                            <StackPanel Spacing="1"><TextBlock Text="Компьютер" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.Host}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                            <StackPanel Spacing="1"><TextBlock Text="IP клиента" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.ClientIpText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
-                                            <StackPanel Spacing="1"><TextBlock Text="Номер сеанса" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.SessionId}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
-                                            <StackPanel Spacing="1"><TextBlock Text="UUID сеанса" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.SessionUuidText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" FontFamily="Consolas" FontSize="12" /></StackPanel>
-                                            <StackPanel Spacing="1"><TextBlock Text="Сервер" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.ServerText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                            <StackPanel Spacing="1"><TextBlock Text="Кластер" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.ClusterDisplayText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                            <StackPanel Spacing="1"><TextBlock Text="Начало" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.StartedAt}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
-                                            <StackPanel Spacing="1"><TextBlock Text="Последняя активность" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.LastActiveAt}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
-                                            <StackPanel Spacing="1"><TextBlock Text="Спящий" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.HibernateText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                        <!-- Quick Selection & Filter Pills Strip -->
+                        <Grid Padding="14,6,14,6" ColumnSpacing="12" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <CheckBox x:Name="SelectAllCheckBox" Content="Выбрать все" IsThreeState="True" Click="SelectAll_Click"
+                                KeyDown="SelectAll_KeyDown" MinWidth="0" VerticalAlignment="Center" AutomationProperties.AutomationId="SelectAllSessions" />
+                            <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <ToggleButton
+                                        x:Name="FilterDesignerToggle"
+                                        IsChecked="{Binding FilterDesignerOnly, Mode=TwoWay}"
+                                        Padding="10,4"
+                                        FontSize="12"
+                                        ToolTipService.ToolTip="Показать сеансы Конфигуратора (Designer). С «Фоновые» объединяется через ИЛИ, со статусами - через И."
+                                        AutomationProperties.AutomationId="FilterSessionsDesigner"
+                                        AutomationProperties.Name="{Binding DesignerFilterLabel}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <ic:FluentIcon Icon="Code" IconSize="Size16" />
+                                            <TextBlock Text="{Binding DesignerFilterLabel}" />
                                         </StackPanel>
-                                    </Border>
-
-                                    <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
-                                        <StackPanel Spacing="8">
-                                            <TextBlock Text="Блокировки и нагрузка" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                            <StackPanel Spacing="1"><TextBlock Text="Блокировка СУБД" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.BlockedByDbmsText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
-                                            <StackPanel Spacing="1"><TextBlock Text="Блокировка 1С" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.BlockedByLsText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
-                                            <StackPanel Spacing="1"><TextBlock Text="Вызов (текущий)" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.DurationCurrentText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
-                                            <StackPanel Spacing="1"><TextBlock Text="Вызов (подробно)" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.DurationTooltip}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
-                                            <StackPanel Spacing="1"><TextBlock Text="CPU" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.CpuTimeTooltip}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
-                                            <StackPanel Spacing="1"><TextBlock Text="RAM" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.MemoryTooltip}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
-                                            <StackPanel Spacing="1"><TextBlock Text="Обмен (всего / 5 мин)" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="{Binding DetailsSession.BytesAllText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /><TextBlock Text="/" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" VerticalAlignment="Center" /><TextBlock Text="{Binding DetailsSession.BytesLast5MinText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel></StackPanel>
-                                            <StackPanel Spacing="1"><TextBlock Text="Рабочий процесс rphost" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.RphostText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" ToolTipService.ToolTip="{Binding DetailsSession.RphostTooltip}" /></StackPanel>
+                                    </ToggleButton>
+                                    <ToggleButton
+                                        x:Name="FilterBackgroundToggle"
+                                        IsChecked="{Binding FilterBackgroundJobsOnly, Mode=TwoWay}"
+                                        Padding="10,4"
+                                        FontSize="12"
+                                        ToolTipService.ToolTip="Показать фоновые задания (BackgroundJob / SystemBackgroundJob). С «Конфигуратор» объединяется через ИЛИ, со статусами - через И."
+                                        AutomationProperties.AutomationId="FilterSessionsBackground"
+                                        AutomationProperties.Name="{Binding BackgroundJobFilterLabel}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <ic:FluentIcon Icon="Wrench" IconSize="Size16" />
+                                            <TextBlock Text="{Binding BackgroundJobFilterLabel}" />
                                         </StackPanel>
-                                    </Border>
-
-                                    <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
-                                        <StackPanel Spacing="8">
-                                            <TextBlock Text="Лицензия" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                            <StackPanel Spacing="1"><TextBlock Text="Тип" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.LicenseTypeText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                            <StackPanel Spacing="1"><TextBlock Text="Серия" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.LicenseSeriesText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
-                                            <StackPanel Spacing="1"><TextBlock Text="Выдана" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.LicenseIssuedByText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                            <StackPanel Spacing="1"><TextBlock Text="Область" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.LicenseScopeText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                            <StackPanel Spacing="1"><TextBlock Text="Полное представление" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.LicenseFullPresentationText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                    </ToggleButton>
+                                    <ToggleButton
+                                        x:Name="FilterBlockedToggle"
+                                        IsChecked="{Binding FilterBlockedOnly, Mode=TwoWay}"
+                                        Padding="10,4"
+                                        FontSize="12"
+                                        ToolTipService.ToolTip="Показать сеансы с блокировками СУБД или 1С (&gt; 0). Объединяется с остальными фильтрами через И."
+                                        AutomationProperties.AutomationId="FilterSessionsBlocked"
+                                        AutomationProperties.Name="{Binding BlockedFilterLabel}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <ic:FluentIcon Icon="Warning" IconSize="Size16" />
+                                            <TextBlock Text="{Binding BlockedFilterLabel}" />
                                         </StackPanel>
-                                    </Border>
+                                    </ToggleButton>
+                                    <ToggleButton
+                                        x:Name="FilterHibernateToggle"
+                                        IsChecked="{Binding FilterHibernateOnly, Mode=TwoWay}"
+                                        Padding="10,4"
+                                        FontSize="12"
+                                        ToolTipService.ToolTip="Показать спящие сеансы. Объединяется с остальными фильтрами через И."
+                                        AutomationProperties.AutomationId="FilterSessionsHibernate"
+                                        AutomationProperties.Name="{Binding HibernateFilterLabel}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <ic:FluentIcon Icon="WeatherMoon" IconSize="Size16" />
+                                            <TextBlock Text="{Binding HibernateFilterLabel}" />
+                                        </StackPanel>
+                                    </ToggleButton>
+                                    <Button
+                                        Style="{StaticResource SubtleButtonStyle}"
+                                        Padding="8,4"
+                                        FontSize="12"
+                                        Command="{Binding ClearQuickFiltersCommand}"
+                                        Visibility="{Binding HasActiveQuickFilters, Converter={StaticResource BoolToVisibilityConverter}}"
+                                        ToolTipService.ToolTip="Сбросить все быстрые фильтры"
+                                        AutomationProperties.AutomationId="ClearSessionsQuickFilters"
+                                        AutomationProperties.Name="Сбросить быстрые фильтры">
+                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                            <ic:FluentIcon Icon="FilterDismiss" IconSize="Size16" />
+                                            <TextBlock Text="Сбросить" />
+                                        </StackPanel>
+                                    </Button>
                                 </StackPanel>
                             </ScrollViewer>
                         </Grid>
-                    </Border>
+
+                        <InfoBar x:Name="MessageInfoBar" Margin="12,6,12,2" IsOpen="False" Message="{Binding Message}" Severity="{Binding MessageSeverity}" IsClosable="True" Closed="MessageInfoBar_Closed" Visibility="{Binding HasMessage, Converter={StaticResource BoolToVisibilityConverter}}" />
+                        <controls:CollapsibleErrorInfoBar
+                            Title="Подключение"
+                            IsOpen="{Binding HasConnectionError}"
+                            Message="{Binding SelectedConnectionError}"
+                            Severity="{Binding ConnectionErrorSeverity}"
+                            ItemCount="{Binding ConnectionErrorCount}"
+                            ToggleAutomationId="ToggleSessionConnectionErrors"
+                            CopyAutomationId="CopySessionConnectionErrors" />
+                        <controls:CollapsibleErrorInfoBar
+                            Title="Версия платформы"
+                            IsOpen="{Binding HasConnectionWarning}"
+                            Message="{Binding ConnectionWarnings}"
+                            Severity="Warning"
+                            ItemCount="{Binding ConnectionWarningCount}"
+                            ToggleAutomationId="ToggleSessionConnectionWarnings"
+                            CopyAutomationId="CopySessionConnectionWarnings" />
+                    </StackPanel>
+
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MinWidth="260" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid>
+                            <tv:TableView
+                                x:Name="SessionsTable"
+                                AutoGenerateColumns="False"
+                                IsReadOnly="True"
+                                SelectionMode="Multiple"
+                                IsMultiSelectCheckBoxEnabled="True"
+                                SelectionUnit="Row"
+                                CanSortColumns="True"
+                                CanResizeColumns="True"
+                                CanReorderColumns="True"
+                                CanFilterColumns="False"
+                                ShowExportOptions="False"
+                                CornerButtonMode="None"
+                                HeadersVisibility="Columns"
+                                RowMinHeight="40"
+                                RowHeight="40"
+                                GridLinesVisibility="Horizontal"
+                                HeaderGridLinesVisibility="Vertical"
+                                BorderThickness="0"
+                                ItemsSource="{Binding Sessions}"
+                                SelectionChanged="Sessions_SelectionChanged"
+                                RowDoubleTapped="SessionsTable_RowDoubleTapped"
+                                RowContextFlyoutOpening="SessionsTable_RowContextFlyoutOpening"
+                                CopyToClipboard="SessionsTable_CopyToClipboard"
+                                AutomationProperties.AutomationId="ServerSessionsList">
+                                <tv:TableView.Columns>
+                                    <tv:TableViewTemplateColumn Tag="user" Header="Пользователь" CanSort="True" SortMemberPath="UserName" ClipboardContentBinding="{Binding UserName}" Width="*" MinWidth="110">
+                                        <tv:TableViewTemplateColumn.CellTemplate>
+                                            <DataTemplate x:DataType="local:ServerSessionRow">
+                                                <TextBlock Text="{Binding UserName}" Style="{StaticResource AdminConsoleTableCellTextStyle}" ToolTipService.ToolTip="{Binding UserName}" />
+                                            </DataTemplate>
+                                        </tv:TableViewTemplateColumn.CellTemplate>
+                                    </tv:TableViewTemplateColumn>
+                                    <tv:TableViewTemplateColumn Tag="infobase" Header="База" CanSort="True" SortMemberPath="InfobaseName" ClipboardContentBinding="{Binding InfobaseName}" Width="106" MinWidth="92">
+                                        <tv:TableViewTemplateColumn.CellTemplate>
+                                            <DataTemplate x:DataType="local:ServerSessionRow">
+                                                <TextBlock Text="{Binding InfobaseName}" Style="{StaticResource AdminConsoleTableCellTextStyle}" ToolTipService.ToolTip="{Binding InfobaseName}" />
+                                            </DataTemplate>
+                                        </tv:TableViewTemplateColumn.CellTemplate>
+                                    </tv:TableViewTemplateColumn>
+                                    <tv:TableViewTemplateColumn Tag="application" Header="Приложение" CanSort="True" SortMemberPath="Application" ClipboardContentBinding="{Binding Application}" Width="110" MinWidth="96">
+                                        <tv:TableViewTemplateColumn.CellTemplate>
+                                            <DataTemplate x:DataType="local:ServerSessionRow">
+                                                <TextBlock Text="{Binding Application}" Style="{Binding ApplicationTone, Converter={StaticResource TableCellToneToStyleConverter}}" ToolTipService.ToolTip="{Binding ApplicationTooltip}" />
+                                            </DataTemplate>
+                                        </tv:TableViewTemplateColumn.CellTemplate>
+                                    </tv:TableViewTemplateColumn>
+                                    <tv:TableViewTextColumn Tag="host" Header="Компьютер" Binding="{Binding Host}" SortMemberPath="Host" Width="130" MinWidth="90" Visibility="Collapsed" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
+                                    <tv:TableViewTextColumn Tag="sessionId" Header="Сеанс" Binding="{Binding SessionId}" SortMemberPath="SessionIdNumber" Width="80" MinWidth="68" Visibility="Collapsed" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
+                                    <tv:TableViewTextColumn Tag="startedAt" Header="Начало" Binding="{Binding StartedAt}" SortMemberPath="StartedAtSort" Width="146" MinWidth="138" Visibility="Collapsed" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
+                                    <tv:TableViewTextColumn Tag="lastActive" Header="Активность" Binding="{Binding LastActiveAt}" SortMemberPath="LastActiveAtSort" Width="134" MinWidth="126" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
+                                    <tv:TableViewTemplateColumn Tag="blockedDbms" Header="Блок. СУБД" CanSort="True" SortMemberPath="BlockedByDbmsValue" ClipboardContentBinding="{Binding BlockedByDbmsText}" Width="96" MinWidth="88">
+                                        <tv:TableViewTemplateColumn.CellTemplate>
+                                            <DataTemplate x:DataType="local:ServerSessionRow">
+                                                <TextBlock Text="{Binding BlockedByDbmsText}" Style="{Binding BlockedByDbmsTone, Converter={StaticResource TableCellToneToStyleConverter}, ConverterParameter=Right}" />
+                                            </DataTemplate>
+                                        </tv:TableViewTemplateColumn.CellTemplate>
+                                    </tv:TableViewTemplateColumn>
+                                    <tv:TableViewTemplateColumn Tag="blockedLs" Header="Блок. 1С" CanSort="True" SortMemberPath="BlockedByLsValue" ClipboardContentBinding="{Binding BlockedByLsText}" Width="78" MinWidth="72">
+                                        <tv:TableViewTemplateColumn.CellTemplate>
+                                            <DataTemplate x:DataType="local:ServerSessionRow">
+                                                <TextBlock Text="{Binding BlockedByLsText}" Style="{Binding BlockedByLsTone, Converter={StaticResource TableCellToneToStyleConverter}, ConverterParameter=Right}" />
+                                            </DataTemplate>
+                                        </tv:TableViewTemplateColumn.CellTemplate>
+                                    </tv:TableViewTemplateColumn>
+                                    <tv:TableViewTemplateColumn Tag="hibernate" Header="Спящий" CanSort="True" SortMemberPath="HibernateSort" ClipboardContentBinding="{Binding HibernateText}" Width="82" MinWidth="74" Visibility="Collapsed">
+                                        <tv:TableViewTemplateColumn.CellTemplate>
+                                            <DataTemplate x:DataType="local:ServerSessionRow">
+                                                <TextBlock Text="{Binding HibernateText}" Style="{Binding HibernateTone, Converter={StaticResource TableCellToneToStyleConverter}}" />
+                                            </DataTemplate>
+                                        </tv:TableViewTemplateColumn.CellTemplate>
+                                    </tv:TableViewTemplateColumn>
+                                    <tv:TableViewTemplateColumn Tag="duration" Header="Вызов" CanSort="True" SortMemberPath="DurationCurrentValue" ClipboardContentBinding="{Binding DurationCurrentText}" Width="86" MinWidth="74" Visibility="Collapsed">
+                                        <tv:TableViewTemplateColumn.CellTemplate>
+                                            <DataTemplate x:DataType="local:ServerSessionRow">
+                                                <TextBlock Text="{Binding DurationCurrentText}" Style="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" ToolTipService.ToolTip="{Binding DurationTooltip}" />
+                                            </DataTemplate>
+                                        </tv:TableViewTemplateColumn.CellTemplate>
+                                    </tv:TableViewTemplateColumn>
+                                    <tv:TableViewTemplateColumn Tag="cpu" Header="CPU" CanSort="True" SortMemberPath="CpuTimeValue" ClipboardContentBinding="{Binding CpuTimeText}" Width="58" MinWidth="54">
+                                        <tv:TableViewTemplateColumn.CellTemplate>
+                                            <DataTemplate x:DataType="local:ServerSessionRow">
+                                                <TextBlock Text="{Binding CpuTimeText}" Style="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" ToolTipService.ToolTip="{Binding CpuTimeTooltip}" />
+                                            </DataTemplate>
+                                        </tv:TableViewTemplateColumn.CellTemplate>
+                                    </tv:TableViewTemplateColumn>
+                                    <tv:TableViewTemplateColumn Tag="ram" Header="RAM" CanSort="True" SortMemberPath="MemoryValue" ClipboardContentBinding="{Binding MemoryText}" Width="62" MinWidth="58">
+                                        <tv:TableViewTemplateColumn.CellTemplate>
+                                            <DataTemplate x:DataType="local:ServerSessionRow">
+                                                <TextBlock Text="{Binding MemoryText}" Style="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" ToolTipService.ToolTip="{Binding MemoryTooltip}" />
+                                            </DataTemplate>
+                                        </tv:TableViewTemplateColumn.CellTemplate>
+                                    </tv:TableViewTemplateColumn>
+                                    <tv:TableViewTextColumn Tag="bytes" Header="Обмен" Binding="{Binding BytesAllText}" SortMemberPath="BytesAllValue" Width="90" MinWidth="76" Visibility="Collapsed" ElementStyle="{StaticResource AdminConsoleTableCellRightTabularTextStyle}" />
+                                    <tv:TableViewTemplateColumn Tag="clientIp" Header="IP клиента" CanSort="True" SortMemberPath="ClientIpText" ClipboardContentBinding="{Binding ClientIpText}" Width="148" MinWidth="105" Visibility="Collapsed">
+                                        <tv:TableViewTemplateColumn.CellTemplate>
+                                            <DataTemplate x:DataType="local:ServerSessionRow">
+                                                <TextBlock Text="{Binding ClientIpText}" Style="{StaticResource AdminConsoleTableCellTabularTextStyle}" ToolTipService.ToolTip="{Binding ClientIpText}" />
+                                            </DataTemplate>
+                                        </tv:TableViewTemplateColumn.CellTemplate>
+                                    </tv:TableViewTemplateColumn>
+                                    <tv:TableViewTemplateColumn Tag="rphost" Header="rphost" CanSort="True" SortMemberPath="RphostText" ClipboardContentBinding="{Binding RphostText}" Width="148" MinWidth="110" Visibility="Collapsed">
+                                        <tv:TableViewTemplateColumn.CellTemplate>
+                                            <DataTemplate x:DataType="local:ServerSessionRow">
+                                                <TextBlock Text="{Binding RphostText}" Style="{StaticResource AdminConsoleTableCellTabularTextStyle}" ToolTipService.ToolTip="{Binding RphostTooltip}" />
+                                            </DataTemplate>
+                                        </tv:TableViewTemplateColumn.CellTemplate>
+                                    </tv:TableViewTemplateColumn>
+                                    <tv:TableViewTemplateColumn Tag="license" Header="Лицензия" CanSort="True" SortMemberPath="LicenseTypeText" ClipboardContentBinding="{Binding LicenseTypeText}" Width="88" MinWidth="82">
+                                        <tv:TableViewTemplateColumn.CellTemplate>
+                                            <DataTemplate x:DataType="local:ServerSessionRow">
+                                                <TextBlock Text="{Binding LicenseTypeText}" Style="{StaticResource AdminConsoleTableCellTextStyle}" ToolTipService.ToolTip="{Binding LicenseTooltip}" />
+                                            </DataTemplate>
+                                        </tv:TableViewTemplateColumn.CellTemplate>
+                                    </tv:TableViewTemplateColumn>
+                                    <tv:TableViewTemplateColumn Tag="server" Header="Сервер" CanSort="True" SortMemberPath="ServerText" ClipboardContentBinding="{Binding ServerText}" Width="170" MinWidth="120" Visibility="Collapsed">
+                                        <tv:TableViewTemplateColumn.CellTemplate>
+                                            <DataTemplate x:DataType="local:ServerSessionRow">
+                                                <TextBlock Text="{Binding ServerText}" Style="{StaticResource AdminConsoleTableCellTabularTextStyle}" ToolTipService.ToolTip="{Binding ServerDetails}" />
+                                            </DataTemplate>
+                                        </tv:TableViewTemplateColumn.CellTemplate>
+                                    </tv:TableViewTemplateColumn>
+                                </tv:TableView.Columns>
+                                <tv:TableView.RowContextFlyout>
+                                    <MenuFlyout>
+                                        <MenuFlyoutItem Text="Подробности сеанса" Click="ContextShowDetails_Click">
+                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="PanelRight" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem x:Name="ContextOpenInfobaseItem" Text="Открыть базу" Click="ContextOpenInfobase_Click">
+                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Database" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem x:Name="ContextFilterUserItem" Text="Фильтр по пользователю" Click="ContextFilterUser_Click">
+                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Filter" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem Text="Копировать строку" Click="ContextCopyRow_Click">
+                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Copy" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutSeparator />
+                                        <MenuFlyoutItem x:Name="ContextTerminateItem" Text="Завершить сеанс…" Click="ContextTerminate_Click">
+                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="DismissCircle" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                    </MenuFlyout>
+                                </tv:TableView.RowContextFlyout>
+                            </tv:TableView>
+
+                            <StackPanel
+                                x:Name="EmptyStatePanel"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Spacing="10"
+                                Margin="24,48,24,24"
+                                MaxWidth="520"
+                                Visibility="Collapsed">
+                                <Image Width="64" Height="64" HorizontalAlignment="Center" Stretch="Uniform" Source="ms-appx:///Assets/StatusHero-Ok.png" />
+                                <TextBlock x:Name="EmptyState" Text="Нажмите «Обновить», чтобы получить сеансы выбранной области."
+                                    TextAlignment="Center" TextWrapping="Wrap"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Calm 2.0 Session Details Inspector -->
+                        <Border
+                            x:Name="SessionDetailsPane"
+                            Grid.Column="1"
+                            Width="356"
+                            BorderThickness="1,0,0,0"
+                            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                            Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                            Visibility="{Binding HasDetailsSession, Converter={StaticResource BoolToVisibilityConverter}}"
+                            AutomationProperties.AutomationId="SessionDetailsPane">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <Grid Padding="16,12" ColumnSpacing="8" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="{Binding DetailsSession.UserName}" Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding DetailsSession.UserName}" />
+                                        <TextBlock Text="{Binding DetailsSession.DetailsSubtitle}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding DetailsSession.DetailsSubtitle}" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Click="CloseDetails_Click" ToolTipService.ToolTip="Скрыть панель деталей (Esc)" Style="{StaticResource AdminConsoleIconButtonStyle}" Padding="6" AutomationProperties.AutomationId="CloseSessionDetails" AutomationProperties.Name="Скрыть панель деталей">
+                                        <ic:FluentIcon Icon="Dismiss" IconSize="Size16" />
+                                    </Button>
+                                </Grid>
+
+                                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" AutomationProperties.AutomationId="SessionDetailsScrollViewer">
+                                    <StackPanel Padding="16,12,16,16" Spacing="10">
+                                        <StackPanel Spacing="8">
+                                            <Button HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" Click="TerminateDetailsSession_Click" IsEnabled="{Binding CanTerminateDetailsSession}" AutomationProperties.AutomationId="DetailsTerminateSession" AutomationProperties.Name="Завершить сеанс">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <ic:FluentIcon Icon="DismissCircle" IconSize="Size16" />
+                                                    <TextBlock Text="Завершить сеанс…" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Grid ColumnSpacing="8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Button HorizontalAlignment="Stretch" Click="OpenDetailsInfobase_Click" IsEnabled="{Binding DetailsSession.CanOpenInfobase}" AutomationProperties.AutomationId="DetailsOpenInfobase" AutomationProperties.Name="Открыть базу">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <ic:FluentIcon Icon="Database" IconSize="Size16" />
+                                                        <TextBlock Text="Открыть базу" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="CopyDetailsSummary_Click" AutomationProperties.AutomationId="DetailsCopySessionSummary" AutomationProperties.Name="Копировать сводку">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <ic:FluentIcon Icon="Copy" IconSize="Size16" />
+                                                        <TextBlock Text="Копировать сводку" TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </Grid>
+                                        </StackPanel>
+
+                                        <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
+                                            <StackPanel Spacing="8">
+                                                <TextBlock Text="Сеанс" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                                <StackPanel Spacing="1"><TextBlock Text="Пользователь" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.UserName}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="База" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.InfobaseName}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Приложение" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.ApplicationTooltip}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Компьютер" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.Host}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Начало" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.StartedAt}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Последняя активность" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.LastActiveAt}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Спящий" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.HibernateText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
+                                            <StackPanel Spacing="8">
+                                                <TextBlock Text="Нагрузка и блокировки" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                                <StackPanel Spacing="1"><TextBlock Text="Блокировка СУБД" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.BlockedByDbmsText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Блокировка 1С" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.BlockedByLsText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="CPU" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.CpuTimeTooltip}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="RAM" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.MemoryTooltip}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Expander Header="Технические подробности" IsExpanded="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="10">
+                                            <StackPanel Spacing="8">
+                                                <StackPanel Spacing="1"><TextBlock Text="IP клиента" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.ClientIpText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Номер сеанса" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.SessionId}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="UUID сеанса" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.SessionUuidText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" FontFamily="Consolas" FontSize="12" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Сервер" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.ServerText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Кластер" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.ClusterDisplayText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Вызов (текущий)" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.DurationCurrentText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Вызов (подробно)" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.DurationTooltip}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Обмен (всего / 5 мин)" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="{Binding DetailsSession.BytesAllText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /><TextBlock Text="/" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" VerticalAlignment="Center" /><TextBlock Text="{Binding DetailsSession.BytesLast5MinText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Рабочий процесс rphost" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.RphostText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" ToolTipService.ToolTip="{Binding DetailsSession.RphostTooltip}" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Лицензия (тип)" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.LicenseTypeText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Серия лицензии" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.LicenseSeriesText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Выдана / область" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="{Binding DetailsSession.LicenseIssuedByText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /><TextBlock Text="·" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" VerticalAlignment="Center" /><TextBlock Text="{Binding DetailsSession.LicenseScopeText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel></StackPanel>
+                                                <StackPanel Spacing="1"><TextBlock Text="Полное представление лицензии" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding DetailsSession.LicenseFullPresentationText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                            </StackPanel>
+                                        </Expander>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                    <Grid x:Name="WorkspaceFooter" Grid.Row="2" Padding="16,10" ColumnSpacing="12" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="SelectionStatus" Text="Выберите сеансы для завершения" Style="{StaticResource CaptionTextBlockStyle}" />
+                        <ProgressRing Grid.Column="1" IsActive="{Binding IsBusy}" Width="16" Height="16" />
+                    </Grid>
                 </Grid>
-                <Grid x:Name="WorkspaceFooter" Grid.Row="2" Padding="16,10" ColumnSpacing="12" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="SelectionStatus" Text="Выберите сеансы для завершения" Style="{StaticResource CaptionTextBlockStyle}" />
-                    <ProgressRing Grid.Column="1" IsActive="{Binding IsBusy}" Width="16" Height="16" />
-                </Grid>
-            </Grid>
             </ScrollViewer>
         </Border>
     </Grid>

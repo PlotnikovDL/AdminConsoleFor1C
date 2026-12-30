@@ -2,6 +2,7 @@ namespace AdminConsoleFor1C.App;
 
 public static class AdminConsoleSections
 {
+    public const string OverviewTag = "overview";
     public const string AgentsTag = "agents";
     public const string ProcessesTag = "processes";
     public const string InfobasesTag = "infobases";
@@ -15,6 +16,7 @@ public static class AdminConsoleSections
     {
         return tag?.Trim().ToLowerInvariant() switch
         {
+            OverviewTag => AdminConsoleSection.Overview,
             AgentsTag => AdminConsoleSection.Agents,
             ProcessesTag => AdminConsoleSection.Processes,
             InfobasesTag => AdminConsoleSection.Infobases,
@@ -23,7 +25,7 @@ public static class AdminConsoleSections
             LicensesTag => AdminConsoleSection.Licenses,
             SettingsTag => AdminConsoleSection.Settings,
             SessionsTag => AdminConsoleSection.Sessions,
-            _ => AdminConsoleSection.Agents
+            _ => AdminConsoleSection.Overview
         };
     }
 
@@ -31,6 +33,7 @@ public static class AdminConsoleSections
     {
         return section switch
         {
+            AdminConsoleSection.Overview => OverviewTag,
             AdminConsoleSection.Agents => AgentsTag,
             AdminConsoleSection.Processes => ProcessesTag,
             AdminConsoleSection.Infobases => InfobasesTag,
@@ -39,13 +42,14 @@ public static class AdminConsoleSections
             AdminConsoleSection.Licenses => LicensesTag,
             AdminConsoleSection.Settings => SettingsTag,
             AdminConsoleSection.Sessions => SessionsTag,
-            _ => AgentsTag
+            _ => OverviewTag
         };
     }
 
     public static bool IsAvailable(AdminConsoleSection section)
     {
-        return section is AdminConsoleSection.Agents
+        return section is AdminConsoleSection.Overview
+            or AdminConsoleSection.Agents
             or AdminConsoleSection.Processes
             or AdminConsoleSection.Clusters
             or AdminConsoleSection.Infobases
@@ -58,6 +62,6 @@ public static class AdminConsoleSections
     public static AdminConsoleSection ResolveInitial(string? savedTag)
     {
         var section = FromTag(savedTag);
-        return IsAvailable(section) ? section : AdminConsoleSection.Agents;
+        return IsAvailable(section) ? section : AdminConsoleSection.Overview;
     }
 }

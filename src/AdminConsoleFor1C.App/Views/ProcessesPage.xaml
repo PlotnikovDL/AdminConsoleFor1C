@@ -53,7 +53,7 @@
                 HorizontalAlignment="Stretch">
                 <StackPanel
                     HorizontalAlignment="Stretch"
-                    Spacing="8">
+                    Spacing="12">
                     <Grid RowSpacing="4">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -80,17 +80,15 @@
                                 </StackPanel>
                             </ToggleButton>
                             <Button
+                                Style="{StaticResource AdminConsoleIconButtonStyle}"
                                 VerticalAlignment="Center"
                                 AutomationProperties.Name="Обновить список процессов"
                                 Command="{Binding RefreshCommand}"
                                 ToolTipService.ToolTip="Обновить список процессов (F5)">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <ic:FluentIcon
-                                        Icon="ArrowClockwise"
-                                        IconSize="Size16"
-                                        IconVariant="Regular" />
-                                    <TextBlock Text="Обновить" />
-                                </StackPanel>
+                                <ic:FluentIcon
+                                    Icon="ArrowClockwise"
+                                    IconSize="Size16"
+                                    IconVariant="Regular" />
                             </Button>
                         </StackPanel>
 
@@ -143,55 +141,61 @@
                         Title="Управление процессом"
                         Visibility="{Binding ActionInfoBarVisibility}" />
 
-                    <Grid ColumnSpacing="12" Margin="0,4,0,4">
+                    <!-- Compact single-row headerless filter strip -->
+                    <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="240" />
+                            <ColumnDefinition Width="210" />
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="220" />
+                            <ColumnDefinition Width="200" />
                         </Grid.ColumnDefinitions>
                         <ComboBox
-                            Header="Тип процесса"
                             HorizontalAlignment="Stretch"
                             ItemsSource="{Binding KindFilters}"
                             SelectedItem="{Binding SelectedKindFilter, Mode=TwoWay}"
-                            AutomationProperties.AutomationId="ProcessKindFilter" />
+                            ToolTipService.ToolTip="Фильтр по типу процесса"
+                            AutomationProperties.AutomationId="ProcessKindFilter"
+                            AutomationProperties.Name="Тип процесса" />
                         <TextBox
                             x:Name="ProcessSearchBox"
                             Grid.Column="1"
-                            Header="Поиск"
-                            PlaceholderText="PID, имя, служба, порт или версия (Ctrl+F)"
+                            PlaceholderText="Поиск по PID, имени, службе, порту или версии (Ctrl+F)"
                             Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.AutomationId="ProcessSearchBox" />
+                            AutomationProperties.AutomationId="ProcessSearchBox"
+                            AutomationProperties.Name="Поиск процессов" />
                         <ComboBox
                             Grid.Column="2"
-                            Header="Сортировка"
                             HorizontalAlignment="Stretch"
                             ItemsSource="{Binding SortOptions}"
                             SelectedItem="{Binding SelectedSort, Mode=TwoWay}"
-                            AutomationProperties.AutomationId="ProcessSortCombo" />
+                            ToolTipService.ToolTip="Сортировка списка процессов"
+                            AutomationProperties.AutomationId="ProcessSortCombo"
+                            AutomationProperties.Name="Сортировка процессов" />
                     </Grid>
 
-                    <TextBlock
-                        Margin="1,8,0,4"
-                        Style="{StaticResource AdminConsoleSettingsSectionHeaderTextBlockStyle}"
-                        Text="Процессы 1С" />
-
-                    <controls:SettingsCard
-                        Description="{Binding EmptyStateDescription}"
-                        Header="{Binding EmptyStateHeader}"
-                        HorizontalAlignment="Stretch"
+                    <!-- Calm empty state with unified app icon artwork -->
+                    <Border
+                        Style="{StaticResource AdminConsoleOverviewCardBorderStyle}"
+                        Padding="28,36"
                         Visibility="{Binding EmptyStateVisibility}">
-                        <controls:SettingsCard.HeaderIcon>
-                            <ic:FluentIcon
-                                Icon="AppsListDetail"
-                                IconSize="Size20"
-                                IconVariant="Regular" />
-                        </controls:SettingsCard.HeaderIcon>
-
-                        <TextBlock
-                            FontWeight="SemiBold"
-                            Text="{Binding ProcessesStatusText}" />
-                    </controls:SettingsCard>
+                        <StackPanel HorizontalAlignment="Center" Spacing="10" MaxWidth="460">
+                            <Image
+                                Width="64"
+                                Height="64"
+                                HorizontalAlignment="Center"
+                                Stretch="Uniform"
+                                Source="ms-appx:///Assets/StatusHero-Ok.png" />
+                            <TextBlock
+                                Text="{Binding EmptyStateHeader}"
+                                Style="{StaticResource SubtitleTextBlockStyle}"
+                                TextAlignment="Center"
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                Text="{Binding EmptyStateDescription}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                TextAlignment="Center"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
 
                     <ItemsRepeater
                         ItemsSource="{Binding Processes}"
@@ -216,23 +220,39 @@
                                     </controls:SettingsExpander.HeaderIcon>
 
                                     <controls:SettingsExpander.Content>
-                                        <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
-                                            <StackPanel Width="78" VerticalAlignment="Center" Spacing="1">
+                                        <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                                            <Border
+                                                Style="{StaticResource AdminConsoleStatusPillNeutralBorderStyle}"
+                                                VerticalAlignment="Center"
+                                                MaxWidth="168">
+                                                <TextBlock
+                                                    Style="{StaticResource AdminConsoleStatusPillNeutralTextStyle}"
+                                                    Text="{Binding RoleText}"
+                                                    TextTrimming="CharacterEllipsis"
+                                                    ToolTipService.ToolTip="{Binding RoleText}" />
+                                            </Border>
+                                            <StackPanel Width="74" VerticalAlignment="Center" Spacing="1">
                                                 <TextBlock HorizontalAlignment="Right" Text="{Binding MemoryText}" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" TextWrapping="NoWrap" />
                                                 <TextBlock HorizontalAlignment="Right" Text="RAM" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                             </StackPanel>
-                                            <StackPanel Width="56" VerticalAlignment="Center" Spacing="1">
+                                            <StackPanel Width="54" VerticalAlignment="Center" Spacing="1">
                                                 <TextBlock HorizontalAlignment="Right" Text="{Binding CpuText}" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" TextWrapping="NoWrap" />
                                                 <TextBlock HorizontalAlignment="Right" Text="CPU" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                             </StackPanel>
-                                            <StackPanel Width="92" VerticalAlignment="Center" Spacing="1">
+                                            <StackPanel Width="88" VerticalAlignment="Center" Spacing="1">
                                                 <TextBlock HorizontalAlignment="Right" Text="{Binding UptimeText}" Typography.NumeralAlignment="Tabular" TextWrapping="NoWrap" />
-                                                <TextBlock HorizontalAlignment="Right" Text="Время работы" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <TextBlock HorizontalAlignment="Right" Text="Работает" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                             </StackPanel>
-                                            <StackPanel Width="136" VerticalAlignment="Center" Spacing="1">
-                                                <TextBlock HorizontalAlignment="Right" FontWeight="SemiBold" Text="{Binding ProcessIdText}" Typography.NumeralAlignment="Tabular" TextWrapping="NoWrap" />
-                                                <TextBlock HorizontalAlignment="Right" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding RoleText}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                                            </StackPanel>
+                                            <TextBlock
+                                                Width="76"
+                                                VerticalAlignment="Center"
+                                                HorizontalAlignment="Right"
+                                                TextAlignment="Right"
+                                                Style="{StaticResource CaptionTextBlockStyle}"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Text="{Binding ProcessIdText}"
+                                                Typography.NumeralAlignment="Tabular"
+                                                TextWrapping="NoWrap" />
                                             <Button
                                                 Style="{StaticResource AdminConsoleIconButtonStyle}"
                                                 Click="TerminateProcess_Click"

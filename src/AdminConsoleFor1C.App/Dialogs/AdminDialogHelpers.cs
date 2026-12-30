@@ -308,13 +308,29 @@ internal static class AdminDialogHelpers
         Action<string?> navigateToServices)
     {
         ArgumentNullException.ThrowIfNull(flyout);
+        PopulateServerConnectionMenuItems(
+            flyout.Items, connections, selectedServer, canEdit,
+            refreshAllAsync, editServerAsync, removeServerAsync, navigateToServices);
+    }
+
+    public static void PopulateServerConnectionMenuItems(
+        IList<MenuFlyoutItemBase> items,
+        IReadOnlyList<ServerConnectionItemViewModel> connections,
+        ServerConnectionItemViewModel? selectedServer,
+        bool canEdit,
+        Func<Task> refreshAllAsync,
+        Func<OneCServerConnectionProfile?, Task> editServerAsync,
+        Func<ServerConnectionItemViewModel, Task> removeServerAsync,
+        Action<string?> navigateToServices)
+    {
+        ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(connections);
         ArgumentNullException.ThrowIfNull(refreshAllAsync);
         ArgumentNullException.ThrowIfNull(editServerAsync);
         ArgumentNullException.ThrowIfNull(removeServerAsync);
         ArgumentNullException.ThrowIfNull(navigateToServices);
 
-        flyout.Items.Clear();
+        items.Clear();
 
         var refreshAllItem = new MenuFlyoutItem
         {
@@ -323,7 +339,7 @@ internal static class AdminDialogHelpers
             IsEnabled = canEdit
         };
         refreshAllItem.Click += async (_, _) => await refreshAllAsync();
-        flyout.Items.Add(refreshAllItem);
+        items.Add(refreshAllItem);
 
         var addServerItem = new MenuFlyoutItem
         {
@@ -332,9 +348,9 @@ internal static class AdminDialogHelpers
             IsEnabled = canEdit
         };
         addServerItem.Click += async (_, _) => await editServerAsync(null);
-        flyout.Items.Add(addServerItem);
+        items.Add(addServerItem);
 
-        flyout.Items.Add(new MenuFlyoutSeparator());
+        items.Add(new MenuFlyoutSeparator());
 
         if (selectedServer is not null)
         {
@@ -345,7 +361,7 @@ internal static class AdminDialogHelpers
                 IsEnabled = canEdit
             };
             editSelectedItem.Click += async (_, _) => await editServerAsync(selectedServer.Profile);
-            flyout.Items.Add(editSelectedItem);
+            items.Add(editSelectedItem);
 
             if (!selectedServer.IsDiscovered)
             {
@@ -356,7 +372,7 @@ internal static class AdminDialogHelpers
                     IsEnabled = canEdit
                 };
                 removeSelectedItem.Click += async (_, _) => await removeServerAsync(selectedServer);
-                flyout.Items.Add(removeSelectedItem);
+                items.Add(removeSelectedItem);
             }
 
             if (selectedServer.LocalService is { } localService)
@@ -367,7 +383,7 @@ internal static class AdminDialogHelpers
                     Icon = new FluentIcon { Icon = Icon.Server, IconSize = IconSize.Size16 }
                 };
                 openServiceItem.Click += (_, _) => navigateToServices(localService.Name);
-                flyout.Items.Add(openServiceItem);
+                items.Add(openServiceItem);
             }
 
             return;
@@ -391,7 +407,7 @@ internal static class AdminDialogHelpers
                 IsEnabled = canEdit
             };
             editSavedItem.Click += async (_, _) => await editServerAsync(saved.Profile);
-            flyout.Items.Add(editSavedItem);
+            items.Add(editSavedItem);
 
             var removeSavedItem = new MenuFlyoutItem
             {
@@ -400,7 +416,7 @@ internal static class AdminDialogHelpers
                 IsEnabled = canEdit
             };
             removeSavedItem.Click += async (_, _) => await removeServerAsync(saved);
-            flyout.Items.Add(removeSavedItem);
+            items.Add(removeSavedItem);
         }
         else if (savedConnections.Length > 1)
         {
@@ -433,14 +449,14 @@ internal static class AdminDialogHelpers
                 removeSubMenu.Items.Add(removeItem);
             }
 
-            flyout.Items.Add(editSubMenu);
-            flyout.Items.Add(removeSubMenu);
+            items.Add(editSubMenu);
+            items.Add(removeSubMenu);
         }
 
         if (connections.Any(static c => c.LocalService is not null))
         {
             if (savedConnections.Length > 0)
-                flyout.Items.Add(new MenuFlyoutSeparator());
+                items.Add(new MenuFlyoutSeparator());
 
             var manageServicesItem = new MenuFlyoutItem
             {
@@ -448,7 +464,7 @@ internal static class AdminDialogHelpers
                 Icon = new FluentIcon { Icon = Icon.Server, IconSize = IconSize.Size16 }
             };
             manageServicesItem.Click += (_, _) => navigateToServices(null);
-            flyout.Items.Add(manageServicesItem);
+            items.Add(manageServicesItem);
         }
     }
 

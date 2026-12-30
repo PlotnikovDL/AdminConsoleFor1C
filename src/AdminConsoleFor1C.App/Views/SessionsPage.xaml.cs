@@ -106,7 +106,7 @@ public sealed partial class SessionsPage : Page, ISectionShortcutHandler
             var width = WorkspaceScroll.ActualWidth;
             var desiredPaneWidth = width < 880
                 ? Math.Max(280d, Math.Min(330d, Math.Floor(width * 0.45)))
-                : 390d;
+                : 356d;
             if (Math.Abs(SessionDetailsPane.Width - desiredPaneWidth) >= 1d)
                 SessionDetailsPane.Width = desiredPaneWidth;
         }
@@ -134,6 +134,14 @@ public sealed partial class SessionsPage : Page, ISectionShortcutHandler
         {
             preservedSelectionKeys.Clear();
             viewModel.SelectScope(request.ServerId, request.ClusterUuid, request.InfobaseUuid);
+        }
+        else if (e.Parameter is SessionsNavigationRequest sessionsRequest)
+        {
+            preservedSelectionKeys.Clear();
+            if (sessionsRequest.ServerId is not null)
+                viewModel.SelectScope(sessionsRequest.ServerId, null, null);
+            if (sessionsRequest.FilterBlockedOnly)
+                viewModel.FilterBlockedOnly = true;
         }
     }
 
@@ -224,10 +232,23 @@ public sealed partial class SessionsPage : Page, ISectionShortcutHandler
         viewModel.DetailsSession = row;
     }
 
-    private void ColumnsFlyout_Opening(object? sender, object e)
+    private void MoreActionsFlyout_Opening(object? sender, object e)
     {
-        if (sender is MenuFlyout flyout && SessionsTable is not null)
-            TableViewColumnChooser.PopulateFlyout(flyout, SessionsTable, settingsStore, ColumnsTableKey, defaultVisibleColumns);
+        if (ServerConnectionsSubMenu is not null)
+        {
+            AdminDialogHelpers.PopulateServerConnectionMenuItems(
+                ServerConnectionsSubMenu.Items,
+                viewModel.Connections,
+                viewModel.SelectedConnection,
+                viewModel.CanEdit,
+                () => viewModel.RefreshAllCommand.ExecuteAsync(null),
+                EditConnectionAsync,
+                RemoveConnectionAsync,
+                serviceName => navigationService.NavigateToAgents(serviceName));
+        }
+
+        if (ColumnsSubMenu is not null && SessionsTable is not null)
+            TableViewColumnChooser.PopulateItems(ColumnsSubMenu.Items, SessionsTable, settingsStore, ColumnsTableKey, defaultVisibleColumns);
     }
 
     private void SessionsTable_RowContextFlyoutOpening(object? sender, WinUI.TableView.TableViewRowContextFlyoutEventArgs e)
@@ -408,7 +429,10 @@ public sealed partial class SessionsPage : Page, ISectionShortcutHandler
         }
         var blockedByPatchWarning = count > 0 && viewModel.HasPatchWarningFor(selectedRows);
         TerminateButton.IsEnabled = viewModel.CanEdit && count > 0 && !blockedByPatchWarning;
-        TerminateButton.Label = count == 0 ? "Завершить" : $"Завершить ({count})";
+        var label = count == 0 ? "Завершить" : $"Завершить ({count})";
+        if (TerminateButtonText is not null)
+            TerminateButtonText.Text = label;
+        AutomationProperties.SetName(TerminateButton, count == 0 ? "Завершить выбранные сеансы" : $"Завершить выбранные сеансы ({count})");
         var hint = blockedByPatchWarning
             ? "Для завершения сеанса выберите точную сборку платформы (совпадающую до 4-й цифры)."
             : count == 0 ? "Выберите сеансы для завершения" : $"Выбрано сеансов: {count} из {total}";
@@ -423,22 +447,11 @@ public sealed partial class SessionsPage : Page, ISectionShortcutHandler
             SelectAllCheckBox.IsChecked = total == 0 || count == 0 ? false : count == total ? true : null;
         }
 
-        EmptyState.Visibility = total == 0 && !viewModel.IsBusy ? Visibility.Visible : Visibility.Collapsed;
+        var showEmpty = total == 0 && !viewModel.IsBusy;
+        if (EmptyStatePanel is not null)
+            EmptyStatePanel.Visibility = showEmpty ? Visibility.Visible : Visibility.Collapsed;
+        EmptyState.Visibility = showEmpty ? Visibility.Visible : Visibility.Collapsed;
         EmptyState.Text = viewModel.EmptyStateText;
-    }
-
-    private void ConnectionFlyout_Opening(object? sender, object e)
-    {
-        if (sender is not MenuFlyout flyout) return;
-        AdminDialogHelpers.PopulateServerConnectionMenu(
-            flyout,
-            viewModel.Connections,
-            viewModel.SelectedConnection,
-            viewModel.CanEdit,
-            () => viewModel.RefreshAllCommand.ExecuteAsync(null),
-            EditConnectionAsync,
-            RemoveConnectionAsync,
-            serviceName => navigationService.NavigateToAgents(serviceName));
     }
 
     private async void AddConnection_Click(object sender, RoutedEventArgs e) => await EditConnectionAsync(null);

@@ -28,11 +28,100 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <StackPanel Spacing="4">
-            <TextBlock Text="Информационные базы" Style="{StaticResource AdminConsolePageTitleTextBlockStyle}" />
-            <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+        <!-- Calm 2.0 Page Header -->
+        <StackPanel Spacing="6">
+            <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Информационные базы" Style="{StaticResource AdminConsolePageTitleTextBlockStyle}" />
+                    <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button
+                        Command="{Binding CancelRefreshCommand}"
+                        Visibility="{Binding CanCancel, Converter={StaticResource BoolToVisibilityConverter}}"
+                        ToolTipService.ToolTip="Остановить текущее обновление (Esc)"
+                        AutomationProperties.AutomationId="CancelRefreshInfobases"
+                        AutomationProperties.Name="Отменить обновление баз">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ic:FluentIcon Icon="Dismiss" IconSize="Size16" />
+                            <TextBlock Text="Отмена" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        Style="{StaticResource AdminConsoleIconButtonStyle}"
+                        Command="{Binding RefreshCommand}"
+                        ToolTipService.ToolTip="Получить свежие данные для выбранной области (F5)"
+                        AutomationProperties.AutomationId="RefreshInfobases"
+                        AutomationProperties.Name="Обновить информационные базы">
+                        <ic:FluentIcon Icon="ArrowClockwise" IconSize="Size16" />
+                    </Button>
+                    <ToggleButton
+                        x:Name="AutoRefresh"
+                        IsChecked="{Binding IsAutoRefreshEnabled, Mode=TwoWay}"
+                        ToolTipService.ToolTip="Обновлять выбранную область автоматически, пока раздел открыт"
+                        AutomationProperties.Name="Автообновление информационных баз">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ic:FluentIcon Icon="ArrowSync" IconSize="Size16" />
+                            <TextBlock Text="Авто" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <DropDownButton
+                        IsEnabled="{Binding HasSelectedInfobase}"
+                        ToolTipService.ToolTip="Запустить выбранную базу в 1С:Предприятии или Конфигураторе"
+                        AutomationProperties.AutomationId="LaunchInfobaseMenu"
+                        AutomationProperties.Name="Открыть в 1С">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ic:FluentIcon Icon="Play" IconSize="Size16" />
+                            <TextBlock Text="Открыть в 1С" />
+                        </StackPanel>
+                        <DropDownButton.Flyout>
+                            <MenuFlyout>
+                                <MenuFlyoutItem Text="1С:Предприятие (тонкий клиент)" Click="LaunchThinClient_Click" />
+                                <MenuFlyoutItem Text="1С:Предприятие (толстый клиент)" Click="LaunchThickClient_Click" />
+                                <MenuFlyoutItem Text="Конфигуратор" Click="LaunchDesigner_Click" />
+                                <MenuFlyoutSeparator />
+                                <MenuFlyoutItem Text="Копировать строку подключения" Click="CopyConnectionString_Click">
+                                    <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Copy" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                            </MenuFlyout>
+                        </DropDownButton.Flyout>
+                    </DropDownButton>
+                    <Button
+                        Click="AddServer_Click"
+                        IsEnabled="{Binding CanEdit}"
+                        ToolTipService.ToolTip="Подключить ещё один сервер 1С"
+                        AutomationProperties.AutomationId="AddServerConnection"
+                        AutomationProperties.Name="Подключить сервер">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ic:FluentIcon Icon="Server" IconSize="Size16" />
+                            <TextBlock Text="Сервер…" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        Style="{StaticResource AccentButtonStyle}"
+                        Click="Create_Click"
+                        IsEnabled="{Binding CanCreate}"
+                        ToolTipService.ToolTip="{Binding CreationHint}"
+                        AutomationProperties.AutomationId="CreateInfobase"
+                        AutomationProperties.Name="Создать информационную базу">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ic:FluentIcon Icon="Add" IconSize="Size16" />
+                            <TextBlock Text="Создать базу" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
             <InfoBar IsOpen="{Binding HasDiscoveryError}" Message="{Binding DiscoveryError}" Severity="Warning" IsClosable="False" />
         </StackPanel>
+
         <Border
             x:Name="InfobaseWorkspace"
             Grid.Row="1"
@@ -45,423 +134,398 @@
                 HorizontalScrollBarVisibility="Disabled"
                 VerticalScrollBarVisibility="Auto"
                 SizeChanged="WorkspaceScroll_SizeChanged">
-            <Grid x:Name="WorkspaceContentGrid">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" MinHeight="180" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <StackPanel x:Name="WorkspaceHeaderStack" SizeChanged="WorkspaceHeaderStack_SizeChanged">
-                <CommandBar Padding="4,0" HorizontalAlignment="Left" Background="Transparent" DefaultLabelPosition="Right" IsDynamicOverflowEnabled="True">
-                    <AppBarButton Label="Обновить" Command="{Binding RefreshCommand}" ToolTipService.ToolTip="Получить свежие данные для выбранных серверов, кластера и базы (F5)" AutomationProperties.AutomationId="RefreshInfobases">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="ArrowClockwise" IconSize="Size20" /></AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton Label="Отмена" Command="{Binding CancelRefreshCommand}" Visibility="{Binding CanCancel, Converter={StaticResource BoolToVisibilityConverter}}" ToolTipService.ToolTip="Остановить текущее обновление (Esc)" AutomationProperties.AutomationId="CancelRefreshInfobases">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="Dismiss" IconSize="Size20" /></AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton Label="Добавить сервер" Click="AddServer_Click" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="AddServerConnection">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="Add" IconSize="Size20" /></AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton Label="Подключение" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="ServerConnectionMenu">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="Settings" IconSize="Size20" /></AppBarButton.Icon>
-                        <AppBarButton.Flyout>
-                            <MenuFlyout Opening="ConnectionFlyout_Opening" />
-                        </AppBarButton.Flyout>
-                    </AppBarButton>
-                    <AppBarToggleButton x:Name="AutoRefresh" Label="Автообновление" IsChecked="{Binding IsAutoRefreshEnabled, Mode=TwoWay}" ToolTipService.ToolTip="Обновлять выбранную область автоматически, пока раздел открыт. При входе данные обновляются всегда.">
-                        <AppBarToggleButton.Icon><ic:FluentIcon Icon="ArrowSync" IconSize="Size20" /></AppBarToggleButton.Icon>
-                    </AppBarToggleButton>
-                    <AppBarSeparator />
-                    <AppBarButton Label="Создать" Click="Create_Click" IsEnabled="{Binding CanCreate}" ToolTipService.ToolTip="{Binding CreationHint}" AutomationProperties.AutomationId="CreateInfobase">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="Add" IconSize="Size20" /></AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton Label="Открыть в 1С" IsEnabled="{Binding HasSelectedInfobase}" ToolTipService.ToolTip="Запустить выбранную базу в 1С:Предприятии или Конфигураторе" AutomationProperties.AutomationId="LaunchInfobaseMenu">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="Play" IconSize="Size20" /></AppBarButton.Icon>
-                        <AppBarButton.Flyout>
-                            <MenuFlyout>
-                                <MenuFlyoutItem Text="1С:Предприятие (тонкий клиент)" Click="LaunchThinClient_Click" />
-                                <MenuFlyoutItem Text="1С:Предприятие (толстый клиент)" Click="LaunchThickClient_Click" />
-                                <MenuFlyoutItem Text="Конфигуратор" Click="LaunchDesigner_Click" />
-                                <MenuFlyoutSeparator />
-                                <MenuFlyoutItem Text="Копировать строку подключения" Click="CopyConnectionString_Click">
-                                    <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Copy" IconSize="Size16" /></MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                            </MenuFlyout>
-                        </AppBarButton.Flyout>
-                    </AppBarButton>
-                    <AppBarButton Label="Изменить…" Click="EditInfobase_Click" IsEnabled="{Binding CanMutateSelectedInfobase}" ToolTipService.ToolTip="Изменить параметры выбранной базы" AutomationProperties.AutomationId="EditInfobase">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="Edit" IconSize="Size20" /></AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton Label="Сеансы" Click="OpenInfobaseSessions_Click" IsEnabled="{Binding HasSelectedInfobase}" ToolTipService.ToolTip="Открыть сеансы выбранной базы" AutomationProperties.AutomationId="OpenInfobaseSessions">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="People" IconSize="Size20" /></AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton Label="К обновлению…" Click="PrepareUpdate_Click" IsEnabled="{Binding CanMutateSelectedInfobase}" ToolTipService.ToolTip="Подготовить выбранную базу к обновлению" AutomationProperties.AutomationId="PrepareInfobaseUpdate">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="LockClosed" IconSize="Size20" /></AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton Label="Резервная копия…" Click="BackupInfobase_Click" IsEnabled="{Binding HasSelectedInfobase}" ToolTipService.ToolTip="Сделать SQL-бэкап и/или выгрузку .dt через ibcmd" AutomationProperties.AutomationId="BackupInfobase">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="Save" IconSize="Size20" /></AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton Label="Восстановить…" Click="RestoreInfobase_Click" IsEnabled="{Binding HasSelectedInfobase}" ToolTipService.ToolTip="Восстановить базу из .bak, .dump или .dt" AutomationProperties.AutomationId="RestoreInfobase">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="ArrowUndo" IconSize="Size20" /></AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton Label="Удалить…" Click="DropInfobase_Click" IsEnabled="{Binding CanMutateSelectedInfobase}" ToolTipService.ToolTip="Удалить регистрацию выбранной базы (Delete)" AutomationProperties.AutomationId="DropInfobase">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="Delete" IconSize="Size20" /></AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarSeparator />
-                    <AppBarToggleButton
-                        Label="Подробности"
-                        IsChecked="{Binding IsDetailsPaneOpen, Mode=TwoWay}"
-                        IsEnabled="{Binding HasSelectedInfobase}"
-                        ToolTipService.ToolTip="Показать или скрыть панель подробностей выбранной базы (или двойной клик по строке)"
-                        AutomationProperties.AutomationId="InfobasesToggleDetailsButton">
-                        <AppBarToggleButton.Icon><ic:FluentIcon Icon="PanelRight" IconSize="Size20" /></AppBarToggleButton.Icon>
-                    </AppBarToggleButton>
-                    <AppBarButton Label="Колонки" ToolTipService.ToolTip="Выбрать видимые колонки таблицы" AutomationProperties.AutomationId="InfobasesColumnsButton">
-                        <AppBarButton.Icon><ic:FluentIcon Icon="TableSettings" IconSize="Size20" /></AppBarButton.Icon>
-                        <AppBarButton.Flyout>
-                            <MenuFlyout Opening="ColumnsFlyout_Opening" />
-                        </AppBarButton.Flyout>
-                    </AppBarButton>
-                </CommandBar>
-                <InfoBar x:Name="MessageInfoBar" Margin="12,4,12,4" IsOpen="False" Message="{Binding Message}" Severity="{Binding MessageSeverity}" IsClosable="True" Closed="MessageInfoBar_Closed" Visibility="{Binding HasMessage, Converter={StaticResource BoolToVisibilityConverter}}" />
-                <controls:CollapsibleErrorInfoBar
-                    Title="Подключение"
-                    IsOpen="{Binding HasConnectionError}"
-                    Message="{Binding ConnectionErrors}"
-                    Severity="{Binding ConnectionErrorSeverity}"
-                    ItemCount="{Binding ConnectionErrorCount}"
-                    ToggleAutomationId="ToggleInfobaseConnectionErrors"
-                    CopyAutomationId="CopyInfobaseConnectionErrors" />
-                <controls:CollapsibleErrorInfoBar
-                    Title="Версия платформы"
-                    IsOpen="{Binding HasConnectionWarning}"
-                    Message="{Binding ConnectionWarnings}"
-                    Severity="Warning"
-                    ItemCount="{Binding ConnectionWarningCount}"
-                    ToggleAutomationId="ToggleInfobaseConnectionWarnings"
-                    CopyAutomationId="CopyInfobaseConnectionWarnings" />
-                <controls:ServerScopeFilterBar
-                    x:Name="ScopeFilterBar"
-                    ClusterAutomationId="InfobaseClusterFilter"
-                    DataContext="{Binding Scope}"
-                    InfobaseAutomationId="InfobaseFilter"
-                    SearchAutomationId="InfobaseSearch" />
-                </StackPanel>
+                <Grid x:Name="WorkspaceContentGrid">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" MinHeight="180" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
 
-                <Grid Grid.Row="1" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" MinWidth="260" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <Grid>
-                        <tv:TableView
-                            x:Name="InfobasesTable"
-                            AutoGenerateColumns="False"
-                            IsReadOnly="True"
-                            SelectionMode="Single"
-                            SelectionUnit="Row"
-                            CanSortColumns="True"
-                            CanResizeColumns="True"
-                            CanReorderColumns="True"
-                            CanFilterColumns="False"
-                            ShowExportOptions="False"
-                            CornerButtonMode="None"
-                            HeadersVisibility="Columns"
-                            RowMinHeight="36"
-                            RowHeight="36"
-                            GridLinesVisibility="Horizontal"
-                            HeaderGridLinesVisibility="Vertical"
-                            BorderThickness="0"
-                            ItemsSource="{Binding Infobases}"
-                            SelectionChanged="InfobasesTable_SelectionChanged"
-                            RowDoubleTapped="InfobasesTable_RowDoubleTapped"
-                            RowContextFlyoutOpening="InfobasesTable_RowContextFlyoutOpening"
-                            CopyToClipboard="InfobasesTable_CopyToClipboard"
-                            AutomationProperties.AutomationId="InfobasesList">
-                            <tv:TableView.Columns>
-                                <tv:TableViewTemplateColumn Tag="name" Header="Имя базы" CanSort="True" SortMemberPath="NameText" ClipboardContentBinding="{Binding NameText}" Width="230" MinWidth="135">
-                                    <tv:TableViewTemplateColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <Grid Margin="12,0" VerticalAlignment="Center">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="*" />
-                                                </Grid.ColumnDefinitions>
-                                                <ic:FluentIcon
-                                                    Icon="LockClosed"
-                                                    IconSize="Size16"
-                                                    Margin="0,0,6,0"
-                                                    VerticalAlignment="Center"
-                                                    Visibility="{Binding HasKnownLock, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                    Style="{Binding LockIconTone, Converter={StaticResource TableCellToneToStyleConverter}, ConverterParameter=Icon}"
-                                                    ToolTipService.ToolTip="{Binding LockStatusTooltip}" />
-                                                <TextBlock
-                                                    Grid.Column="1"
-                                                    Text="{Binding NameText}"
-                                                    Style="{StaticResource AdminConsoleTableCellStrongTextStyle}"
-                                                    Margin="0"
-                                                    ToolTipService.ToolTip="{Binding NameText}" />
-                                            </Grid>
-                                        </DataTemplate>
-                                    </tv:TableViewTemplateColumn.CellTemplate>
-                                </tv:TableViewTemplateColumn>
-                                <tv:TableViewTextColumn Tag="description" Header="Описание" Binding="{Binding DescriptionText}" SortMemberPath="DescriptionText" Width="*" MinWidth="140" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
-                                <tv:TableViewTemplateColumn Tag="server" Header="Сервер" CanSort="True" SortMemberPath="ServerText" ClipboardContentBinding="{Binding ServerCellText}" Width="210" MinWidth="130">
-                                    <tv:TableViewTemplateColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding ServerCellText}" Style="{StaticResource AdminConsoleTableCellTabularTextStyle}" ToolTipService.ToolTip="{Binding ServerDetails}" />
-                                        </DataTemplate>
-                                    </tv:TableViewTemplateColumn.CellTemplate>
-                                </tv:TableViewTemplateColumn>
-                                <tv:TableViewTextColumn Tag="cluster" Header="Кластер" Binding="{Binding ClusterDisplayText}" SortMemberPath="ClusterDisplayText" Width="175" MinWidth="120" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
-                                <tv:TableViewTextColumn Tag="platform" Header="Платформа" Binding="{Binding PlatformText}" SortMemberPath="PlatformText" Width="124" MinWidth="108" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
-                            </tv:TableView.Columns>
-                            <tv:TableView.RowContextFlyout>
-                                <MenuFlyout>
-                                    <MenuFlyoutItem Text="Подробности базы" Click="OpenDetails_Click">
-                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="PanelRight" IconSize="Size16" /></MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                    <MenuFlyoutSeparator />
-                                    <MenuFlyoutSubItem Text="Открыть в 1С">
-                                        <MenuFlyoutSubItem.Icon><ic:FluentIcon Icon="Play" IconSize="Size16" /></MenuFlyoutSubItem.Icon>
-                                        <MenuFlyoutItem Text="1С:Предприятие (тонкий клиент)" Click="LaunchThinClient_Click" />
-                                        <MenuFlyoutItem Text="1С:Предприятие (толстый клиент)" Click="LaunchThickClient_Click" />
-                                        <MenuFlyoutItem Text="Конфигуратор" Click="LaunchDesigner_Click" />
-                                    </MenuFlyoutSubItem>
-                                    <MenuFlyoutItem Text="Копировать строку подключения" Click="CopyConnectionString_Click">
-                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Copy" IconSize="Size16" /></MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                    <MenuFlyoutSeparator />
-                                    <MenuFlyoutItem x:Name="ContextEditInfobaseItem" Text="Изменить параметры…" Click="EditInfobase_Click">
-                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Edit" IconSize="Size16" /></MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                    <MenuFlyoutItem x:Name="ContextMigrateInfobaseItem" Text="Перенести регистрацию…" Click="MigrateInfobase_Click">
-                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="ArrowSwap" IconSize="Size16" /></MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                    <MenuFlyoutItem Text="Сеансы этой базы" Click="OpenInfobaseSessions_Click">
-                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="People" IconSize="Size16" /></MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                    <MenuFlyoutItem Text="Обновить сведения" Click="RefreshDetails_Click">
-                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="ArrowClockwise" IconSize="Size16" /></MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                    <MenuFlyoutSeparator />
-                                    <MenuFlyoutItem x:Name="ContextPrepareUpdateItem" Text="Подготовить к обновлению…" Click="PrepareUpdate_Click">
-                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="LockClosed" IconSize="Size16" /></MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                    <MenuFlyoutItem Text="Резервная копия…" Click="BackupInfobase_Click">
-                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Save" IconSize="Size16" /></MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                    <MenuFlyoutItem Text="Создать задание бэкапа…" Click="CreateBackupJobForInfobase_Click">
-                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Clock" IconSize="Size16" /></MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                    <MenuFlyoutItem Text="Восстановить из копии…" Click="RestoreInfobase_Click">
-                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="ArrowUndo" IconSize="Size16" /></MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                    <MenuFlyoutItem x:Name="ContextDropInfobaseItem" Text="Удалить регистрацию…" Click="DropInfobase_Click">
-                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Delete" IconSize="Size16" /></MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                    <MenuFlyoutSeparator />
-                                    <MenuFlyoutItem Text="Копировать строку" Click="CopyRow_Click">
-                                        <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Copy" IconSize="Size16" /></MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                </MenuFlyout>
-                            </tv:TableView.RowContextFlyout>
-                        </tv:TableView>
-                        <TextBlock x:Name="EmptyState" TextWrapping="Wrap" MaxWidth="520" Margin="24,48,24,24" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </Grid>
-
-                    <Border
-                        x:Name="DetailsPane"
-                        Grid.Column="1"
-                        Width="390"
-                        BorderThickness="1,0,0,0"
-                        BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-                        Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
-                        Visibility="{Binding ShowDetailsPane, Converter={StaticResource BoolToVisibilityConverter}}"
-                        AutomationProperties.AutomationId="InfobaseDetailsPane">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="*" />
-                            </Grid.RowDefinitions>
-
-                            <Grid Padding="16,12" ColumnSpacing="8" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                    <StackPanel x:Name="WorkspaceHeaderStack" SizeChanged="WorkspaceHeaderStack_SizeChanged">
+                        <!-- Unified Single-Row Scope & Tools Bar -->
+                        <Border Padding="2,0,12,0" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                            <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <StackPanel Spacing="2">
-                                    <TextBlock Text="{Binding SelectedInfobase.NameText}" Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding SelectedInfobase.NameText}" />
-                                    <TextBlock Text="{Binding SelectedInfobase.ClusterText}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+
+                                <controls:ServerScopeFilterBar
+                                    x:Name="ScopeFilterBar"
+                                    ClusterAutomationId="InfobaseClusterFilter"
+                                    DataContext="{Binding Scope}"
+                                    InfobaseAutomationId="InfobaseFilter"
+                                    SearchAutomationId="InfobaseSearch" />
+
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <ToggleButton
+                                        Style="{StaticResource AdminConsoleIconToggleButtonStyle}"
+                                        IsChecked="{Binding IsDetailsPaneOpen, Mode=TwoWay}"
+                                        IsEnabled="{Binding HasSelectedInfobase}"
+                                        ToolTipService.ToolTip="Показать или скрыть панель подробностей выбранной базы (или двойной клик по строке)"
+                                        AutomationProperties.AutomationId="InfobasesToggleDetailsButton"
+                                        AutomationProperties.Name="Панель подробностей базы">
+                                        <ic:FluentIcon Icon="PanelRight" IconSize="Size16" />
+                                    </ToggleButton>
+                                    <Button
+                                        Style="{StaticResource AdminConsoleIconButtonStyle}"
+                                        ToolTipService.ToolTip="Действия с базой, подключения серверов и колонки таблицы"
+                                        AutomationProperties.AutomationId="InfobasesColumnsButton"
+                                        AutomationProperties.Name="Действия, подключения и колонки">
+                                        <ic:FluentIcon Icon="MoreHorizontal" IconSize="Size16" />
+                                        <Button.Flyout>
+                                            <MenuFlyout Opening="MoreActionsFlyout_Opening">
+                                                <MenuFlyoutItem Text="Подготовить к обновлению…" Click="PrepareUpdate_Click" IsEnabled="{Binding CanMutateSelectedInfobase}" AutomationProperties.AutomationId="PrepareInfobaseUpdate">
+                                                    <MenuFlyoutItem.Icon><ic:FluentIcon Icon="LockClosed" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutItem Text="Резервная копия…" Click="BackupInfobase_Click" IsEnabled="{Binding HasSelectedInfobase}" AutomationProperties.AutomationId="BackupInfobase">
+                                                    <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Save" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutItem Text="Восстановить из копии…" Click="RestoreInfobase_Click" IsEnabled="{Binding HasSelectedInfobase}" AutomationProperties.AutomationId="RestoreInfobase">
+                                                    <MenuFlyoutItem.Icon><ic:FluentIcon Icon="ArrowUndo" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutItem Text="Изменить параметры…" Click="EditInfobase_Click" IsEnabled="{Binding CanMutateSelectedInfobase}" AutomationProperties.AutomationId="EditInfobase">
+                                                    <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Edit" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutItem Text="Сеансы базы" Click="OpenInfobaseSessions_Click" IsEnabled="{Binding HasSelectedInfobase}" AutomationProperties.AutomationId="OpenInfobaseSessions">
+                                                    <MenuFlyoutItem.Icon><ic:FluentIcon Icon="People" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutItem Text="Удалить регистрацию…" Click="DropInfobase_Click" IsEnabled="{Binding CanMutateSelectedInfobase}" AutomationProperties.AutomationId="DropInfobase">
+                                                    <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Delete" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutSeparator />
+                                                <MenuFlyoutSubItem x:Name="ServerConnectionsSubMenu" Text="Подключения серверов" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="ServerConnectionMenu">
+                                                    <MenuFlyoutSubItem.Icon><ic:FluentIcon Icon="Server" IconSize="Size16" /></MenuFlyoutSubItem.Icon>
+                                                </MenuFlyoutSubItem>
+                                                <MenuFlyoutSubItem x:Name="ColumnsSubMenu" Text="Колонки таблицы">
+                                                    <MenuFlyoutSubItem.Icon><ic:FluentIcon Icon="Grid" IconSize="Size16" /></MenuFlyoutSubItem.Icon>
+                                                </MenuFlyoutSubItem>
+                                            </MenuFlyout>
+                                        </Button.Flyout>
+                                    </Button>
                                 </StackPanel>
-                                <Button Grid.Column="1" Click="RefreshDetails_Click" ToolTipService.ToolTip="Обновить сведения (rac infobase info)" AutomationProperties.Name="Обновить сведения базы" Style="{StaticResource AdminConsoleIconButtonStyle}" Padding="6">
-                                    <ic:FluentIcon Icon="ArrowClockwise" IconSize="Size16" />
-                                </Button>
-                                <Button Grid.Column="2" Click="CloseDetails_Click" ToolTipService.ToolTip="Скрыть панель деталей (Esc)" AutomationProperties.Name="Скрыть панель деталей" Style="{StaticResource AdminConsoleIconButtonStyle}" Padding="6">
-                                    <ic:FluentIcon Icon="Dismiss" IconSize="Size16" />
-                                </Button>
                             </Grid>
+                        </Border>
 
-                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" AutomationProperties.AutomationId="InfobaseDetailsScrollViewer">
-                                <StackPanel Padding="16,12,16,16" Spacing="12">
-                                    <ProgressRing IsActive="{Binding IsLoadingDetails}" Visibility="{Binding IsLoadingDetails, Converter={StaticResource BoolToVisibilityConverter}}" HorizontalAlignment="Center" Margin="0,12" Width="28" Height="28" />
+                        <InfoBar x:Name="MessageInfoBar" Margin="12,6,12,2" IsOpen="False" Message="{Binding Message}" Severity="{Binding MessageSeverity}" IsClosable="True" Closed="MessageInfoBar_Closed" Visibility="{Binding HasMessage, Converter={StaticResource BoolToVisibilityConverter}}" />
+                        <controls:CollapsibleErrorInfoBar
+                            Title="Подключение"
+                            IsOpen="{Binding HasConnectionError}"
+                            Message="{Binding ConnectionErrors}"
+                            Severity="{Binding ConnectionErrorSeverity}"
+                            ItemCount="{Binding ConnectionErrorCount}"
+                            ToggleAutomationId="ToggleInfobaseConnectionErrors"
+                            CopyAutomationId="CopyInfobaseConnectionErrors" />
+                        <controls:CollapsibleErrorInfoBar
+                            Title="Версия платформы"
+                            IsOpen="{Binding HasConnectionWarning}"
+                            Message="{Binding ConnectionWarnings}"
+                            Severity="Warning"
+                            ItemCount="{Binding ConnectionWarningCount}"
+                            ToggleAutomationId="ToggleInfobaseConnectionWarnings"
+                            CopyAutomationId="CopyInfobaseConnectionWarnings" />
+                    </StackPanel>
 
-                                    <InfoBar IsOpen="{Binding HasMutationBlockedHint}" Message="{Binding MutationBlockedHint}" Severity="Warning" IsClosable="False" />
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MinWidth="260" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
 
-                                    <StackPanel Spacing="8" Visibility="{Binding HasDetailsError, Converter={StaticResource BoolToVisibilityConverter}}">
-                                        <InfoBar IsOpen="{Binding HasDetailsError}" Message="{Binding DetailsError}" Severity="Warning" IsClosable="False" Title="Сведения ИБ" />
-                                        <Button Content="Указать администратора ИБ…" Click="PromptInfobaseAuth_Click" AutomationProperties.AutomationId="InfobaseAuthButton" />
-                                    </StackPanel>
+                        <Grid>
+                            <tv:TableView
+                                x:Name="InfobasesTable"
+                                AutoGenerateColumns="False"
+                                IsReadOnly="True"
+                                SelectionMode="Single"
+                                SelectionUnit="Row"
+                                CanSortColumns="True"
+                                CanResizeColumns="True"
+                                CanReorderColumns="True"
+                                CanFilterColumns="False"
+                                ShowExportOptions="False"
+                                CornerButtonMode="None"
+                                HeadersVisibility="Columns"
+                                RowMinHeight="40"
+                                RowHeight="40"
+                                GridLinesVisibility="Horizontal"
+                                HeaderGridLinesVisibility="Vertical"
+                                BorderThickness="0"
+                                ItemsSource="{Binding Infobases}"
+                                SelectionChanged="InfobasesTable_SelectionChanged"
+                                RowDoubleTapped="InfobasesTable_RowDoubleTapped"
+                                RowContextFlyoutOpening="InfobasesTable_RowContextFlyoutOpening"
+                                CopyToClipboard="InfobasesTable_CopyToClipboard"
+                                AutomationProperties.AutomationId="InfobasesList">
+                                <tv:TableView.Columns>
+                                    <tv:TableViewTemplateColumn Tag="name" Header="Имя базы" CanSort="True" SortMemberPath="NameText" ClipboardContentBinding="{Binding NameText}" Width="230" MinWidth="135">
+                                        <tv:TableViewTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="12,0" VerticalAlignment="Center">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <ic:FluentIcon
+                                                        Icon="LockClosed"
+                                                        IconSize="Size16"
+                                                        Margin="0,0,6,0"
+                                                        VerticalAlignment="Center"
+                                                        Visibility="{Binding HasKnownLock, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                        Style="{Binding LockIconTone, Converter={StaticResource TableCellToneToStyleConverter}, ConverterParameter=Icon}"
+                                                        ToolTipService.ToolTip="{Binding LockStatusTooltip}" />
+                                                    <TextBlock
+                                                        Grid.Column="1"
+                                                        Text="{Binding NameText}"
+                                                        Style="{StaticResource AdminConsoleTableCellStrongTextStyle}"
+                                                        Margin="0"
+                                                        ToolTipService.ToolTip="{Binding NameText}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </tv:TableViewTemplateColumn.CellTemplate>
+                                    </tv:TableViewTemplateColumn>
+                                    <tv:TableViewTextColumn Tag="description" Header="Описание" Binding="{Binding DescriptionText}" SortMemberPath="DescriptionText" Width="*" MinWidth="140" ElementStyle="{StaticResource AdminConsoleTableCellTextStyle}" />
+                                    <tv:TableViewTemplateColumn Tag="server" Header="Сервер" CanSort="True" SortMemberPath="ServerText" ClipboardContentBinding="{Binding ServerCellText}" Width="210" MinWidth="130">
+                                        <tv:TableViewTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding ServerCellText}" Style="{StaticResource AdminConsoleTableCellTabularTextStyle}" ToolTipService.ToolTip="{Binding ServerDetails}" />
+                                            </DataTemplate>
+                                        </tv:TableViewTemplateColumn.CellTemplate>
+                                    </tv:TableViewTemplateColumn>
+                                    <tv:TableViewTextColumn Tag="cluster" Header="Кластер" Binding="{Binding ClusterDisplayText}" SortMemberPath="ClusterDisplayText" Width="175" MinWidth="120" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
+                                    <tv:TableViewTextColumn Tag="platform" Header="Платформа" Binding="{Binding PlatformText}" SortMemberPath="PlatformText" Width="124" MinWidth="108" ElementStyle="{StaticResource AdminConsoleTableCellTabularTextStyle}" />
+                                </tv:TableView.Columns>
+                                <tv:TableView.RowContextFlyout>
+                                    <MenuFlyout>
+                                        <MenuFlyoutItem Text="Подробности базы" Click="OpenDetails_Click">
+                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="PanelRight" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutSeparator />
+                                        <MenuFlyoutSubItem Text="Открыть в 1С">
+                                            <MenuFlyoutSubItem.Icon><ic:FluentIcon Icon="Play" IconSize="Size16" /></MenuFlyoutSubItem.Icon>
+                                            <MenuFlyoutItem Text="1С:Предприятие (тонкий клиент)" Click="LaunchThinClient_Click" />
+                                            <MenuFlyoutItem Text="1С:Предприятие (толстый клиент)" Click="LaunchThickClient_Click" />
+                                            <MenuFlyoutItem Text="Конфигуратор" Click="LaunchDesigner_Click" />
+                                        </MenuFlyoutSubItem>
+                                        <MenuFlyoutItem Text="Копировать строку подключения" Click="CopyConnectionString_Click">
+                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Copy" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutSeparator />
+                                        <MenuFlyoutItem x:Name="ContextEditInfobaseItem" Text="Изменить параметры…" Click="EditInfobase_Click">
+                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Edit" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem x:Name="ContextMigrateInfobaseItem" Text="Перенести регистрацию…" Click="MigrateInfobase_Click">
+                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="ArrowSwap" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem Text="Сеансы этой базы" Click="OpenInfobaseSessions_Click">
+                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="People" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem Text="Обновить сведения" Click="RefreshDetails_Click">
+                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="ArrowClockwise" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutSeparator />
+                                        <MenuFlyoutItem x:Name="ContextPrepareUpdateItem" Text="Подготовить к обновлению…" Click="PrepareUpdate_Click">
+                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="LockClosed" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem Text="Резервная копия…" Click="BackupInfobase_Click">
+                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Save" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem Text="Создать задание бэкапа…" Click="CreateBackupJobForInfobase_Click">
+                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Clock" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem Text="Восстановить из копии…" Click="RestoreInfobase_Click">
+                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="ArrowUndo" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem x:Name="ContextDropInfobaseItem" Text="Удалить регистрацию…" Click="DropInfobase_Click">
+                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Delete" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutSeparator />
+                                        <MenuFlyoutItem Text="Копировать строку" Click="CopyRow_Click">
+                                            <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Copy" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                    </MenuFlyout>
+                                </tv:TableView.RowContextFlyout>
+                            </tv:TableView>
 
-                                    <StackPanel Spacing="8">
-                                        <Button x:Name="DetailsPrepareUpdateButton" HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" Click="PrepareUpdate_Click" IsEnabled="{Binding CanMutateSelectedInfobase}" AutomationProperties.AutomationId="DetailsPrepareInfobaseUpdate" AutomationProperties.Name="Подготовить к обновлению">
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <ic:FluentIcon Icon="LockClosed" IconSize="Size16" />
-                                                <TextBlock Text="Подготовить к обновлению…" />
-                                            </StackPanel>
-                                        </Button>
-                                        <Grid ColumnSpacing="8">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <Button HorizontalAlignment="Stretch" Click="BackupInfobase_Click" AutomationProperties.AutomationId="DetailsBackupInfobase" AutomationProperties.Name="Резервная копия">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <ic:FluentIcon Icon="Save" IconSize="Size16" />
-                                                    <TextBlock Text="Резервная копия…" TextTrimming="CharacterEllipsis" />
-                                                </StackPanel>
-                                            </Button>
-                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="RestoreInfobase_Click" AutomationProperties.AutomationId="DetailsRestoreInfobase" AutomationProperties.Name="Восстановить">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <ic:FluentIcon Icon="ArrowUndo" IconSize="Size16" />
-                                                    <TextBlock Text="Восстановить…" TextTrimming="CharacterEllipsis" />
-                                                </StackPanel>
-                                            </Button>
-                                        </Grid>
-                                        <Grid ColumnSpacing="8">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <DropDownButton HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" AutomationProperties.AutomationId="DetailsLaunchInfobase" AutomationProperties.Name="Открыть в 1С">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <ic:FluentIcon Icon="Play" IconSize="Size16" />
-                                                    <TextBlock Text="Открыть в 1С" />
-                                                </StackPanel>
-                                                <DropDownButton.Flyout>
-                                                    <MenuFlyout Placement="Bottom">
-                                                        <MenuFlyoutItem Text="1С:Предприятие (тонкий клиент)" Click="LaunchThinClient_Click" />
-                                                        <MenuFlyoutItem Text="1С:Предприятие (толстый клиент)" Click="LaunchThickClient_Click" />
-                                                        <MenuFlyoutItem Text="Конфигуратор" Click="LaunchDesigner_Click" />
-                                                    </MenuFlyout>
-                                                </DropDownButton.Flyout>
-                                            </DropDownButton>
-                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="CopyConnectionString_Click" ToolTipService.ToolTip="Копировать строку подключения (Srvr/Ref)" AutomationProperties.AutomationId="DetailsCopyConnectionString" AutomationProperties.Name="Копировать строку подключения Srvr/Ref">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <ic:FluentIcon Icon="Copy" IconSize="Size16" />
-                                                    <TextBlock Text="Строка Srvr/Ref" TextTrimming="CharacterEllipsis" />
-                                                </StackPanel>
-                                            </Button>
-                                        </Grid>
-                                        <Grid ColumnSpacing="8">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <Button HorizontalAlignment="Stretch" Click="EditInfobase_Click" IsEnabled="{Binding CanMutateSelectedInfobase}" AutomationProperties.AutomationId="DetailsEditInfobase" AutomationProperties.Name="Изменить параметры базы">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <ic:FluentIcon Icon="Edit" IconSize="Size16" />
-                                                    <TextBlock Text="Изменить…" />
-                                                </StackPanel>
-                                            </Button>
-                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="MigrateInfobase_Click" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="DetailsMigrateInfobase" AutomationProperties.Name="Перенести базу">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <ic:FluentIcon Icon="ArrowSwap" IconSize="Size16" />
-                                                    <TextBlock Text="Перенести…" />
-                                                </StackPanel>
-                                            </Button>
-                                        </Grid>
-                                        <Grid ColumnSpacing="8">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <Button HorizontalAlignment="Stretch" Click="OpenInfobaseSessions_Click" AutomationProperties.Name="Сеансы базы">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <ic:FluentIcon Icon="People" IconSize="Size16" />
-                                                    <TextBlock Text="Сеансы базы" />
-                                                </StackPanel>
-                                            </Button>
-                                            <Button Grid.Column="1" HorizontalAlignment="Stretch" Click="DropInfobase_Click" IsEnabled="{Binding CanMutateSelectedInfobase}" AutomationProperties.Name="Удалить базу">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <ic:FluentIcon Icon="Delete" IconSize="Size16" />
-                                                    <TextBlock Text="Удалить…" />
-                                                </StackPanel>
-                                            </Button>
-                                        </Grid>
-                                    </StackPanel>
-
-                                    <StackPanel Spacing="10" Visibility="{Binding HasLoadedDetails, Converter={StaticResource BoolToVisibilityConverter}}">
-                                        <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
-                                            <StackPanel Spacing="8">
-                                                <TextBlock Text="Блокировки" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                                <ToggleSwitch x:Name="SessionsDenyToggle" Header="Блокировать начало сеансов" OffContent="Разрешены" OnContent="Заблокированы" IsEnabled="{Binding CanMutateSelectedInfobase}" Toggled="SessionsDenyToggle_Toggled" />
-                                                <ToggleSwitch x:Name="ScheduledJobsDenyToggle" Header="Блокировать регламентные задания" OffContent="Выполняются" OnContent="Заблокированы" IsEnabled="{Binding CanMutateSelectedInfobase}" Toggled="ScheduledJobsDenyToggle_Toggled" />
-                                                <Expander Header="Параметры блокировки" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8">
-                                                    <StackPanel Spacing="8">
-                                                        <TextBox x:Name="LockPermissionCodeBox" Header="Код разрешения" PlaceholderText="Не задан" />
-                                                        <TextBox x:Name="LockMessageBox" Header="Сообщение" TextWrapping="Wrap" />
-                                                        <TextBox x:Name="LockParameterBox" Header="Параметр блокировки" />
-                                                        <TextBox x:Name="LockFromBox" Header="Начало (ГГГГ-ММ-ДДTЧЧ:ММ:СС)" PlaceholderText="Пусто - без начала" />
-                                                        <TextBox x:Name="LockToBox" Header="Конец (ГГГГ-ММ-ДДTЧЧ:ММ:СС)" PlaceholderText="Пусто - без конца" />
-                                                        <Button Content="Применить параметры" Click="ApplyLockParameters_Click" IsEnabled="{Binding CanMutateSelectedInfobase}" />
-                                                    </StackPanel>
-                                                </Expander>
-                                            </StackPanel>
-                                        </Border>
-
-                                        <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
-                                            <StackPanel Spacing="8">
-                                                <TextBlock Text="Параметры базы данных" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                                <StackPanel Spacing="1"><TextBlock Text="СУБД" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.DbmsText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                                <StackPanel Spacing="1"><TextBlock Text="Сервер БД" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.DbServerText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                                <StackPanel Spacing="1"><TextBlock Text="Имя БД" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.DbNameText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                                <StackPanel Spacing="1"><TextBlock Text="Пользователь БД" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.DbUserText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                                <StackPanel Spacing="1"><TextBlock Text="Описание" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.DescriptionText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                                <StackPanel Spacing="1"><TextBlock Text="Смещение дат" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.DateOffsetText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
-                                                <StackPanel Spacing="1"><TextBlock Text="Язык (локализация)" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.LocaleText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                            </StackPanel>
-                                        </Border>
-
-                                        <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
-                                            <StackPanel Spacing="8">
-                                                <TextBlock Text="Безопасность и ограничения" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                                <StackPanel Spacing="1"><TextBlock Text="Уровень безопасности" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.SecurityLevelText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                                <StackPanel Spacing="1"><TextBlock Text="Выдача лицензий" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.LicenseDistributionText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                                <StackPanel Spacing="1"><TextBlock Text="Код разрешения" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.PermissionCodeText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                                <StackPanel Spacing="1"><TextBlock Text="Период блокировки" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.DeniedPeriodText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
-                                                <StackPanel Spacing="1"><TextBlock Text="Сообщение блокировки" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.DeniedMessageText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
-                                                <StackPanel Spacing="1"><TextBlock Text="UUID базы" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.UuidText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" FontFamily="Consolas" FontSize="12" /></StackPanel>
-                                            </StackPanel>
-                                        </Border>
-                                    </StackPanel>
-                                </StackPanel>
-                            </ScrollViewer>
+                            <StackPanel
+                                x:Name="EmptyStatePanel"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Spacing="10"
+                                Margin="24,48,24,24"
+                                MaxWidth="520"
+                                Visibility="Collapsed">
+                                <Image Width="64" Height="64" HorizontalAlignment="Center" Stretch="Uniform" Source="ms-appx:///Assets/StatusHero-Ok.png" />
+                                <TextBlock x:Name="EmptyState" TextWrapping="Wrap" TextAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
                         </Grid>
-                    </Border>
-                </Grid>
 
-                <Grid x:Name="WorkspaceFooter" Grid.Row="2" Padding="16,10" ColumnSpacing="12" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding ListSummary}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
-                    <ProgressRing Grid.Column="1" IsActive="{Binding IsUpdating}" Width="16" Height="16" />
+                        <!-- Calm 2.0 Details Inspector -->
+                        <Border
+                            x:Name="DetailsPane"
+                            Grid.Column="1"
+                            Width="356"
+                            BorderThickness="1,0,0,0"
+                            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                            Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                            Visibility="{Binding ShowDetailsPane, Converter={StaticResource BoolToVisibilityConverter}}"
+                            AutomationProperties.AutomationId="InfobaseDetailsPane">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <Grid Padding="16,12" ColumnSpacing="8" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="{Binding SelectedInfobase.NameText}" Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding SelectedInfobase.NameText}" />
+                                        <TextBlock Text="{Binding SelectedInfobase.ClusterText}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Click="RefreshDetails_Click" ToolTipService.ToolTip="Обновить сведения о базе" AutomationProperties.Name="Обновить сведения базы" Style="{StaticResource AdminConsoleIconButtonStyle}" Padding="6">
+                                        <ic:FluentIcon Icon="ArrowClockwise" IconSize="Size16" />
+                                    </Button>
+                                    <Button Grid.Column="2" Click="CloseDetails_Click" ToolTipService.ToolTip="Скрыть панель деталей (Esc)" AutomationProperties.Name="Скрыть панель деталей" Style="{StaticResource AdminConsoleIconButtonStyle}" Padding="6">
+                                        <ic:FluentIcon Icon="Dismiss" IconSize="Size16" />
+                                    </Button>
+                                </Grid>
+
+                                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" AutomationProperties.AutomationId="InfobaseDetailsScrollViewer">
+                                    <StackPanel Padding="16,12,16,16" Spacing="12">
+                                        <ProgressRing IsActive="{Binding IsLoadingDetails}" Visibility="{Binding IsLoadingDetails, Converter={StaticResource BoolToVisibilityConverter}}" HorizontalAlignment="Center" Margin="0,12" Width="28" Height="28" />
+
+                                        <InfoBar IsOpen="{Binding HasMutationBlockedHint}" Message="{Binding MutationBlockedHint}" Severity="Warning" IsClosable="False" />
+
+                                        <StackPanel Spacing="8" Visibility="{Binding HasDetailsError, Converter={StaticResource BoolToVisibilityConverter}}">
+                                            <InfoBar IsOpen="{Binding HasDetailsError}" Message="{Binding DetailsError}" Severity="Warning" IsClosable="False" Title="Сведения ИБ" />
+                                            <Button Content="Указать администратора ИБ…" Click="PromptInfobaseAuth_Click" AutomationProperties.AutomationId="InfobaseAuthButton" />
+                                        </StackPanel>
+
+                                        <!-- Focused 2.0 action strip: 1 Accent + 2 frequent + More -->
+                                        <StackPanel Spacing="8">
+                                            <Button x:Name="DetailsPrepareUpdateButton" HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" Click="PrepareUpdate_Click" IsEnabled="{Binding CanMutateSelectedInfobase}" AutomationProperties.AutomationId="DetailsPrepareInfobaseUpdate" AutomationProperties.Name="Подготовить к обновлению">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <ic:FluentIcon Icon="LockClosed" IconSize="Size16" />
+                                                    <TextBlock Text="Подготовить к обновлению…" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Grid ColumnSpacing="6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Button HorizontalAlignment="Stretch" Click="BackupInfobase_Click" AutomationProperties.AutomationId="DetailsBackupInfobase" AutomationProperties.Name="Резервная копия">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <ic:FluentIcon Icon="Save" IconSize="Size16" />
+                                                        <TextBlock Text="Копия…" TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <DropDownButton Grid.Column="1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" AutomationProperties.AutomationId="DetailsLaunchInfobase" AutomationProperties.Name="Открыть в 1С">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <ic:FluentIcon Icon="Play" IconSize="Size16" />
+                                                        <TextBlock Text="Открыть" />
+                                                    </StackPanel>
+                                                    <DropDownButton.Flyout>
+                                                        <MenuFlyout Placement="Bottom">
+                                                            <MenuFlyoutItem Text="1С:Предприятие (тонкий клиент)" Click="LaunchThinClient_Click" />
+                                                            <MenuFlyoutItem Text="1С:Предприятие (толстый клиент)" Click="LaunchThickClient_Click" />
+                                                            <MenuFlyoutItem Text="Конфигуратор" Click="LaunchDesigner_Click" />
+                                                        </MenuFlyout>
+                                                    </DropDownButton.Flyout>
+                                                </DropDownButton>
+                                                <Button Grid.Column="2" Style="{StaticResource AdminConsoleIconButtonStyle}" ToolTipService.ToolTip="Другие действия с базой" AutomationProperties.Name="Другие действия с базой">
+                                                    <ic:FluentIcon Icon="MoreHorizontal" IconSize="Size16" />
+                                                    <Button.Flyout>
+                                                        <MenuFlyout>
+                                                            <MenuFlyoutItem Text="Восстановить из копии…" Click="RestoreInfobase_Click" AutomationProperties.AutomationId="DetailsRestoreInfobase">
+                                                                <MenuFlyoutItem.Icon><ic:FluentIcon Icon="ArrowUndo" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                            </MenuFlyoutItem>
+                                                            <MenuFlyoutItem Text="Сеансы базы" Click="OpenInfobaseSessions_Click">
+                                                                <MenuFlyoutItem.Icon><ic:FluentIcon Icon="People" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                            </MenuFlyoutItem>
+                                                            <MenuFlyoutItem Text="Копировать строку Srvr/Ref" Click="CopyConnectionString_Click" AutomationProperties.AutomationId="DetailsCopyConnectionString">
+                                                                <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Copy" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                            </MenuFlyoutItem>
+                                                            <MenuFlyoutSeparator />
+                                                            <MenuFlyoutItem Text="Изменить параметры…" Click="EditInfobase_Click" IsEnabled="{Binding CanMutateSelectedInfobase}" AutomationProperties.AutomationId="DetailsEditInfobase">
+                                                                <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Edit" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                            </MenuFlyoutItem>
+                                                            <MenuFlyoutItem Text="Перенести регистрацию…" Click="MigrateInfobase_Click" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="DetailsMigrateInfobase">
+                                                                <MenuFlyoutItem.Icon><ic:FluentIcon Icon="ArrowSwap" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                            </MenuFlyoutItem>
+                                                            <MenuFlyoutSeparator />
+                                                            <MenuFlyoutItem Text="Удалить регистрацию…" Click="DropInfobase_Click" IsEnabled="{Binding CanMutateSelectedInfobase}">
+                                                                <MenuFlyoutItem.Icon><ic:FluentIcon Icon="Delete" IconSize="Size16" /></MenuFlyoutItem.Icon>
+                                                            </MenuFlyoutItem>
+                                                        </MenuFlyout>
+                                                    </Button.Flyout>
+                                                </Button>
+                                            </Grid>
+                                        </StackPanel>
+
+                                        <StackPanel Spacing="10" Visibility="{Binding HasLoadedDetails, Converter={StaticResource BoolToVisibilityConverter}}">
+                                            <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
+                                                <StackPanel Spacing="8">
+                                                    <TextBlock Text="Блокировки" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                                    <ToggleSwitch x:Name="SessionsDenyToggle" Header="Блокировать начало сеансов" OffContent="Разрешены" OnContent="Заблокированы" IsEnabled="{Binding CanMutateSelectedInfobase}" Toggled="SessionsDenyToggle_Toggled" />
+                                                    <ToggleSwitch x:Name="ScheduledJobsDenyToggle" Header="Блокировать регламентные задания" OffContent="Выполняются" OnContent="Заблокированы" IsEnabled="{Binding CanMutateSelectedInfobase}" Toggled="ScheduledJobsDenyToggle_Toggled" />
+                                                    <Expander Header="Параметры блокировки" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8">
+                                                        <StackPanel Spacing="8">
+                                                            <TextBox x:Name="LockPermissionCodeBox" Header="Код разрешения" PlaceholderText="Не задан" />
+                                                            <TextBox x:Name="LockMessageBox" Header="Сообщение" TextWrapping="Wrap" />
+                                                            <TextBox x:Name="LockParameterBox" Header="Параметр блокировки" />
+                                                            <TextBox x:Name="LockFromBox" Header="Начало (ГГГГ-ММ-ДДTЧЧ:ММ:СС)" PlaceholderText="Пусто - без начала" />
+                                                            <TextBox x:Name="LockToBox" Header="Конец (ГГГГ-ММ-ДДTЧЧ:ММ:СС)" PlaceholderText="Пусто - без конца" />
+                                                            <Button Content="Применить параметры" Click="ApplyLockParameters_Click" IsEnabled="{Binding CanMutateSelectedInfobase}" />
+                                                        </StackPanel>
+                                                    </Expander>
+                                                </StackPanel>
+                                            </Border>
+
+                                            <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
+                                                <StackPanel Spacing="8">
+                                                    <TextBlock Text="База данных" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                                    <StackPanel Spacing="1"><TextBlock Text="СУБД" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.DbmsText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                                    <StackPanel Spacing="1"><TextBlock Text="Сервер БД" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.DbServerText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                                    <StackPanel Spacing="1"><TextBlock Text="Имя БД" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.DbNameText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                                    <StackPanel Spacing="1"><TextBlock Text="Описание" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.DescriptionText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                                </StackPanel>
+                                            </Border>
+
+                                            <Expander Header="Технические подробности" IsExpanded="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="10">
+                                                <StackPanel Spacing="8">
+                                                    <StackPanel Spacing="1"><TextBlock Text="Пользователь БД" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.DbUserText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                                    <StackPanel Spacing="1"><TextBlock Text="Смещение дат" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.DateOffsetText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
+                                                    <StackPanel Spacing="1"><TextBlock Text="Язык (локализация)" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.LocaleText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                                    <StackPanel Spacing="1"><TextBlock Text="Уровень безопасности" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.SecurityLevelText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                                    <StackPanel Spacing="1"><TextBlock Text="Выдача лицензий" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.LicenseDistributionText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                                    <StackPanel Spacing="1"><TextBlock Text="Код разрешения" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.PermissionCodeText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                                    <StackPanel Spacing="1"><TextBlock Text="Период блокировки" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.DeniedPeriodText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" Typography.NumeralAlignment="Tabular" /></StackPanel>
+                                                    <StackPanel Spacing="1"><TextBlock Text="Сообщение блокировки" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.DeniedMessageText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" /></StackPanel>
+                                                    <StackPanel Spacing="1"><TextBlock Text="UUID базы" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" /><TextBlock Text="{Binding SelectedInfobaseDetails.UuidText}" Style="{StaticResource AdminConsoleDetailValueTextBlockStyle}" FontFamily="Consolas" FontSize="12" /></StackPanel>
+                                                </StackPanel>
+                                            </Expander>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <Grid x:Name="WorkspaceFooter" Grid.Row="2" Padding="16,10" ColumnSpacing="12" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding ListSummary}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
+                        <ProgressRing Grid.Column="1" IsActive="{Binding IsUpdating}" Width="16" Height="16" />
+                    </Grid>
                 </Grid>
-            </Grid>
             </ScrollViewer>
         </Border>
     </Grid>

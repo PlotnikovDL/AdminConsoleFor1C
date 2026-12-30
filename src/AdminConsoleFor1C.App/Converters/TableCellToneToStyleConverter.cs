@@ -32,6 +32,28 @@ public sealed class TableCellToneToStyleConverter : IValueConverter
                 _ => "AdminConsoleSummaryMetricValueTextBlockStyle"
             };
         }
+        else if (string.Equals(mode, "PillBorder", StringComparison.OrdinalIgnoreCase))
+        {
+            key = tone switch
+            {
+                TableCellTone.Critical => "AdminConsoleStatusPillCriticalBorderStyle",
+                TableCellTone.Attention => "AdminConsoleStatusPillAttentionBorderStyle",
+                TableCellTone.Success => "AdminConsoleStatusPillSuccessBorderStyle",
+                TableCellTone.Accent => "AdminConsoleStatusPillAccentBorderStyle",
+                _ => "AdminConsoleStatusPillNeutralBorderStyle"
+            };
+        }
+        else if (string.Equals(mode, "PillText", StringComparison.OrdinalIgnoreCase))
+        {
+            key = tone switch
+            {
+                TableCellTone.Critical => "AdminConsoleStatusPillCriticalTextStyle",
+                TableCellTone.Attention => "AdminConsoleStatusPillAttentionTextStyle",
+                TableCellTone.Success => "AdminConsoleStatusPillSuccessTextStyle",
+                TableCellTone.Accent => "AdminConsoleStatusPillAccentTextStyle",
+                _ => "AdminConsoleStatusPillNeutralTextStyle"
+            };
+        }
         else if (string.Equals(mode, "Right", StringComparison.OrdinalIgnoreCase))
         {
             key = tone switch

@@ -6,22 +6,23 @@
     HorizontalAlignment="Stretch">
     <Grid
         x:Name="FiltersGrid"
-        Margin="16,8,16,16"
+        Margin="10,8,10,8"
         HorizontalAlignment="Left"
-        ColumnSpacing="16"
+        ColumnSpacing="8"
         MaxWidth="1320"
-        RowSpacing="12">
+        RowSpacing="8">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="2*" />
+            <ColumnDefinition Width="1.6*" />
         </Grid.ColumnDefinitions>
         <ComboBox
             x:Name="ServerFilter"
             HorizontalAlignment="Stretch"
             AutomationProperties.AutomationId="ServerFilter"
-            Header="Сервер"
+            AutomationProperties.Name="Сервер 1С"
+            ToolTipService.ToolTip="Фильтр по серверу 1С"
             IsEnabled="{Binding CanEditScope}"
             ItemTemplate="{StaticResource ServerScopeFilterTemplate}"
             ItemsSource="{Binding ConnectionFilters}"
@@ -30,7 +31,8 @@
             x:Name="ClusterFilter"
             Grid.Column="1"
             HorizontalAlignment="Stretch"
-            Header="Кластер"
+            AutomationProperties.Name="Кластер"
+            ToolTipService.ToolTip="Фильтр по кластеру"
             IsEnabled="{Binding CanEditScope}"
             ItemTemplate="{StaticResource ServerDataScopeFilterTemplate}"
             ItemsSource="{Binding Clusters}"
@@ -39,7 +41,8 @@
             x:Name="InfobaseFilter"
             Grid.Column="2"
             HorizontalAlignment="Stretch"
-            Header="База"
+            AutomationProperties.Name="Информационная база"
+            ToolTipService.ToolTip="Фильтр по информационной базе"
             IsEnabled="{Binding CanEditScope}"
             ItemTemplate="{StaticResource ServerDataScopeFilterTemplate}"
             ItemsSource="{Binding InfobaseFilters}"
@@ -47,7 +50,7 @@
         <TextBox
             x:Name="SearchFilter"
             Grid.Column="3"
-            Header="Поиск"
+            AutomationProperties.Name="Поиск"
             PlaceholderText="{Binding SearchPlaceholder}"
             Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
             ToolTipService.ToolTip="Быстрый переход к поиску - Ctrl+F, очистка - Esc" />

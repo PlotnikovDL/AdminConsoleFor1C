@@ -15,6 +15,7 @@ internal static class Program
 {
     private static readonly Dictionary<string, string> SectionAutomationIds = new(StringComparer.OrdinalIgnoreCase)
     {
+        ["overview"] = "OverviewNavigationItem",
         ["agents"] = "AgentsNavigationItem",
         ["processes"] = "ProcessesNavigationItem",
         ["clusters"] = "ClustersNavigationItem",
@@ -27,6 +28,7 @@ internal static class Program
 
     private static readonly Dictionary<string, string> SectionDisplayNames = new(StringComparer.OrdinalIgnoreCase)
     {
+        ["overview"] = "Обзор",
         ["agents"] = "Службы",
         ["processes"] = "Процессы",
         ["clusters"] = "Кластеры",

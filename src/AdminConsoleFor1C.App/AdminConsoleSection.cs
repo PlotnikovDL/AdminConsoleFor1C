@@ -2,6 +2,7 @@ namespace AdminConsoleFor1C.App;
 
 public enum AdminConsoleSection
 {
+    Overview,
     Agents,
     Processes,
     Infobases,

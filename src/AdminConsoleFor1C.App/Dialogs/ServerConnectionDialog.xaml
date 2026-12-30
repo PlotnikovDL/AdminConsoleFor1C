@@ -26,26 +26,13 @@
             Margin="0,0,-12,0"
             IsTabStop="False"
             VerticalScrollBarVisibility="Auto">
-            <StackPanel Padding="0,0,12,0" Spacing="10">
+            <StackPanel Padding="0,0,12,0" Spacing="12">
                 <TextBlock
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="Укажите адрес сервера в сети или VPN. Служба 1С на этом компьютере не требуется."
+                    Text="Укажите адрес сервера в сети или VPN. Локальная служба 1С на этом ПК не требуется."
                     TextWrapping="Wrap" />
 
-                <StackPanel Spacing="4">
-                    <ComboBox
-                        HorizontalAlignment="Stretch"
-                        AutomationProperties.AutomationId="ConnectionRasMode"
-                        Header="Режим подключения RAS"
-                        ItemsSource="{Binding RasModes}"
-                        SelectedItem="{Binding SelectedRasMode, Mode=TwoWay}" />
-                    <TextBlock
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Style="{StaticResource CaptionTextBlockStyle}"
-                        Text="{Binding ModeDescription}"
-                        TextWrapping="Wrap" />
-                </StackPanel>
-
+                <!-- Level 1: Core connection details -->
                 <Grid ColumnSpacing="12">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -86,37 +73,6 @@
                 </Grid>
 
                 <StackPanel Spacing="4">
-                    <Grid ColumnSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBox
-                            AutomationProperties.AutomationId="ConnectionPlatform"
-                            Header="Каталог bin платформы на этом компьютере"
-                            PlaceholderText="C:\Program Files\1cv8\8.3.27.2170\bin"
-                            Text="{Binding PlatformDirectory, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                        <Button
-                            Grid.Column="1"
-                            VerticalAlignment="Bottom"
-                            AutomationProperties.AutomationId="BrowsePlatformDirectory"
-                            Click="BrowsePlatform_Click"
-                            Content="Обзор…" />
-                    </Grid>
-                    <TextBlock
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Style="{StaticResource CaptionTextBlockStyle}"
-                        Text="{Binding PlatformDirectoryHint}"
-                        TextWrapping="Wrap" />
-                    <TextBlock
-                        Foreground="{ThemeResource SystemFillColorCautionBrush}"
-                        Style="{StaticResource CaptionTextBlockStyle}"
-                        Text="{Binding DiscoveryMessage}"
-                        TextWrapping="Wrap"
-                        Visibility="{Binding HasDiscoveryMessage, Converter={StaticResource BoolToVisibilityConverter}}" />
-                </StackPanel>
-
-                <StackPanel Spacing="4">
                     <Grid ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -136,69 +92,108 @@
                     <CheckBox
                         MinHeight="28"
                         AutomationProperties.AutomationId="RememberClusterPassword"
-                        Content="Запомнить пароль"
+                        Content="Запомнить пароль (шифруется средствами Windows)"
                         IsChecked="{Binding RememberClusterPassword, Mode=TwoWay}" />
                     <TextBlock
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         Style="{StaticResource CaptionTextBlockStyle}"
-                        Text="Если администраторы в кластере не заданы, оставьте поля пустыми. Сохранённый пароль шифруется средствами Windows для текущего пользователя и хранится отдельно от server-connections.json. Без флажка пароль действует только до закрытия приложения."
+                        Text="Если администраторы кластера не заданы, оставьте поля пустыми."
                         TextWrapping="Wrap" />
+                    <TextBlock
+                        Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="{Binding DiscoveryMessage}"
+                        TextWrapping="Wrap"
+                        Visibility="{Binding HasDiscoveryMessage, Converter={StaticResource BoolToVisibilityConverter}}" />
                 </StackPanel>
 
+                <!-- Level 2: Unified Advanced options (RAS mode, bin path, local preset, infobase admin) -->
                 <Expander
-                    x:Name="InfobaseCredentialsExpander"
+                    x:Name="AdvancedConnectionExpander"
                     HorizontalAlignment="Stretch"
                     HorizontalContentAlignment="Stretch"
-                    Header="Администратор информационной базы (необязательно)">
-                    <StackPanel Spacing="6">
-                        <Grid ColumnSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox
-                                AutomationProperties.AutomationId="ConnectionInfobaseUser"
-                                Header="Администратор ИБ"
-                                PlaceholderText="Имя администратора ИБ"
-                                Text="{Binding InfobaseUser, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                            <PasswordBox
-                                x:Name="InfobasePassword"
-                                Grid.Column="1"
-                                AutomationProperties.AutomationId="ConnectionInfobasePassword"
-                                Header="Пароль администратора ИБ" />
-                        </Grid>
-                        <CheckBox
-                            MinHeight="28"
-                            AutomationProperties.AutomationId="RememberInfobasePassword"
-                            Content="Запомнить пароль"
-                            IsChecked="{Binding RememberInfobasePassword, Mode=TwoWay}" />
-                        <TextBlock
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Style="{StaticResource CaptionTextBlockStyle}"
-                            Text="Используется для операций на уровне информационной базы. При включённом сохранении шифруется средствами Windows отдельно от настроек."
-                            TextWrapping="Wrap" />
-                    </StackPanel>
-                </Expander>
+                    Header="Дополнительные параметры (RAS, bin, ИБ)">
+                    <StackPanel Spacing="12">
+                        <StackPanel Spacing="4">
+                            <ComboBox
+                                HorizontalAlignment="Stretch"
+                                AutomationProperties.AutomationId="ConnectionRasMode"
+                                Header="Режим подключения RAS"
+                                ItemsSource="{Binding RasModes}"
+                                SelectedItem="{Binding SelectedRasMode, Mode=TwoWay}" />
+                            <TextBlock
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Text="{Binding ModeDescription}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
 
-                <Expander
-                    HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Stretch"
-                    Header="Заполнить из локальной службы">
-                    <ComboBox
-                        HorizontalAlignment="Stretch"
-                        AutomationProperties.AutomationId="ConnectionLocalAgent"
-                        ItemsSource="{Binding LocalAgents}"
-                        PlaceholderText="Выберите службу, если она есть"
-                        SelectedItem="{Binding LocalAgent, Mode=TwoWay}">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Spacing="2">
-                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock FontSize="12" Opacity="0.75" Text="{Binding Details}" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
+                        <StackPanel Spacing="4">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                    AutomationProperties.AutomationId="ConnectionPlatform"
+                                    Header="Каталог bin платформы на этом компьютере"
+                                    PlaceholderText="C:\Program Files\1cv8\8.3.27.2170\bin"
+                                    Text="{Binding PlatformDirectory, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <Button
+                                    Grid.Column="1"
+                                    VerticalAlignment="Bottom"
+                                    AutomationProperties.AutomationId="BrowsePlatformDirectory"
+                                    Click="BrowsePlatform_Click"
+                                    Content="Обзор…" />
+                            </Grid>
+                            <TextBlock
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Text="{Binding PlatformDirectoryHint}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <ComboBox
+                            HorizontalAlignment="Stretch"
+                            Header="Заполнить из локальной службы"
+                            AutomationProperties.AutomationId="ConnectionLocalAgent"
+                            ItemsSource="{Binding LocalAgents}"
+                            PlaceholderText="Выберите службу, если она есть"
+                            SelectedItem="{Binding LocalAgent, Mode=TwoWay}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock FontSize="12" Opacity="0.75" Text="{Binding Details}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+
+                        <StackPanel Spacing="6">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                    AutomationProperties.AutomationId="ConnectionInfobaseUser"
+                                    Header="Администратор ИБ (необязательно)"
+                                    PlaceholderText="Имя администратора ИБ"
+                                    Text="{Binding InfobaseUser, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <PasswordBox
+                                    x:Name="InfobasePassword"
+                                    Grid.Column="1"
+                                    AutomationProperties.AutomationId="ConnectionInfobasePassword"
+                                    Header="Пароль администратора ИБ" />
+                            </Grid>
+                            <CheckBox
+                                MinHeight="28"
+                                AutomationProperties.AutomationId="RememberInfobasePassword"
+                                Content="Запомнить пароль администратора ИБ"
+                                IsChecked="{Binding RememberInfobasePassword, Mode=TwoWay}" />
+                        </StackPanel>
+                    </StackPanel>
                 </Expander>
             </StackPanel>
         </ScrollViewer>

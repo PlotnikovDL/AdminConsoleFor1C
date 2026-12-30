@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using System.Runtime.InteropServices;
+using AdminConsoleFor1C.App.ViewModels;
 using AdminConsoleFor1C.App.Views;
 using AdminConsoleFor1C.Application.Services;
 using AdminConsoleFor1C.Core.Settings;
@@ -14,10 +16,12 @@ namespace AdminConsoleFor1C.App;
 /// <summary>
 /// The application window that hosts the administration shell.
 /// </summary>
-public sealed partial class MainWindow : Window
+public sealed partial class MainWindow : Window, IDisposable
 {
     private readonly IAppSettingsStore settingsStore = App.Services.GetRequiredService<IAppSettingsStore>();
     private readonly AppNavigationService navigationService = App.Services.GetRequiredService<AppNavigationService>();
+    private readonly OverviewPageViewModel overviewViewModel = App.Services.GetRequiredService<OverviewPageViewModel>();
+    private readonly WindowStatusIconUpdater statusIconUpdater = new();
     private WindowBounds? lastRestoredBounds;
     private bool lastIsMaximized;
     private bool isRestoringPlacement;
@@ -32,16 +36,28 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
 
-        AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
+        statusIconUpdater.Apply(this, AppTitleBar, overviewViewModel.HealthLevel);
 
         ApplyTheme(settingsStore.Current.Theme);
         RestoreWindowPlacement(settingsStore.Current.WindowPlacement);
 
         settingsStore.SettingsChanged += SettingsStore_SettingsChanged;
+        overviewViewModel.PropertyChanged += OverviewViewModel_PropertyChanged;
         AppWindow.Changed += AppWindow_Changed;
         Closed += MainWindow_Closed;
 
         RootFrame.Navigate(typeof(ShellPage));
+    }
+
+    private void OverviewViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is not (null or "" or nameof(OverviewPageViewModel.HealthLevel)))
+            return;
+
+        if (DispatcherQueue is { } dispatcher && !dispatcher.HasThreadAccess)
+            dispatcher.TryEnqueue(() => statusIconUpdater.Apply(this, AppTitleBar, overviewViewModel.HealthLevel));
+        else
+            statusIconUpdater.Apply(this, AppTitleBar, overviewViewModel.HealthLevel);
     }
 
     private void RootGrid_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
@@ -76,6 +92,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is NotImplementedException or COMException)
         {
+            App.Logger.Warning("MainWindow", $"TitleBar theme customization unsupported: {ex.Message}");
         }
     }
 
@@ -126,10 +143,15 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    public void Dispose()
+        => statusIconUpdater.Dispose();
+
     private void MainWindow_Closed(object sender, WindowEventArgs args)
     {
         settingsStore.SettingsChanged -= SettingsStore_SettingsChanged;
+        overviewViewModel.PropertyChanged -= OverviewViewModel_PropertyChanged;
         AppWindow.Changed -= AppWindow_Changed;
+        Dispose();
 
         try
         {
@@ -146,7 +168,7 @@ public sealed partial class MainWindow : Window
 
             var lastTag = AdminConsoleSections.IsAvailable(navigationService.CurrentSection)
                 ? AdminConsoleSections.ToTag(navigationService.CurrentSection)
-                : AdminConsoleSections.AgentsTag;
+                : AdminConsoleSections.OverviewTag;
 
             settingsStore.Update(s => s with
             {
@@ -171,8 +193,9 @@ public sealed partial class MainWindow : Window
                 if (dpi >= 48) return dpi / 96.0;
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            App.Logger.Warning("MainWindow", $"Failed to query window DPI: {ex.Message}");
         }
         return 1.0;
     }
@@ -190,8 +213,9 @@ public sealed partial class MainWindow : Window
                     areas.Add(new WindowBounds(w.X, w.Y, w.Width, w.Height));
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            App.Logger.Warning("MainWindow", $"Failed to enumerate display areas: {ex.Message}");
         }
 
         WindowBounds primary;

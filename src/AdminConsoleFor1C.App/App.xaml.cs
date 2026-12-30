@@ -252,6 +252,7 @@ public partial class App : Microsoft.UI.Xaml.Application
             sp.GetRequiredService<OneCLicenseInventoryReader>(),
             sp.GetRequiredService<ServerConnectionRegistry>(),
             sp.GetRequiredService<IOneCLocalLicenseInventory>()));
+        services.AddSingleton<OverviewPageViewModel>();
         services.AddTransient<AgentsPageViewModel>();
         services.AddTransient<ProcessesPageViewModel>();
         services.AddTransient<SettingsPageViewModel>();

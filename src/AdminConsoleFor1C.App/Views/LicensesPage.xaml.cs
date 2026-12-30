@@ -29,10 +29,7 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
     private bool syncingAvailableSelection;
     private bool syncingTab;
     private int activationGeneration;
-    private int? summaryColumns;
-    private bool? summaryCompact;
-    private int? filterMode;
-    private int? availableFilterMode;
+    private bool? stackedTopBar;
 
     public LicensesPage()
     {
@@ -57,7 +54,7 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
             SyncTabSelectorFromViewModel();
             SyncMessageInfoBar();
             SyncPoolFilterInfoBar();
-            UpdateResponsiveLayout(SummaryHost.ActualWidth);
+            UpdateResponsiveLayout(LicensesWorkspace.ActualWidth);
             SyncTableSelectionFromViewModel();
             SyncAvailableTableSelectionFromViewModel();
             UpdateEmptyState();
@@ -145,11 +142,14 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
         finally { syncingTab = false; }
     }
 
-    private void ControlsHost_SizeChanged(object sender, SizeChangedEventArgs e)
+    private void LicensesWorkspace_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         UpdateResponsiveLayout(e.NewSize.Width);
         UpdateWorkspaceHeight();
     }
+
+    private void ClearSecondaryFilters_Click(object sender, RoutedEventArgs e)
+        => viewModel.ClearActiveSecondaryFilters();
 
     private void WorkspaceScroll_SizeChanged(object sender, SizeChangedEventArgs e)
         => UpdateWorkspaceHeight();
@@ -172,139 +172,37 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
 
     private void UpdateResponsiveLayout(double containerWidth)
     {
-        if (SummaryGrid is null || FiltersGrid is null || AvailableSummaryGrid is null || AvailableFiltersGrid is null || containerWidth <= 0) return;
-        var width = Math.Max(0, Math.Min(1320, containerWidth - 32));
-        SummaryGrid.Width = width;
-        FiltersGrid.Width = width;
-        AvailableSummaryGrid.Width = width;
-        AvailableFiltersGrid.Width = width;
+        if (containerWidth <= 0) return;
 
         var desiredPaneWidth = containerWidth < 860
             ? Math.Max(280d, Math.Min(320d, Math.Floor(containerWidth * 0.44)))
-            : 360d;
+            : 352d;
         if (DetailsPane is not null && Math.Abs(DetailsPane.Width - desiredPaneWidth) >= 1d)
             DetailsPane.Width = desiredPaneWidth;
         if (AvailableDetailsPane is not null && Math.Abs(AvailableDetailsPane.Width - desiredPaneWidth) >= 1d)
             AvailableDetailsPane.Width = desiredPaneWidth;
 
-        var cols = width < 480 ? 2 : width < 680 ? 3 : 6;
-        var compact = width < 860;
-        Border[] occupiedCards = [SummaryCardTotal, SummaryCardClient, SummaryCardServer, SummaryCardSoft, SummaryCardHasp, SummaryCardIssued];
-        Border[] availableCards = [AvailCardTotal, AvailCardOccupied, AvailCardRemaining, AvailCardSoft, AvailCardHasp, AvailCardAttention];
-
-        if (summaryCompact != compact)
+        var shouldStack = containerWidth < 960;
+        if (stackedTopBar != shouldStack && WorkspaceToolsBar is not null)
         {
-            summaryCompact = compact;
-            var spacing = compact ? 6d : 10d;
-            var padding = compact ? new Thickness(8, 6, 8, 6) : new Thickness(12, 8, 12, 8);
-            SummaryGrid.ColumnSpacing = spacing;
-            AvailableSummaryGrid.ColumnSpacing = spacing;
-            foreach (var card in occupiedCards) card.Padding = padding;
-            foreach (var card in availableCards) card.Padding = padding;
-        }
-        if (summaryColumns != cols)
-        {
-            summaryColumns = cols;
-            ApplySummaryCardLayout(SummaryGrid, occupiedCards, cols);
-            ApplySummaryCardLayout(AvailableSummaryGrid, availableCards, cols);
-        }
-
-        // Available tab filters: 0 = 3 cols (wide), 1 = 2 rows (2 + 1), 2 = 1 col (narrow)
-        var availMode = width < 520 ? 2 : width < 760 ? 1 : 0;
-        if (availableFilterMode != availMode)
-        {
-            availableFilterMode = availMode;
-            AvailableFiltersGrid.ColumnDefinitions.Clear();
-            AvailableFiltersGrid.RowDefinitions.Clear();
-            if (availMode == 0)
+            stackedTopBar = shouldStack;
+            if (shouldStack)
             {
-                AvailableFiltersGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.2, GridUnitType.Star) });
-                AvailableFiltersGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.0, GridUnitType.Star) });
-                AvailableFiltersGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2.4, GridUnitType.Star) });
-                AvailableFiltersGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                Place(AvailableSourceFilter, 0, 0, 1);
-                Place(AvailableTypeFilter, 0, 1, 1);
-                Place(AvailableSearchBox, 0, 2, 1);
-            }
-            else if (availMode == 1)
-            {
-                AvailableFiltersGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                AvailableFiltersGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                AvailableFiltersGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                AvailableFiltersGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                Place(AvailableSourceFilter, 0, 0, 1);
-                Place(AvailableTypeFilter, 0, 1, 1);
-                Place(AvailableSearchBox, 1, 0, 2);
+                Grid.SetRow(WorkspaceToolsBar, 1);
+                Grid.SetColumn(WorkspaceToolsBar, 0);
+                Grid.SetColumnSpan(WorkspaceToolsBar, 2);
+                WorkspaceToolsBar.Margin = new Thickness(4, 0, 0, 4);
+                WorkspaceToolsBar.HorizontalAlignment = HorizontalAlignment.Left;
             }
             else
             {
-                AvailableFiltersGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                FrameworkElement[] items = [AvailableSourceFilter, AvailableTypeFilter, AvailableSearchBox];
-                for (var i = 0; i < items.Length; i++)
-                {
-                    AvailableFiltersGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                    Place(items[i], i, 0, 1);
-                }
+                Grid.SetRow(WorkspaceToolsBar, 0);
+                Grid.SetColumn(WorkspaceToolsBar, 1);
+                Grid.SetColumnSpan(WorkspaceToolsBar, 1);
+                WorkspaceToolsBar.Margin = new Thickness(0);
+                WorkspaceToolsBar.HorizontalAlignment = HorizontalAlignment.Right;
             }
         }
-
-        // Occupied tab filters: 0 = 5 cols (wide), 1 = 2 rows (3 + 2), 2 = 1 col (narrow)
-        var mode = width < 580 ? 2 : width < 900 ? 1 : 0;
-        if (filterMode != mode)
-        {
-            filterMode = mode;
-            FiltersGrid.ColumnDefinitions.Clear();
-            FiltersGrid.RowDefinitions.Clear();
-            if (mode == 0)
-            {
-                double[] weights = [0.95, 0.95, 0.85, 1.05, 2.2];
-                foreach (var w in weights)
-                    FiltersGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w, GridUnitType.Star) });
-                FiltersGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                FrameworkElement[] items = [ServerFilter, ClusterFilter, CategoryFilter, TypeFilter, SearchBox];
-                for (var i = 0; i < items.Length; i++)
-                    Place(items[i], 0, i, 1);
-            }
-            else if (mode == 1)
-            {
-                for (var i = 0; i < 6; i++)
-                    FiltersGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                FiltersGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                FiltersGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                Place(ServerFilter, 0, 0, 2);
-                Place(ClusterFilter, 0, 2, 2);
-                Place(CategoryFilter, 0, 4, 2);
-                Place(TypeFilter, 1, 0, 2);
-                Place(SearchBox, 1, 2, 4);
-            }
-            else
-            {
-                FiltersGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                FrameworkElement[] items = [ServerFilter, ClusterFilter, CategoryFilter, TypeFilter, SearchBox];
-                for (var i = 0; i < items.Length; i++)
-                {
-                    FiltersGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                    Place(items[i], i, 0, 1);
-                }
-            }
-        }
-    }
-
-    private static void ApplySummaryCardLayout(Grid grid, Border[] cards, int cols)
-    {
-        grid.RowDefinitions.Clear();
-        for (var r = 0; r < 6 / cols; r++)
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var span = 6 / cols;
-        for (var i = 0; i < cards.Length; i++)
-            Place(cards[i], i / cols, (i % cols) * span, span);
-    }
-
-    private static void Place(FrameworkElement element, int row, int column, int columnSpan)
-    {
-        Grid.SetRow(element, row);
-        Grid.SetColumn(element, column);
-        Grid.SetColumnSpan(element, columnSpan);
     }
 
     private void ViewModel_LicensesRebuilding(object? sender, EventArgs e) => syncingSelection = true;
@@ -494,6 +392,8 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
         if (EmptyState is not null)
         {
             var visible = viewModel.Licenses.Count == 0 && !viewModel.IsBusy;
+            if (EmptyStatePanel is not null)
+                EmptyStatePanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             EmptyState.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             if (visible)
                 EmptyState.Text = viewModel.EmptyStateText;
@@ -502,6 +402,8 @@ public sealed partial class LicensesPage : Page, ISectionShortcutHandler
         if (AvailableEmptyState is not null)
         {
             var visible = viewModel.AvailableLicenses.Count == 0 && !viewModel.IsBusy;
+            if (AvailableEmptyStatePanel is not null)
+                AvailableEmptyStatePanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             AvailableEmptyState.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             if (visible)
                 AvailableEmptyState.Text = viewModel.AvailableEmptyStateText;

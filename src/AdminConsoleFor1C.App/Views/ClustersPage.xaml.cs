@@ -28,7 +28,7 @@ public sealed partial class ClustersPage : Page, ISectionShortcutHandler
     private bool isPageActive;
     private bool syncingSelection;
     private int activationGeneration;
-    private int? filterColumns;
+    private bool? stackedTopBar;
     private bool? parametersSingleColumn;
 
     public ClustersPage()
@@ -124,71 +124,61 @@ public sealed partial class ClustersPage : Page, ISectionShortcutHandler
 
     private void UpdateFilterLayout(double containerWidth)
     {
-        if (FiltersGrid is null || containerWidth <= 0) return;
-        var width = Math.Max(0, Math.Min(920, containerWidth - 32));
-        FiltersGrid.Width = width;
-        var columns = width < 600 ? 1 : 2;
-        if (filterColumns != columns)
+        if (WorkspaceToolsBar is null || containerWidth <= 0) return;
+
+        var shouldStack = containerWidth < 860;
+        if (stackedTopBar != shouldStack)
         {
-            filterColumns = columns;
-            FiltersGrid.RowDefinitions.Clear();
-            FiltersGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            if (columns == 1)
+            stackedTopBar = shouldStack;
+            if (shouldStack)
             {
-                FiltersGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                FiltersGrid.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star);
-                Grid.SetRow(ServerFilter, 0);
-                Grid.SetColumn(ServerFilter, 0);
-                Grid.SetColumnSpan(ServerFilter, 2);
-                Grid.SetRow(SearchBox, 1);
-                Grid.SetColumn(SearchBox, 0);
-                Grid.SetColumnSpan(SearchBox, 2);
+                Grid.SetRow(WorkspaceToolsBar, 1);
+                Grid.SetColumn(WorkspaceToolsBar, 0);
+                Grid.SetColumnSpan(WorkspaceToolsBar, 2);
+                WorkspaceToolsBar.HorizontalAlignment = HorizontalAlignment.Left;
             }
             else
             {
-                FiltersGrid.ColumnDefinitions[1].Width = new GridLength(1.6, GridUnitType.Star);
-                Grid.SetRow(ServerFilter, 0);
-                Grid.SetColumn(ServerFilter, 0);
-                Grid.SetColumnSpan(ServerFilter, 1);
-                Grid.SetRow(SearchBox, 0);
-                Grid.SetColumn(SearchBox, 1);
-                Grid.SetColumnSpan(SearchBox, 1);
+                Grid.SetRow(WorkspaceToolsBar, 0);
+                Grid.SetColumn(WorkspaceToolsBar, 1);
+                Grid.SetColumnSpan(WorkspaceToolsBar, 1);
+                WorkspaceToolsBar.HorizontalAlignment = HorizontalAlignment.Right;
             }
         }
 
-        if (ParametersGrid is not null)
+        if (ParametersHostStack is not null && ParametersGrid is not null && TechnicalParamsGrid is not null)
         {
             var paramsWidth = Math.Max(0, Math.Min(1120, containerWidth - 16));
-            ParametersGrid.Width = paramsWidth;
-            var singleColumn = paramsWidth < 640;
+            ParametersHostStack.Width = paramsWidth;
+            var singleColumn = paramsWidth < 680;
             if (parametersSingleColumn != singleColumn)
             {
                 parametersSingleColumn = singleColumn;
-                ParametersGrid.RowDefinitions.Clear();
-                ParametersGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                ParametersGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                FrameworkElement[] cards = [ParamsMainCard, ParamsBalanceCard, ParamsMemoryCard, ParamsHealthCard];
-                if (singleColumn)
-                {
-                    ParametersGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                    ParametersGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                    for (var i = 0; i < cards.Length; i++)
-                    {
-                        Grid.SetRow(cards[i], i);
-                        Grid.SetColumn(cards[i], 0);
-                        Grid.SetColumnSpan(cards[i], 2);
-                    }
-                }
-                else
-                {
-                    for (var i = 0; i < cards.Length; i++)
-                    {
-                        Grid.SetRow(cards[i], i / 2);
-                        Grid.SetColumn(cards[i], i % 2);
-                        Grid.SetColumnSpan(cards[i], 1);
-                    }
-                }
+                ArrangeTwoCards(ParametersGrid, ParamsMainCard, ParamsBalanceCard, singleColumn);
+                ArrangeTwoCards(TechnicalParamsGrid, ParamsMemoryCard, ParamsHealthCard, singleColumn);
             }
+        }
+    }
+
+    private static void ArrangeTwoCards(Grid grid, FrameworkElement first, FrameworkElement second, bool singleColumn)
+    {
+        if (singleColumn)
+        {
+            Grid.SetRow(first, 0);
+            Grid.SetColumn(first, 0);
+            Grid.SetColumnSpan(first, 2);
+            Grid.SetRow(second, 1);
+            Grid.SetColumn(second, 0);
+            Grid.SetColumnSpan(second, 2);
+        }
+        else
+        {
+            Grid.SetRow(first, 0);
+            Grid.SetColumn(first, 0);
+            Grid.SetColumnSpan(first, 1);
+            Grid.SetRow(second, 0);
+            Grid.SetColumn(second, 1);
+            Grid.SetColumnSpan(second, 1);
         }
     }
 
@@ -375,10 +365,11 @@ public sealed partial class ClustersPage : Page, ISectionShortcutHandler
         DetailsRow.Height = hasSelected ? new GridLength(2.2, GridUnitType.Star) : new GridLength(0);
         DetailsRow.MinHeight = hasSelected ? 200 : 0;
 
-        EmptyState.Visibility = viewModel.Clusters.Count == 0 && !viewModel.IsBusy
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        if (EmptyState.Visibility == Visibility.Visible)
+        var showEmpty = viewModel.Clusters.Count == 0 && !viewModel.IsBusy;
+        if (EmptyStatePanel is not null)
+            EmptyStatePanel.Visibility = showEmpty ? Visibility.Visible : Visibility.Collapsed;
+        EmptyState.Visibility = showEmpty ? Visibility.Visible : Visibility.Collapsed;
+        if (showEmpty)
             EmptyState.Text = viewModel.EmptyStateText;
 
         UpdateSubTableEmptyStates();

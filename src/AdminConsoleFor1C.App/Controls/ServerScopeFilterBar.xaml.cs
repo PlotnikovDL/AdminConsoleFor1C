@@ -83,13 +83,13 @@ public sealed partial class ServerScopeFilterBar : UserControl
     private void UpdateLayout(double containerWidth)
     {
         if (FiltersGrid is null || containerWidth <= 0) return;
-        var width = Math.Max(0, Math.Min(1320, containerWidth - 32));
+        var width = Math.Max(0, Math.Min(1320, containerWidth - 20));
         FiltersGrid.Width = width;
-        var columns = width < 600 ? 1 : width < 1000 ? 2 : 4;
+        var columns = width < 560 ? 1 : width < 900 ? 2 : 4;
         if (filterColumns == columns) return;
         filterColumns = columns;
         FiltersGrid.ColumnDefinitions[3].Width = columns == 4
-            ? new GridLength(2, GridUnitType.Star)
+            ? new GridLength(1.6, GridUnitType.Star)
             : new GridLength(1, GridUnitType.Star);
         FiltersGrid.RowDefinitions.Clear();
         for (var i = 0; i < 4 / columns; i++)

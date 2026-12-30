@@ -11,10 +11,10 @@
     Closing="Dialog_Closing"
     Style="{StaticResource DefaultContentDialogStyle}">
     <ContentDialog.Resources>
-        <x:Double x:Key="ContentDialogMaxWidth">800</x:Double>
+        <x:Double x:Key="ContentDialogMaxWidth">680</x:Double>
     </ContentDialog.Resources>
     <ScrollViewer x:Name="FormScroll" VerticalScrollBarVisibility="Auto">
-        <StackPanel x:Name="DialogBody" Spacing="14" Padding="0,0,12,0">
+        <StackPanel x:Name="DialogBody" Spacing="12" Padding="0,0,12,0">
             <TextBlock
                 x:Name="SourceSubtitle"
                 Style="{StaticResource CaptionTextBlockStyle}"
@@ -23,7 +23,8 @@
                 IsTextSelectionEnabled="True" />
 
             <TextBlock
-                Text="Создаёт регистрацию существующей базы данных в выбранном кластере без флага создания БД (--create-database не передаётся). Данные в СУБД не изменяются."
+                Text="Регистрирует существующую базу данных в выбранном кластере без изменения данных в СУБД."
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 TextWrapping="Wrap" />
 
             <InfoBar
@@ -46,19 +47,10 @@
                         HorizontalAlignment="Stretch"
                         AutomationProperties.AutomationId="MigrateInfobaseTarget" />
 
-                    <TextBlock
-                        Text="Показаны только подключённые работающие серверы без предупреждения о расхождении 4-й цифры версии платформы."
-                        Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
-
                     <TextBox
                         x:Name="NameBox"
                         Header="Имя информационной базы в целевом кластере"
                         AutomationProperties.AutomationId="MigrateInfobaseName" />
-
-                    <TextBox
-                        x:Name="DescriptionBox"
-                        Header="Описание"
-                        TextWrapping="Wrap" />
 
                     <Grid ColumnSpacing="14">
                         <Grid.ColumnDefinitions>
@@ -91,15 +83,16 @@
                             x:Name="DatabasePasswordBox"
                             Grid.Column="1"
                             Header="Пароль пользователя СУБД"
+                            PlaceholderText="Введите пароль СУБД (rac его не возвращает)"
                             AutomationProperties.AutomationId="MigrateInfobaseDbPassword" />
                     </Grid>
 
-                    <TextBlock
-                        Text="Утилита rac не возвращает текущий пароль пользователя СУБД. Введите пароль заново (или оставьте пустым, если используется вход без пароля)."
-                        Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
-
-                    <Expander Header="Дополнительные параметры" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <Expander Header="Дополнительные параметры (описание, язык, лицензии и защита)" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                         <StackPanel Spacing="12">
+                            <TextBox
+                                x:Name="DescriptionBox"
+                                Header="Описание"
+                                TextWrapping="Wrap" />
                             <Grid ColumnSpacing="14">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="2*" />
@@ -125,7 +118,7 @@
                         AutomationProperties.AutomationId="MigrateInfobaseDropSource" />
                     <TextBlock
                         x:Name="DropSourceNote"
-                        Text="Исходная регистрация будет удалена только после успешного создания на целевом сервере. База данных в СУБД сохранится."
+                        Text="Исходная регистрация удаляется только после успешного создания в целевом кластере, база в СУБД сохраняется."
                         Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
                 </StackPanel>
             </ContentControl>

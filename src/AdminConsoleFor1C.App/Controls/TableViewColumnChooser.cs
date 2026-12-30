@@ -73,11 +73,22 @@ internal static class TableViewColumnChooser
         IReadOnlySet<string> defaultVisibleKeys)
     {
         ArgumentNullException.ThrowIfNull(flyout);
+        PopulateItems(flyout.Items, table, settingsStore, tableKey, defaultVisibleKeys);
+    }
+
+    public static void PopulateItems(
+        IList<MenuFlyoutItemBase> items,
+        TableView table,
+        IAppSettingsStore settingsStore,
+        string tableKey,
+        IReadOnlySet<string> defaultVisibleKeys)
+    {
+        ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(settingsStore);
         ArgumentNullException.ThrowIfNull(defaultVisibleKeys);
 
-        flyout.Items.Clear();
+        items.Clear();
 
         var taggedColumns = table.Columns
             .Select(static c => (Column: c, Key: GetColumnKey(c)))
@@ -113,10 +124,10 @@ internal static class TableViewColumnChooser
                 capturedColumn.Visibility = nextVisible ? Visibility.Visible : Visibility.Collapsed;
                 PersistCurrentVisibility(table, settingsStore, tableKey, defaultVisibleKeys);
             };
-            flyout.Items.Add(item);
+            items.Add(item);
         }
 
-        flyout.Items.Add(new MenuFlyoutSeparator());
+        items.Add(new MenuFlyoutSeparator());
 
         var isDefault = visibleKeys.SetEquals(defaultVisibleKeys)
             && !(settingsStore.Current.TableVisibleColumns?.ContainsKey(tableKey) == true);
@@ -135,7 +146,7 @@ internal static class TableViewColumnChooser
             }
             PersistCurrentVisibility(table, settingsStore, tableKey, defaultVisibleKeys);
         };
-        flyout.Items.Add(resetItem);
+        items.Add(resetItem);
     }
 
     private static void PersistCurrentVisibility(

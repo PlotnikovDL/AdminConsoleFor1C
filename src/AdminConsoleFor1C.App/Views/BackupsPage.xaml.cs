@@ -28,10 +28,7 @@ public sealed partial class BackupsPage : Page, ISectionShortcutHandler
     private readonly HashSet<string> defaultBasesColumns;
     private readonly HashSet<string> defaultHistoryColumns;
     private BackupNavigationRequest? pendingNavigation;
-    private string? lastToolbarTabTag;
-    private int? kpiColumns;
-    private bool? kpiCompact;
-    private int? filterLayoutMode;
+    private bool? stackedTopBar;
     private bool isPageActive;
     private bool syncingSelection;
     private bool dialogOpen;
@@ -44,7 +41,6 @@ public sealed partial class BackupsPage : Page, ISectionShortcutHandler
         defaultHistoryColumns = TableViewColumnChooser.CaptureDefaultVisibleKeys(HistoryTable);
         DataContext = viewModel;
         ApplyColumnSettings(viewModel.SettingsStore.Current);
-        SyncToolbarCommands();
         SyncToggleJobIcon();
         viewModel.AttachUiDispatcher(action =>
         {
@@ -65,7 +61,6 @@ public sealed partial class BackupsPage : Page, ISectionShortcutHandler
             viewModel.RowsRebuilding += ViewModel_RowsRebuilding;
             viewModel.RowsRebuilt += ViewModel_RowsRebuilt;
             SyncTabSelector();
-            SyncToolbarCommands();
             SyncToggleJobIcon();
             SyncMessageInfoBar();
             SyncHistoryFilterPills();
@@ -79,7 +74,6 @@ public sealed partial class BackupsPage : Page, ISectionShortcutHandler
                 pendingNavigation = null;
                 var matchedBase = viewModel.SelectBaseByScope(req);
                 SyncTabSelector();
-                SyncToolbarCommands();
                 SyncTableSelections();
                 if (req.OpenNewJobDialog)
                     await OpenJobEditorDialogAsync(matchedBase, existingJob: null);
@@ -132,7 +126,6 @@ public sealed partial class BackupsPage : Page, ISectionShortcutHandler
         if (e.PropertyName is null or nameof(BackupsPageViewModel.SelectedTabTag))
         {
             SyncTabSelector();
-            SyncToolbarCommands();
             UpdateWorkspaceHeight();
         }
         if (e.PropertyName is null or nameof(BackupsPageViewModel.HasAnyJobs) or nameof(BackupsPageViewModel.IsActiveDetailsPaneOpen))
@@ -163,80 +156,62 @@ public sealed partial class BackupsPage : Page, ISectionShortcutHandler
             TableViewColumnChooser.Apply(HistoryTable, settings, HistoryColumnsKey, defaultHistoryColumns);
     }
 
-    private void SyncToolbarCommands()
-    {
-        if (BackupsCommandBar is null) return;
-        var tabTag = viewModel.SelectedTabTag ?? BackupsPageViewModel.JobsTabTag;
-        if (string.Equals(lastToolbarTabTag, tabTag, StringComparison.Ordinal))
-            return;
-        lastToolbarTabTag = tabTag;
-
-        ICommandBarElement[] desired = tabTag switch
-        {
-            BackupsPageViewModel.BasesTabTag =>
-            [
-                StartBackupCmdButton,
-                NewJobCmdButton,
-                RestoreCmdButton,
-                PrimaryToolbarSeparator,
-                RefreshCmdButton,
-                DetailsToggleCmdButton,
-                GoToInfobasesCmdButton,
-                ColumnsCmdButton
-            ],
-            BackupsPageViewModel.HistoryTabTag =>
-            [
-                VerifyHistoryCmdButton,
-                RestoreCmdButton,
-                NewJobCmdButton,
-                PrimaryToolbarSeparator,
-                RefreshCmdButton,
-                DetailsToggleCmdButton,
-                ColumnsCmdButton
-            ],
-            BackupsPageViewModel.SettingsTabTag =>
-            [
-                NewJobCmdButton,
-                RefreshCmdButton,
-                GoToInfobasesCmdButton
-            ],
-            _ =>
-            [
-                NewJobCmdButton,
-                RunJobCmdButton,
-                EditJobCmdButton,
-                ToggleJobCmdButton,
-                DeleteJobCmdButton,
-                PrimaryToolbarSeparator,
-                RefreshCmdButton,
-                DetailsToggleCmdButton,
-                ColumnsCmdButton
-            ]
-        };
-
-        BackupsCommandBar.PrimaryCommands.Clear();
-        foreach (var cmd in desired)
-            BackupsCommandBar.PrimaryCommands.Add(cmd);
-    }
-
     private void SyncToggleJobIcon()
     {
         var icon = viewModel.SelectedJob?.Job.Enabled == true ? Icon.Pause : Icon.Play;
-        if (ToggleJobCmdIcon is not null && ToggleJobCmdIcon.Icon != icon)
-            ToggleJobCmdIcon.Icon = icon;
         if (DetailsToggleJobIcon is not null && DetailsToggleJobIcon.Icon != icon)
             DetailsToggleJobIcon.Icon = icon;
     }
 
-    private void ColumnsFlyout_Opening(object? sender, object e)
+    private void MoreActionsFlyout_Opening(object? sender, object e)
     {
-        if (sender is not MenuFlyout flyout) return;
+        if (ColumnsSubMenu is null) return;
         if (viewModel.IsJobsTabSelected && JobsTable is not null)
-            TableViewColumnChooser.PopulateFlyout(flyout, JobsTable, viewModel.SettingsStore, JobsColumnsKey, defaultJobsColumns);
+            TableViewColumnChooser.PopulateItems(ColumnsSubMenu.Items, JobsTable, viewModel.SettingsStore, JobsColumnsKey, defaultJobsColumns);
         else if (viewModel.IsBasesTabSelected && BasesTable is not null)
-            TableViewColumnChooser.PopulateFlyout(flyout, BasesTable, viewModel.SettingsStore, BasesColumnsKey, defaultBasesColumns);
+            TableViewColumnChooser.PopulateItems(ColumnsSubMenu.Items, BasesTable, viewModel.SettingsStore, BasesColumnsKey, defaultBasesColumns);
         else if (viewModel.IsHistoryTabSelected && HistoryTable is not null)
-            TableViewColumnChooser.PopulateFlyout(flyout, HistoryTable, viewModel.SettingsStore, HistoryColumnsKey, defaultHistoryColumns);
+            TableViewColumnChooser.PopulateItems(ColumnsSubMenu.Items, HistoryTable, viewModel.SettingsStore, HistoryColumnsKey, defaultHistoryColumns);
+    }
+
+    private void ClearActiveFilters_Click(object sender, RoutedEventArgs e)
+    {
+        if (viewModel.IsJobsTabSelected)
+            viewModel.ClearJobFilters();
+        else if (viewModel.IsBasesTabSelected)
+            viewModel.ClearBaseFilters();
+        else if (viewModel.IsHistoryTabSelected)
+        {
+            viewModel.ClearHistoryFilters();
+            SyncHistoryFilterPills();
+        }
+    }
+
+    private async void StartBackupHeader_Click(object sender, RoutedEventArgs e)
+    {
+        if (viewModel.SelectedBase is not null)
+        {
+            StartBackup_Click(sender, e);
+            return;
+        }
+
+        if (viewModel.SelectedJob is { } selectedJob)
+        {
+            var matched = viewModel.InfobaseRows.FirstOrDefault(r =>
+                string.Equals(r.InfobaseKey, selectedJob.Job.Target.InfobaseKey, StringComparison.OrdinalIgnoreCase));
+            if (matched is not null)
+            {
+                viewModel.SelectedBase = matched;
+                StartBackup_Click(sender, e);
+                return;
+            }
+        }
+
+        viewModel.SelectedTabTag = BackupsPageViewModel.BasesTabTag;
+        if (viewModel.InfobaseRows.Count == 0)
+            await viewModel.ActivateAsync();
+        if (viewModel.InfobaseRows.Count > 0 && viewModel.SelectedBase is null)
+            viewModel.ShowMessage("Выберите нужную базу на вкладке «Базы» и нажмите «Сделать копию…».", InfoBarSeverity.Informational);
     }
 
     private void BackupsWorkspace_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -251,9 +226,6 @@ public sealed partial class BackupsPage : Page, ISectionShortcutHandler
     private void WorkspaceHeaderStack_SizeChanged(object sender, SizeChangedEventArgs e)
         => UpdateWorkspaceHeight();
 
-    private void TabHeader_SizeChanged(object sender, SizeChangedEventArgs e)
-        => UpdateWorkspaceHeight();
-
     // Keep a finite height inside ScrollViewer so WinUI.TableView stays virtualized on normal windows,
     // while compact windows (e.g. 800x600) or expanded banners scroll instead of collapsing tables to 0 px.
     private void UpdateWorkspaceHeight()
@@ -263,38 +235,21 @@ public sealed partial class BackupsPage : Page, ISectionShortcutHandler
         if (viewport <= 0 || !double.IsFinite(viewport)) return;
 
         var footerHeight = WorkspaceFooter is { ActualHeight: > 0 } ? WorkspaceFooter.ActualHeight : 38d;
-        var tabHeaderHeight = 0d;
-        if (viewModel.IsJobsTabSelected)
-        {
-            tabHeaderHeight = (JobsKpiGrid?.ActualHeight ?? 0d) + 14d
-                + (viewModel.HasAnyJobs ? (JobsFiltersGrid?.ActualHeight ?? 0d) + 18d : 0d);
-        }
-        else if (viewModel.IsBasesTabSelected)
-        {
-            tabHeaderHeight = (BasesKpiGrid?.ActualHeight ?? 0d) + 14d
-                + (BasesFiltersGrid?.ActualHeight ?? 0d) + 18d;
-        }
-        else if (viewModel.IsHistoryTabSelected)
-        {
-            tabHeaderHeight = HistoryHeaderStack?.ActualHeight ?? 0d;
-        }
-
         var minTableHeight = viewModel.IsSettingsTabSelected
             ? 240d
-            : (viewModel.IsActiveDetailsPaneOpen ? 260d : 200d);
-        var target = Math.Max(viewport, WorkspaceHeaderStack.ActualHeight + tabHeaderHeight + footerHeight + minTableHeight);
+            : (viewModel.IsActiveDetailsPaneOpen ? 280d : 220d);
+        var target = Math.Max(viewport, WorkspaceHeaderStack.ActualHeight + footerHeight + minTableHeight);
         if (double.IsNaN(WorkspaceContentGrid.Height) || Math.Abs(WorkspaceContentGrid.Height - target) >= 1d)
             WorkspaceContentGrid.Height = target;
     }
 
     private void UpdateResponsiveLayout(double containerWidth)
     {
-        if (containerWidth <= 0 || JobsKpiGrid is null || BasesKpiGrid is null) return;
-        var innerWidth = Math.Max(0, containerWidth - 32);
+        if (containerWidth <= 0) return;
 
-        var desiredPaneWidth = containerWidth < 880
-            ? Math.Max(280d, Math.Min(330d, Math.Floor(containerWidth * 0.45)))
-            : 390d;
+        var desiredPaneWidth = containerWidth < 920
+            ? Math.Max(272d, Math.Min(312d, Math.Floor(containerWidth * 0.42)))
+            : 336d;
         if (JobDetailsPaneBorder is not null && Math.Abs(JobDetailsPaneBorder.Width - desiredPaneWidth) >= 1d)
             JobDetailsPaneBorder.Width = desiredPaneWidth;
         if (BaseDetailsPaneBorder is not null && Math.Abs(BaseDetailsPaneBorder.Width - desiredPaneWidth) >= 1d)
@@ -302,91 +257,25 @@ public sealed partial class BackupsPage : Page, ISectionShortcutHandler
         if (HistoryDetailsPaneBorder is not null && Math.Abs(HistoryDetailsPaneBorder.Width - desiredPaneWidth) >= 1d)
             HistoryDetailsPaneBorder.Width = desiredPaneWidth;
 
-        var cols = innerWidth < 480 ? 2 : innerWidth < 680 ? 3 : 6;
-        var compact = innerWidth < 860;
-        Border[] jobsCards = [JobsKpiCard0, JobsKpiCard1, JobsKpiCard2, JobsKpiCard3, JobsKpiCard4, JobsKpiCard5];
-        Border[] basesCards = [BasesKpiCard0, BasesKpiCard1, BasesKpiCard2, BasesKpiCard3, BasesKpiCard4, BasesKpiCard5];
-
-        if (kpiCompact != compact)
+        var shouldStack = containerWidth < 1000;
+        if (stackedTopBar != shouldStack && WorkspaceToolsBar is not null)
         {
-            kpiCompact = compact;
-            var spacing = compact ? 6d : 10d;
-            var padding = compact ? new Thickness(8, 6, 8, 6) : new Thickness(12, 8, 12, 8);
-            JobsKpiGrid.ColumnSpacing = spacing;
-            BasesKpiGrid.ColumnSpacing = spacing;
-            foreach (var c in jobsCards) c.Padding = padding;
-            foreach (var c in basesCards) c.Padding = padding;
-        }
-        if (kpiColumns != cols)
-        {
-            kpiColumns = cols;
-            ApplyKpiCardLayout(JobsKpiGrid, jobsCards, cols);
-            ApplyKpiCardLayout(BasesKpiGrid, basesCards, cols);
-        }
-
-        // Filters: 0 = 4 cols (>= 740), 1 = 2x2 (480..739), 2 = 1x4 (< 480)
-        var mode = innerWidth < 480 ? 2 : innerWidth < 740 ? 1 : 0;
-        if (filterLayoutMode != mode)
-        {
-            filterLayoutMode = mode;
-            ApplyFourFilterLayout(JobsFiltersGrid, [JobServerFilterCombo, JobModeFilterCombo, JobStatusFilterCombo, JobSearchBox], mode);
-            ApplyFourFilterLayout(BasesFiltersGrid, [BaseServerFilterCombo, BaseDbmsFilterCombo, BaseStatusFilterCombo, BaseSearchBox], mode);
-        }
-    }
-
-    private static void ApplyKpiCardLayout(Grid grid, Border[] cards, int cols)
-    {
-        grid.RowDefinitions.Clear();
-        for (var r = 0; r < 6 / cols; r++)
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var span = 6 / cols;
-        for (var i = 0; i < cards.Length; i++)
-        {
-            Grid.SetRow(cards[i], i / cols);
-            Grid.SetColumn(cards[i], (i % cols) * span);
-            Grid.SetColumnSpan(cards[i], span);
-        }
-    }
-
-    private static void ApplyFourFilterLayout(Grid grid, FrameworkElement[] controls, int mode)
-    {
-        grid.ColumnDefinitions.Clear();
-        grid.RowDefinitions.Clear();
-        if (mode == 0)
-        {
-            double[] weights = [1.2, 1.0, 1.0, 2.0];
-            foreach (var w in weights)
-                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w, GridUnitType.Star) });
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            for (var i = 0; i < controls.Length; i++)
+            stackedTopBar = shouldStack;
+            if (shouldStack)
             {
-                Grid.SetRow(controls[i], 0);
-                Grid.SetColumn(controls[i], i);
-                Grid.SetColumnSpan(controls[i], 1);
+                Grid.SetRow(WorkspaceToolsBar, 1);
+                Grid.SetColumn(WorkspaceToolsBar, 0);
+                Grid.SetColumnSpan(WorkspaceToolsBar, 2);
+                WorkspaceToolsBar.Margin = new Thickness(4, 0, 0, 4);
+                WorkspaceToolsBar.HorizontalAlignment = HorizontalAlignment.Left;
             }
-        }
-        else if (mode == 1)
-        {
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            for (var i = 0; i < controls.Length; i++)
+            else
             {
-                Grid.SetRow(controls[i], i / 2);
-                Grid.SetColumn(controls[i], i % 2);
-                Grid.SetColumnSpan(controls[i], 1);
-            }
-        }
-        else
-        {
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            for (var i = 0; i < controls.Length; i++)
-            {
-                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                Grid.SetRow(controls[i], i);
-                Grid.SetColumn(controls[i], 0);
-                Grid.SetColumnSpan(controls[i], 1);
+                Grid.SetRow(WorkspaceToolsBar, 0);
+                Grid.SetColumn(WorkspaceToolsBar, 1);
+                Grid.SetColumnSpan(WorkspaceToolsBar, 1);
+                WorkspaceToolsBar.Margin = new Thickness(0);
+                WorkspaceToolsBar.HorizontalAlignment = HorizontalAlignment.Right;
             }
         }
     }

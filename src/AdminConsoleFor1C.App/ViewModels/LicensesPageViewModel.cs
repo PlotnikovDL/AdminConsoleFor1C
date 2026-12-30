@@ -196,8 +196,8 @@ public sealed partial class LicensesPageViewModel : ObservableObject, IDisposabl
     public bool IsAvailableTabSelected => SelectedTab == OneCLicenseTab.Available;
     public bool IsOccupiedTabSelected => SelectedTab == OneCLicenseTab.Occupied;
     public string AvailableTabText => hasLoadedLocalInventory || allAvailableTotalCount > 0
-        ? $"Доступные и остаток ({allAvailableTotalCount})"
-        : "Доступные и остаток";
+        ? $"Доступные ({allAvailableTotalCount})"
+        : "Доступные";
     public string OccupiedTabText => allOccupiedTotalCount > 0 || Connections.Any(static c => c.IsConnected)
         ? $"Занятые ({allOccupiedTotalCount})"
         : "Занятые";
@@ -1028,6 +1028,55 @@ public sealed partial class LicensesPageViewModel : ObservableObject, IDisposabl
         OnPropertyChanged(nameof(HasConnectionWarning));
         OnPropertyChanged(nameof(EmptyStateText));
         OnPropertyChanged(nameof(AvailableEmptyStateText));
+        NotifyCalmSummaryChanged();
+    }
+
+    public string InlineMetricsSummaryText => IsAvailableTabSelected
+        ? $"Всего мест: {AvailableSummary.TotalSeatsText} · занято: {AvailableSummary.OccupiedTotalCount} · свободно: {AvailableSummary.RemainingSeatsText} · программных: {AvailableSummary.SoftPoolCount} · HASP: {AvailableSummary.HaspPoolCount}"
+        : $"Занято: {Summary.TotalCount} · клиентских: {Summary.ClientCount} · серверных: {Summary.ServerCount} · программных: {Summary.SoftCount} · HASP: {Summary.HaspCount}";
+
+    public bool HasLicenseAttention => IsAvailableTabSelected && AvailableSummary.AttentionCount > 0;
+
+    public string LicenseAttentionPillText => AvailableSummary.AttentionCount == 1
+        ? "1 требует внимания"
+        : $"{AvailableSummary.AttentionCount} требуют внимания";
+
+    public TableCellTone LicenseAttentionTone => AvailableSummary.AttentionState == OneCLicenseExpirationState.Expired
+        ? TableCellTone.Critical
+        : TableCellTone.Attention;
+
+    public int ActiveSecondaryFilterCount => IsAvailableTabSelected
+        ? (AvailableSelectedType is { Value: not OneCLicenseTypeFilter.All } ? 1 : 0)
+        : (Scope.SelectedCluster is { IsAll: false } ? 1 : 0)
+            + (SelectedCategory is { Value: not OneCLicenseCategoryFilter.All } ? 1 : 0)
+            + (SelectedType is { Value: not OneCLicenseTypeFilter.All } ? 1 : 0);
+
+    public string FiltersButtonLabel => ActiveSecondaryFilterCount > 0
+        ? $"Фильтры ({ActiveSecondaryFilterCount})"
+        : "Фильтры";
+
+    public void ClearActiveSecondaryFilters()
+    {
+        if (IsAvailableTabSelected)
+        {
+            AvailableSelectedType = TypeOptions[0];
+            return;
+        }
+
+        if (Scope.Clusters.Count > 0)
+            Scope.SelectedCluster = Scope.Clusters[0];
+        SelectedCategory = CategoryOptions[0];
+        SelectedType = TypeOptions[0];
+    }
+
+    private void NotifyCalmSummaryChanged()
+    {
+        OnPropertyChanged(nameof(InlineMetricsSummaryText));
+        OnPropertyChanged(nameof(HasLicenseAttention));
+        OnPropertyChanged(nameof(LicenseAttentionPillText));
+        OnPropertyChanged(nameof(LicenseAttentionTone));
+        OnPropertyChanged(nameof(ActiveSecondaryFilterCount));
+        OnPropertyChanged(nameof(FiltersButtonLabel));
     }
 
     private void UpdateStatusText()
@@ -1108,6 +1157,7 @@ public sealed partial class LicensesPageViewModel : ObservableObject, IDisposabl
         OnPropertyChanged(nameof(ConnectionWarnings));
         OnPropertyChanged(nameof(ConnectionWarningCount));
         OnPropertyChanged(nameof(HasConnectionWarning));
+        NotifyCalmSummaryChanged();
     }
 
     partial void OnSelectedCategoryChanged(LicenseCategoryOption? value)

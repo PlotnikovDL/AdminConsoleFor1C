@@ -58,7 +58,7 @@ public sealed partial class BackupRunDialog : ContentDialog
         InitializeComponent();
         XamlRoot = root;
         AdminDialogHelpers.ApplyTheme(this, root);
-        DialogRoot.Width = Math.Max(340, Math.Min(720, root.Size.Width - 96));
+        DialogRoot.Width = Math.Max(340, Math.Min(640, root.Size.Width - 96));
         Title = $"Резервная копия · {row.NameText}";
 
         InitializeFormValues();
@@ -140,6 +140,10 @@ public sealed partial class BackupRunDialog : ContentDialog
 
             ModeComboBox.SelectedIndex = dbmsKind == BackupDbmsKind.Unknown ? 1 : 0;
             UpdateTargetSubtitle();
+            DbAuthExpander.IsExpanded = !string.IsNullOrWhiteSpace(initialStatusMessage)
+                || string.IsNullOrWhiteSpace(DbServerBox.Text)
+                || string.IsNullOrWhiteSpace(DbNameBox.Text)
+                || (WindowsAuthCheck.IsChecked != true && string.IsNullOrWhiteSpace(savedDbPassword));
         }
         finally
         {
@@ -550,6 +554,7 @@ public sealed partial class BackupRunDialog : ContentDialog
         if (string.IsNullOrWhiteSpace(req.Infobase.DbServer))
         {
             args.Cancel = true;
+            DbAuthExpander.IsExpanded = true;
             ShowValidation("Укажите сервер СУБД в блоке «Подключение к СУБД».");
             return;
         }
@@ -557,6 +562,7 @@ public sealed partial class BackupRunDialog : ContentDialog
         if (string.IsNullOrWhiteSpace(req.Infobase.DbName))
         {
             args.Cancel = true;
+            DbAuthExpander.IsExpanded = true;
             ShowValidation("Укажите имя базы в СУБД в блоке «Подключение к СУБД».");
             return;
         }

@@ -25,7 +25,7 @@ public sealed partial class ServiceRegistrationDialog : ContentDialog
         XamlRoot = root;
         AdminDialogHelpers.ApplyTheme(this, root);
         DataContext = viewModel;
-        DialogContent.Width = Math.Max(280, Math.Min(640, root.Size.Width - 96));
+        DialogContent.Width = Math.Max(280, Math.Min(600, root.Size.Width - 96));
         Loaded += async (_, _) =>
         {
             SyncExecutablePathText();
@@ -64,7 +64,11 @@ public sealed partial class ServiceRegistrationDialog : ContentDialog
             if (viewModel.IsEditMode)
             {
                 var update = viewModel.ValidateUpdate(UserPassword.Password, ConfirmPassword.Password);
-                if (update is null) return;
+                if (update is null)
+                {
+                    ExpandSectionForValidationError();
+                    return;
+                }
                 viewModel.IsBusy = true;
                 await owner.UpdateServiceAsync(update, UserPassword.Password, isEditingRunningService);
                 args.Cancel = false;
@@ -72,7 +76,11 @@ public sealed partial class ServiceRegistrationDialog : ContentDialog
             else
             {
                 var request = viewModel.Validate(UserPassword.Password, ConfirmPassword.Password);
-                if (request is null) return;
+                if (request is null)
+                {
+                    ExpandSectionForValidationError();
+                    return;
+                }
                 viewModel.IsBusy = true;
                 await owner.RegisterServiceAsync(request, UserPassword.Password);
                 args.Cancel = false;
@@ -93,6 +101,14 @@ public sealed partial class ServiceRegistrationDialog : ContentDialog
     private void Dialog_Closing(ContentDialog sender, ContentDialogClosingEventArgs args)
     {
         args.Cancel = viewModel.IsBusy;
+    }
+
+    private void ExpandSectionForValidationError()
+    {
+        if (viewModel.UserAccountVisibility == Visibility.Visible)
+            AccountExpander.IsExpanded = true;
+        else
+            AdvancedServiceExpander.IsExpanded = true;
     }
 
     private void ClearPasswords()

@@ -103,7 +103,7 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
             var width = WorkspaceScroll.ActualWidth;
             var desiredPaneWidth = width < 880
                 ? Math.Max(280d, Math.Min(330d, Math.Floor(width * 0.45)))
-                : 390d;
+                : 356d;
             if (Math.Abs(DetailsPane.Width - desiredPaneWidth) >= 1d)
                 DetailsPane.Width = desiredPaneWidth;
         }
@@ -220,10 +220,23 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
         ContextDropInfobaseItem.IsEnabled = canMutate;
     }
 
-    private void ColumnsFlyout_Opening(object? sender, object e)
+    private void MoreActionsFlyout_Opening(object? sender, object e)
     {
-        if (sender is MenuFlyout flyout && InfobasesTable is not null)
-            TableViewColumnChooser.PopulateFlyout(flyout, InfobasesTable, settingsStore, ColumnsTableKey, defaultVisibleColumns);
+        if (ServerConnectionsSubMenu is not null)
+        {
+            AdminDialogHelpers.PopulateServerConnectionMenuItems(
+                ServerConnectionsSubMenu.Items,
+                viewModel.Connections,
+                viewModel.SelectedServer,
+                viewModel.CanEdit,
+                () => viewModel.RefreshAllCommand.ExecuteAsync(null),
+                EditServerAsync,
+                RemoveConnectionAsync,
+                serviceName => navigationService.NavigateToAgents(serviceName));
+        }
+
+        if (ColumnsSubMenu is not null && InfobasesTable is not null)
+            TableViewColumnChooser.PopulateItems(ColumnsSubMenu.Items, InfobasesTable, settingsStore, ColumnsTableKey, defaultVisibleColumns);
     }
 
     private void InfobasesTable_CopyToClipboard(object? sender, WinUI.TableView.TableViewCopyToClipboardEventArgs e)
@@ -276,6 +289,8 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
     {
         if (EmptyState is null) return;
         var visibility = viewModel.Infobases.Count == 0 && !viewModel.IsUpdating ? Visibility.Visible : Visibility.Collapsed;
+        if (EmptyStatePanel is not null && EmptyStatePanel.Visibility != visibility)
+            EmptyStatePanel.Visibility = visibility;
         if (EmptyState.Visibility != visibility) EmptyState.Visibility = visibility;
         if (visibility == Visibility.Visible)
         {
@@ -709,20 +724,6 @@ public sealed partial class InfobasesPage : Page, ISectionShortcutHandler
             }
         }
         finally { dialogOpen = false; }
-    }
-
-    private void ConnectionFlyout_Opening(object? sender, object e)
-    {
-        if (sender is not MenuFlyout flyout) return;
-        AdminDialogHelpers.PopulateServerConnectionMenu(
-            flyout,
-            viewModel.Connections,
-            viewModel.SelectedServer,
-            viewModel.CanEdit,
-            () => viewModel.RefreshAllCommand.ExecuteAsync(null),
-            EditServerAsync,
-            RemoveConnectionAsync,
-            serviceName => navigationService.NavigateToAgents(serviceName));
     }
 
     private async void AddServer_Click(object sender, RoutedEventArgs e) => await EditServerAsync(null);

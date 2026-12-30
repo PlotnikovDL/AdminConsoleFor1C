@@ -33,6 +33,10 @@ public sealed record AgentComponentItemViewModel
 
     public required IReadOnlyList<AgentComponentDetailItemViewModel> Details { get; init; }
 
+    public IReadOnlyList<AgentComponentDetailItemViewModel> PrimaryDetails { get; init; } = [];
+
+    public IReadOnlyList<AgentComponentDetailItemViewModel> TechnicalDetails { get; init; } = [];
+
     public required IReadOnlyList<OneCProcessItemViewModel> Processes { get; init; }
 
     public required string? ServiceName { get; init; }

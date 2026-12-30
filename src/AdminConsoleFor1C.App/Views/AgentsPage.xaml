@@ -87,16 +87,12 @@
 
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                     <Border
-                                        Padding="10,5"
-                                        CornerRadius="4"
-                                        Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}"
-                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                        BorderThickness="1"
+                                        Style="{StaticResource AdminConsoleStatusPillSuccessBorderStyle}"
                                         Visibility="{Binding ElevatedBadgeVisibility}"
                                         ToolTipService.ToolTip="Приложение запущено с правами администратора. Повторные запросы UAC не требуются.">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <ic:FluentIcon Icon="ShieldCheckmark" IconSize="Size16" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
-                                            <TextBlock Text="Администратор" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            <TextBlock Text="Администратор" Style="{StaticResource AdminConsoleStatusPillSuccessTextStyle}" />
                                         </StackPanel>
                                     </Border>
 
@@ -115,16 +111,27 @@
                                     </ToggleButton>
 
                                     <Button
+                                        Style="{StaticResource AdminConsoleIconButtonStyle}"
                                         VerticalAlignment="Center"
                                         AutomationProperties.Name="Обновить список служб"
                                         Command="{Binding RefreshCommand}"
                                         ToolTipService.ToolTip="Обновить список служб (F5)">
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <ic:FluentIcon
-                                                Icon="ArrowClockwise"
-                                                IconSize="Size16"
-                                                IconVariant="Regular" />
-                                            <TextBlock Text="Обновить" />
+                                        <ic:FluentIcon
+                                            Icon="ArrowClockwise"
+                                            IconSize="Size16"
+                                            IconVariant="Regular" />
+                                    </Button>
+
+                                    <Button
+                                        Click="RegisterService_Click"
+                                        IsEnabled="{Binding CanRegisterService}"
+                                        Visibility="{Binding OverviewVisibility}"
+                                        AutomationProperties.AutomationId="RegisterServiceButton"
+                                        AutomationProperties.Name="Зарегистрировать службу"
+                                        Style="{StaticResource AccentButtonStyle}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <ic:FluentIcon Icon="Add" IconSize="Size16" IconVariant="Regular" />
+                                            <TextBlock Text="Зарегистрировать службу" />
                                         </StackPanel>
                                     </Button>
                                 </StackPanel>

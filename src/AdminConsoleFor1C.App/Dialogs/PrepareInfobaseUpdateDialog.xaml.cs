@@ -509,6 +509,7 @@ public sealed partial class PrepareInfobaseUpdateDialog : ContentDialog, IDispos
         }
         catch (Exception ex)
         {
+            InlineBackupOptionsExpander.IsExpanded = true;
             InlineBackupStatusText.Text = $"Ошибка: {ex.Message}";
             ShowStatus($"Ошибка резервного копирования: {ex.Message}", InfoBarSeverity.Error);
         }
@@ -522,7 +523,7 @@ public sealed partial class PrepareInfobaseUpdateDialog : ContentDialog, IDispos
     private void CancelInlineBackup_Click(object sender, RoutedEventArgs e)
     {
         try { inlineBackupCts?.Cancel(); }
-        catch (ObjectDisposedException) { }
+        catch (ObjectDisposedException ex) { App.Logger.Warning("PrepareInfobaseUpdateDialog", $"Inline backup CTS already disposed: {ex.Message}"); }
     }
 
     private void Dialog_Closing(ContentDialog sender, ContentDialogClosingEventArgs args)

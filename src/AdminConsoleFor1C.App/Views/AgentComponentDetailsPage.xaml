@@ -13,96 +13,93 @@
     <Grid HorizontalAlignment="Stretch">
         <StackPanel
             HorizontalAlignment="Stretch"
-            Spacing="{StaticResource AdminConsoleSettingsCardSpacing}">
-                <InfoBar
-                    IsClosable="False"
-                    IsOpen="{Binding HasError}"
-                    Message="{Binding ErrorText}"
-                    Severity="Error"
-                    Title="Не удалось обновить сведения о службе"
-                    Visibility="{Binding ErrorInfoBarVisibility}" />
+            Spacing="12">
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{Binding HasError}"
+                Message="{Binding ErrorText}"
+                Severity="Error"
+                Title="Не удалось обновить сведения о службе"
+                Visibility="{Binding ErrorInfoBarVisibility}" />
 
-                <InfoBar
-                    x:Name="ServiceOperationInfoBar"
-                    Margin="0,8,0,0"
-                    Closed="ServiceOperationInfoBar_Closed"
-                    IsClosable="True"
-                    IsOpen="False"
-                    Message="{Binding ServiceOperationMessage}"
-                    Severity="{Binding ServiceOperationSeverity}"
-                    Title="{Binding ServiceOperationTitle}"
-                    Visibility="{Binding ServiceOperationInfoBarVisibility}" />
+            <InfoBar
+                x:Name="ServiceOperationInfoBar"
+                Closed="ServiceOperationInfoBar_Closed"
+                IsClosable="True"
+                IsOpen="False"
+                Message="{Binding ServiceOperationMessage}"
+                Severity="{Binding ServiceOperationSeverity}"
+                Title="{Binding ServiceOperationTitle}"
+                Visibility="{Binding ServiceOperationInfoBarVisibility}" />
 
-                <TextBlock
-                    Margin="1,4,0,6"
-                    Style="{StaticResource AdminConsoleSettingsSectionHeaderTextBlockStyle}"
-                    Text="Действия" />
+            <!-- Consolidated calm 2.0 service control card -->
+            <Border
+                Style="{StaticResource AdminConsoleOverviewCardBorderStyle}"
+                Visibility="{Binding SelectedComponentServiceActionsVisibility}">
+                <StackPanel Spacing="12">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
 
-                <controls:SettingsCard
-                    Description="Запуск, остановка, перезапуск и удаление службы Windows"
-                    Header="Управление службой"
-                    HorizontalAlignment="Stretch"
-                    Visibility="{Binding SelectedComponentServiceActionsVisibility}">
-                    <controls:SettingsCard.HeaderIcon>
-                        <ic:FluentIcon
-                            Icon="Server"
-                            IconSize="Size20"
-                            IconVariant="Regular" />
-                    </controls:SettingsCard.HeaderIcon>
+                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <Button
+                                Command="{Binding StartSelectedServiceCommand}"
+                                AutomationProperties.Name="Запустить службу Windows"
+                                ToolTipService.ToolTip="Запустить службу Windows">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <ic:FluentIcon Icon="Play" IconSize="Size16" />
+                                    <TextBlock Text="Запустить" />
+                                </StackPanel>
+                            </Button>
+                            <Button
+                                Command="{Binding StopSelectedServiceCommand}"
+                                AutomationProperties.Name="Остановить службу Windows"
+                                ToolTipService.ToolTip="Остановить службу Windows">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <ic:FluentIcon Icon="Stop" IconSize="Size16" />
+                                    <TextBlock Text="Остановить" />
+                                </StackPanel>
+                            </Button>
+                            <Button
+                                Command="{Binding RestartSelectedServiceCommand}"
+                                AutomationProperties.Name="Перезапустить службу Windows"
+                                ToolTipService.ToolTip="Перезапустить службу Windows">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <ic:FluentIcon Icon="ArrowClockwise" IconSize="Size16" />
+                                    <TextBlock Text="Перезапустить" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
 
-                    <CommandBar
-                        Padding="0"
-                        Background="Transparent"
-                        DefaultLabelPosition="Right"
-                        IsDynamicOverflowEnabled="True">
-                        <AppBarButton
-                            AutomationProperties.Name="Запустить службу Windows"
-                            Command="{Binding StartSelectedServiceCommand}"
-                            Label="Запустить"
-                            ToolTipService.ToolTip="Запустить службу Windows">
-                            <AppBarButton.Icon>
-                                <ic:FluentIcon
-                                    Icon="Play"
-                                    IconSize="Size20"
-                                    IconVariant="Regular" />
-                            </AppBarButton.Icon>
-                        </AppBarButton>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <Button
+                                Click="EditService_Click"
+                                Visibility="{Binding SelectedComponent.CanEditService, Converter={StaticResource BoolToVisibilityConverter}}"
+                                IsEnabled="{Binding CanEditSelectedService}"
+                                AutomationProperties.AutomationId="EditServiceButton"
+                                AutomationProperties.Name="Изменить службу">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <ic:FluentIcon Icon="Edit" IconSize="Size16" />
+                                    <TextBlock Text="Изменить…" />
+                                </StackPanel>
+                            </Button>
+                            <Button
+                                Click="DeleteService_Click"
+                                IsEnabled="{Binding CanDeleteSelectedService}"
+                                AutomationProperties.AutomationId="DeleteServiceButton"
+                                AutomationProperties.Name="Удалить службу">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <ic:FluentIcon Icon="Delete" IconSize="Size16" />
+                                    <TextBlock Text="Удалить…" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
 
-                        <AppBarButton
-                            AutomationProperties.Name="Остановить службу Windows"
-                            Command="{Binding StopSelectedServiceCommand}"
-                            Label="Остановить"
-                            ToolTipService.ToolTip="Остановить службу Windows">
-                            <AppBarButton.Icon>
-                                <ic:FluentIcon
-                                    Icon="Stop"
-                                    IconSize="Size20"
-                                    IconVariant="Regular" />
-                            </AppBarButton.Icon>
-                        </AppBarButton>
+                    <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
-                        <AppBarButton
-                            AutomationProperties.Name="Перезапустить службу Windows"
-                            Command="{Binding RestartSelectedServiceCommand}"
-                            Label="Перезапустить"
-                            ToolTipService.ToolTip="Перезапустить службу Windows">
-                            <AppBarButton.Icon>
-                                <ic:FluentIcon
-                                    Icon="ArrowClockwise"
-                                    IconSize="Size20"
-                                    IconVariant="Regular" />
-                            </AppBarButton.Icon>
-                        </AppBarButton>
-                    </CommandBar>
-                </controls:SettingsCard>
-
-                <controls:SettingsCard
-                    Header="Переходы"
-                    Description="Быстрый переход к базам, сеансам и каталогам службы"
-                    Visibility="{Binding SelectedComponentServiceActionsVisibility}">
-                    <controls:SettingsCard.HeaderIcon>
-                        <ic:FluentIcon Icon="Open" IconSize="Size20" IconVariant="Regular" />
-                    </controls:SettingsCard.HeaderIcon>
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button Click="OpenInfobases_Click"
                             Visibility="{Binding SelectedComponent.IsServerAgent, Converter={StaticResource BoolToVisibilityConverter}}"
@@ -141,37 +138,17 @@
                             </StackPanel>
                         </Button>
                     </StackPanel>
-                </controls:SettingsCard>
+                </StackPanel>
+            </Border>
 
-                <controls:SettingsCard
-                    Header="Изменение параметров"
-                    Description="Порты, путь к платформе, каталог данных, тип запуска и учётная запись"
-                    Visibility="{Binding SelectedComponent.CanEditService, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <controls:SettingsCard.HeaderIcon>
-                        <ic:FluentIcon Icon="Edit" IconSize="Size20" IconVariant="Regular" />
-                    </controls:SettingsCard.HeaderIcon>
-                    <Button Content="Изменить службу…" Click="EditService_Click"
-                        AutomationProperties.AutomationId="EditServiceButton"
-                        IsEnabled="{Binding CanEditSelectedService}" />
-                </controls:SettingsCard>
-
-                <controls:SettingsCard Header="Удаление службы"
-                    Description="Остановить и удалить службу Windows. Можно также удалить её каталог данных."
-                    Visibility="{Binding SelectedComponentServiceActionsVisibility}">
-                    <controls:SettingsCard.HeaderIcon>
-                        <ic:FluentIcon Icon="Delete" IconSize="Size20" IconVariant="Regular" />
-                    </controls:SettingsCard.HeaderIcon>
-                    <Button Content="Удалить службу…" Click="DeleteService_Click"
-                        AutomationProperties.AutomationId="DeleteServiceButton"
-                        IsEnabled="{Binding CanDeleteSelectedService}" />
-                </controls:SettingsCard>
-
+            <!-- Level 1: Primary service parameters -->
+            <StackPanel Spacing="{StaticResource AdminConsoleSettingsCardSpacing}">
                 <TextBlock
-                    Margin="1,12,0,6"
+                    Margin="1,2,0,4"
                     Style="{StaticResource AdminConsoleSettingsSectionHeaderTextBlockStyle}"
-                    Text="Параметры службы" />
+                    Text="Основные параметры" />
 
-                <ItemsRepeater ItemsSource="{Binding SelectedComponent.Details}">
+                <ItemsRepeater ItemsSource="{Binding SelectedComponent.PrimaryDetails}">
                     <ItemsRepeater.Layout>
                         <StackLayout Spacing="{StaticResource AdminConsoleSettingsCardSpacing}" />
                     </ItemsRepeater.Layout>
@@ -197,12 +174,56 @@
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     IsTextSelectionEnabled="True"
                                     Text="{Binding Value}"
+                                    Typography.NumeralAlignment="Tabular"
                                     TextAlignment="Right"
                                     TextWrapping="WrapWholeWords" />
                             </controls:SettingsCard>
                         </DataTemplate>
                     </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>
+            </StackPanel>
+
+            <!-- Level 2: Progressive disclosure for system service name, PID, paths and CLI arguments -->
+            <Expander
+                Header="Технические подробности"
+                IsExpanded="False"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Stretch"
+                Padding="0">
+                <ItemsRepeater ItemsSource="{Binding SelectedComponent.TechnicalDetails}" Margin="8">
+                    <ItemsRepeater.Layout>
+                        <StackLayout Spacing="{StaticResource AdminConsoleSettingsCardSpacing}" />
+                    </ItemsRepeater.Layout>
+
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="local:AgentComponentDetailItemViewModel">
+                            <controls:SettingsCard
+                                ContentAlignment="Right"
+                                Description="{Binding Description}"
+                                Header="{Binding Title}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Right">
+                                <controls:SettingsCard.HeaderIcon>
+                                    <ic:FluentIcon
+                                        Icon="{Binding Icon}"
+                                        IconSize="Size20"
+                                        IconVariant="Regular" />
+                                </controls:SettingsCard.HeaderIcon>
+
+                                <TextBlock
+                                    MaxWidth="520"
+                                    HorizontalAlignment="Right"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    IsTextSelectionEnabled="True"
+                                    Text="{Binding Value}"
+                                    Typography.NumeralAlignment="Tabular"
+                                    TextAlignment="Right"
+                                    TextWrapping="WrapWholeWords" />
+                            </controls:SettingsCard>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+            </Expander>
         </StackPanel>
     </Grid>
 </Page>

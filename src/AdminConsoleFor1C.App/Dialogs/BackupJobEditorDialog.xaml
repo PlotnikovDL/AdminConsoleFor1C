@@ -12,7 +12,7 @@
     Closing="Dialog_Closing"
     Style="{StaticResource DefaultContentDialogStyle}">
     <ContentDialog.Resources>
-        <x:Double x:Key="ContentDialogMaxWidth">840</x:Double>
+        <x:Double x:Key="ContentDialogMaxWidth">720</x:Double>
     </ContentDialog.Resources>
 
     <Grid x:Name="DialogRoot" RowSpacing="10">
@@ -32,7 +32,7 @@
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" MaxHeight="580">
             <ContentControl x:Name="FormHost" IsTabStop="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                 <StackPanel Spacing="12" Padding="0,0,12,4">
-                    <!-- Target & Name -->
+                    <!-- Level 1: Target, Name & Mode -->
                     <Grid ColumnSpacing="10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="1.15*" />
@@ -53,7 +53,6 @@
                             AutomationProperties.AutomationId="BackupJobNameBox" />
                     </Grid>
 
-                    <!-- Mode -->
                     <ComboBox
                         x:Name="ModeComboBox"
                         Header="Режим резервного копирования"
@@ -65,7 +64,52 @@
                         <ComboBoxItem Tag="both" Content="SQL + выгрузка .dt подряд (надёжность + переносимость)" />
                     </ComboBox>
 
-                    <!-- Schedule (Windows Task Scheduler) -->
+                    <!-- Level 1: Destination folders -->
+                    <Border x:Name="SqlSectionCard" Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
+                        <StackPanel Spacing="8">
+                            <TextBlock x:Name="SqlSectionHeader" Text="Папка назначения SQL" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="SqlFolderBox" Header="Папка назначения SQL" TextChanged="FormField_Changed" />
+                                <Button x:Name="BrowseSqlFolderButton" Grid.Column="1" VerticalAlignment="Bottom" Content="Обзор…" Click="BrowseSqlFolder_Click" />
+                            </Grid>
+                            <TextBlock x:Name="SqlPathHintText" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border x:Name="DtSectionCard" Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
+                        <StackPanel Spacing="8">
+                            <TextBlock x:Name="DtSectionHeader" Text="Параметры выгрузки .dt (ibcmd)" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="DtFolderBox" Header="Папка для файла .dt (локально / UNC)" TextChanged="FormField_Changed" />
+                                <Button Grid.Column="1" VerticalAlignment="Bottom" Content="Обзор…" Click="BrowseDtFolder_Click" />
+                            </Grid>
+                            <CheckBox x:Name="LockBeforeDtCheck" Content="Заблокировать вход и регл. задания через rac перед выгрузкой (снятие в finally)" IsChecked="True" Click="LockBeforeDtCheck_Click" />
+                            <Expander Header="Сеансы и администратор 1С для выгрузки .dt" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8">
+                                <StackPanel Spacing="8">
+                                    <CheckBox x:Name="TerminateSessionsCheck" Content="Принудительно завершить активные сеансы базы перед выгрузкой" IsChecked="False" Click="FormOption_Changed" />
+                                    <Grid ColumnSpacing="10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="IbUserBox" Header="Администратор ИБ" PlaceholderText="Необязательно" TextChanged="FormField_Changed" />
+                                        <PasswordBox x:Name="IbPasswordBox" Grid.Column="1" Header="Пароль администратора ИБ" />
+                                    </Grid>
+                                    <CheckBox x:Name="RememberIbPasswordCheck" Content="Запомнить пароль администратора ИБ для запуска по расписанию" IsChecked="True" />
+                                </StackPanel>
+                            </Expander>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Level 1: Schedule -->
                     <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
                         <StackPanel Spacing="10">
                             <Grid ColumnSpacing="8">
@@ -101,7 +145,6 @@
                                     TimeChanged="ScheduleTimePicker_TimeChanged" />
                             </Grid>
 
-                            <!-- Weekly days -->
                             <StackPanel x:Name="WeeklyDaysPanel" Spacing="4" Visibility="Collapsed">
                                 <TextBlock Text="Дни недели" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" />
                                 <StackPanel Orientation="Horizontal" Spacing="6">
@@ -115,7 +158,6 @@
                                 </StackPanel>
                             </StackPanel>
 
-                            <!-- Monthly day -->
                             <NumberBox
                                 x:Name="MonthlyDayNumberBox"
                                 Header="День месяца (1-28)"
@@ -128,7 +170,6 @@
                                 ValueChanged="NumberOption_Changed"
                                 Visibility="Collapsed" />
 
-                            <!-- Scheduler account & logon mode -->
                             <StackPanel x:Name="SchedulerOptionsPanel" Spacing="8" Visibility="Collapsed">
                                 <ComboBox
                                     x:Name="LogonModeComboBox"
@@ -152,88 +193,18 @@
                                         Header="Пароль от учётной записи Windows"
                                         PlaceholderText="Нужен Планировщику Windows для запуска без входа (в программе не хранится)" />
                                 </StackPanel>
-
-                                <StackPanel Spacing="4">
-                                    <CheckBox x:Name="StartWhenAvailableCheck" Content="Запустить сразу после включения ПК, если плановое время было пропущено" IsChecked="True" Click="FormOption_Changed" />
-                                    <CheckBox x:Name="WakeToRunCheck" Content="Будить компьютер из режима сна ко времени запуска" IsChecked="False" Click="FormOption_Changed" />
-                                </StackPanel>
                             </StackPanel>
                         </StackPanel>
                     </Border>
 
-                    <!-- Retention & Event Log -->
-                    <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
+                    <!-- Level 2: DBMS Connection (auto-expands when server/db or password is missing) -->
+                    <Expander
+                        x:Name="DbmsAuthExpander"
+                        Header="Подключение к СУБД"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch"
+                        Padding="10">
                         <StackPanel Spacing="10">
-                            <TextBlock Text="Ротация старых копий и Журнал событий Windows" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <Grid ColumnSpacing="10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="1.2*" />
-                                    <ColumnDefinition Width="0.8*" />
-                                    <ColumnDefinition Width="1*" />
-                                </Grid.ColumnDefinitions>
-                                <ComboBox
-                                    x:Name="RetentionKindComboBox"
-                                    Header="Ротация старых копий"
-                                    HorizontalAlignment="Stretch"
-                                    SelectionChanged="RetentionKindComboBox_SelectionChanged"
-                                    AutomationProperties.AutomationId="BackupJobRetentionCombo">
-                                    <ComboBoxItem Tag="none" Content="Не удалять автоматически" />
-                                    <ComboBoxItem Tag="count" Content="Хранить N последних копий" />
-                                    <ComboBoxItem Tag="days" Content="Хранить N дней" />
-                                </ComboBox>
-                                <NumberBox
-                                    x:Name="RetentionValueNumberBox"
-                                    Grid.Column="1"
-                                    Header="Количество"
-                                    Minimum="1"
-                                    Maximum="365"
-                                    Value="7"
-                                    SpinButtonPlacementMode="Inline"
-                                    ValueChanged="NumberOption_Changed" />
-                                <ComboBox
-                                    x:Name="EventLogModeComboBox"
-                                    Grid.Column="2"
-                                    Header="Журнал событий Windows"
-                                    HorizontalAlignment="Stretch"
-                                    SelectionChanged="FormOption_Changed">
-                                    <ComboBoxItem Tag="inherit" Content="Как в настройках бэкапов" />
-                                    <ComboBoxItem Tag="on" Content="Всегда записывать" />
-                                    <ComboBoxItem Tag="off" Content="Не записывать" />
-                                </ComboBox>
-                            </Grid>
-                            <TextBlock
-                                Text="Ротация выполняется строго после успешного создания новой копии, затрагивает только файлы этой базы по маске имени и всегда сохраняет минимум 1 копию."
-                                Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}"
-                                TextWrapping="Wrap" />
-                        </StackPanel>
-                    </Border>
-
-                    <!-- SQL section -->
-                    <Border x:Name="SqlSectionCard" Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
-                        <StackPanel Spacing="10">
-                            <TextBlock x:Name="SqlSectionHeader" Text="Параметры SQL-бэкапа" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBox x:Name="SqlFolderBox" Header="Папка назначения SQL" TextChanged="FormField_Changed" />
-                                <Button x:Name="BrowseSqlFolderButton" Grid.Column="1" VerticalAlignment="Bottom" Content="Обзор…" Click="BrowseSqlFolder_Click" />
-                            </Grid>
-                            <TextBlock x:Name="SqlPathHintText" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" TextWrapping="Wrap" />
-                            <StackPanel x:Name="MsSqlOptionsPanel" Spacing="4">
-                                <CheckBox x:Name="CopyOnlyCheck" Content="COPY_ONLY (не нарушать существующие цепочки бэкапов)" IsChecked="True" Click="FormOption_Changed" />
-                                <CheckBox x:Name="CompressionCheck" Content="COMPRESSION (на MS SQL Express пропускается автоматически)" IsChecked="True" Click="FormOption_Changed" />
-                                <CheckBox x:Name="ChecksumCheck" Content="CHECKSUM (контрольные суммы страниц при записи)" IsChecked="True" Click="FormOption_Changed" />
-                            </StackPanel>
-                            <CheckBox x:Name="VerifyAfterCheck" Content="Проверить целостность копии сразу после создания" IsChecked="True" Click="FormOption_Changed" />
-                        </StackPanel>
-                    </Border>
-
-                    <!-- DBMS Auth section -->
-                    <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
-                        <StackPanel Spacing="10">
-                            <TextBlock Text="Подключение к СУБД (для фонового запуска)" Style="{StaticResource BodyStrongTextBlockStyle}" />
                             <Grid ColumnSpacing="10">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="0.95*" />
@@ -274,83 +245,116 @@
                                 <TextBox x:Name="DbUserBox" Header="Пользователь СУБД" TextChanged="DbTargetField_Changed" />
                                 <PasswordBox x:Name="DbPasswordBox" Grid.Column="1" Header="Пароль СУБД" PasswordChanged="DbPasswordBox_Changed" />
                             </Grid>
-                            <StackPanel Orientation="Horizontal" Spacing="16">
+                            <StackPanel Spacing="4">
                                 <CheckBox x:Name="RememberDbPasswordCheck" Content="Запомнить пароль СУБД (шифруется средствами Windows)" IsChecked="True" />
                                 <CheckBox x:Name="TrustCertCheck" Content="Доверять сертификату сервера (TrustServerCertificate)" IsChecked="True" Click="FormOption_Changed" />
                             </StackPanel>
                             <TextBlock x:Name="SavedPwdHintText" Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}" Visibility="Collapsed" />
                         </StackPanel>
-                    </Border>
+                    </Expander>
 
-                    <!-- ibcmd .dt section -->
-                    <Border x:Name="DtSectionCard" Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
-                        <StackPanel Spacing="10">
-                            <TextBlock x:Name="DtSectionHeader" Text="Параметры выгрузки .dt (ibcmd)" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <Grid ColumnSpacing="8">
+                    <!-- Level 2: Advanced options (Retention, SQL flags, Scheduler extras, Preflight & Commands) -->
+                    <Expander
+                        x:Name="AdvancedOptionsExpander"
+                        Header="Дополнительные параметры (ротация, флаги SQL, проверка и команды)"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch"
+                        Padding="10">
+                        <StackPanel Spacing="12">
+                            <Grid ColumnSpacing="10">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="1.2*" />
+                                    <ColumnDefinition Width="0.8*" />
+                                    <ColumnDefinition Width="1*" />
                                 </Grid.ColumnDefinitions>
-                                <TextBox x:Name="DtFolderBox" Header="Папка для файла .dt (локально / UNC)" TextChanged="FormField_Changed" />
-                                <Button Grid.Column="1" VerticalAlignment="Bottom" Content="Обзор…" Click="BrowseDtFolder_Click" />
+                                <ComboBox
+                                    x:Name="RetentionKindComboBox"
+                                    Header="Ротация старых копий"
+                                    HorizontalAlignment="Stretch"
+                                    SelectionChanged="RetentionKindComboBox_SelectionChanged"
+                                    AutomationProperties.AutomationId="BackupJobRetentionCombo">
+                                    <ComboBoxItem Tag="none" Content="Не удалять автоматически" />
+                                    <ComboBoxItem Tag="count" Content="Хранить N последних копий" />
+                                    <ComboBoxItem Tag="days" Content="Хранить N дней" />
+                                </ComboBox>
+                                <NumberBox
+                                    x:Name="RetentionValueNumberBox"
+                                    Grid.Column="1"
+                                    Header="Количество"
+                                    Minimum="1"
+                                    Maximum="365"
+                                    Value="7"
+                                    SpinButtonPlacementMode="Inline"
+                                    ValueChanged="NumberOption_Changed" />
+                                <ComboBox
+                                    x:Name="EventLogModeComboBox"
+                                    Grid.Column="2"
+                                    Header="Журнал событий Windows"
+                                    HorizontalAlignment="Stretch"
+                                    SelectionChanged="FormOption_Changed">
+                                    <ComboBoxItem Tag="inherit" Content="Как в настройках бэкапов" />
+                                    <ComboBoxItem Tag="on" Content="Всегда записывать" />
+                                    <ComboBoxItem Tag="off" Content="Не записывать" />
+                                </ComboBox>
                             </Grid>
-                            <CheckBox x:Name="LockBeforeDtCheck" Content="Заблокировать вход и регл. задания через rac перед выгрузкой (снятие в finally)" IsChecked="True" Click="LockBeforeDtCheck_Click" />
-                            <CheckBox x:Name="TerminateSessionsCheck" Content="Принудительно завершить активные сеансы базы перед выгрузкой" IsChecked="False" Click="FormOption_Changed" />
-                            <Expander Header="Пользователь 1С для ibcmd / rac (если в ИБ включены пользователи)" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8">
+                            <TextBlock
+                                Text="Ротация выполняется строго после успешного создания новой копии и всегда сохраняет минимум 1 файл."
+                                Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}"
+                                TextWrapping="Wrap" />
+
+                            <StackPanel Spacing="4">
+                                <StackPanel x:Name="MsSqlOptionsPanel" Spacing="4">
+                                    <CheckBox x:Name="CopyOnlyCheck" Content="COPY_ONLY (не нарушать существующие цепочки бэкапов)" IsChecked="True" Click="FormOption_Changed" />
+                                    <CheckBox x:Name="CompressionCheck" Content="COMPRESSION (на MS SQL Express пропускается автоматически)" IsChecked="True" Click="FormOption_Changed" />
+                                    <CheckBox x:Name="ChecksumCheck" Content="CHECKSUM (контрольные суммы страниц при записи)" IsChecked="True" Click="FormOption_Changed" />
+                                </StackPanel>
+                                <CheckBox x:Name="VerifyAfterCheck" Content="Проверить целостность копии сразу после создания" IsChecked="True" Click="FormOption_Changed" />
+                                <CheckBox x:Name="StartWhenAvailableCheck" Content="Запустить сразу после включения ПК, если плановое время было пропущено" IsChecked="True" Click="FormOption_Changed" />
+                                <CheckBox x:Name="WakeToRunCheck" Content="Будить компьютер из режима сна ко времени запуска" IsChecked="False" Click="FormOption_Changed" />
+                            </StackPanel>
+
+                            <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
                                 <StackPanel Spacing="8">
                                     <Grid ColumnSpacing="10">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBox x:Name="IbUserBox" Header="Администратор ИБ" PlaceholderText="Необязательно" TextChanged="FormField_Changed" />
-                                        <PasswordBox x:Name="IbPasswordBox" Grid.Column="1" Header="Пароль администратора ИБ" />
+                                        <TextBlock Text="Предварительная проверка (Pre-flight)" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                        <Button x:Name="PreflightButton" Grid.Column="1" AutomationProperties.Name="Проверить доступ" Click="Preflight_Click">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <ic:FluentIcon Icon="ShieldCheckmark" IconSize="Size16" />
+                                                <TextBlock Text="Проверить доступ" />
+                                            </StackPanel>
+                                        </Button>
                                     </Grid>
-                                    <CheckBox x:Name="RememberIbPasswordCheck" Content="Запомнить пароль администратора ИБ для запуска по расписанию" IsChecked="True" />
+                                    <TextBlock
+                                        x:Name="PreflightSummaryText"
+                                        Text="Проверьте подключение к СУБД, наличие ibcmd / pg_dump и пути до сохранения задания."
+                                        Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}"
+                                        TextWrapping="Wrap" />
+                                    <StackPanel x:Name="PreflightResultsPanel" Spacing="4" Visibility="Collapsed" />
                                 </StackPanel>
-                            </Expander>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Pre-flight check -->
-                    <Border Style="{StaticResource AdminConsoleDetailCardBorderStyle}">
-                        <StackPanel Spacing="8">
-                            <Grid ColumnSpacing="10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Предварительная проверка (Pre-flight)" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                <Button x:Name="PreflightButton" Grid.Column="1" AutomationProperties.Name="Проверить доступ" Click="Preflight_Click">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <ic:FluentIcon Icon="ShieldCheckmark" IconSize="Size16" />
-                                        <TextBlock Text="Проверить доступ" />
-                                    </StackPanel>
-                                </Button>
-                            </Grid>
-                            <TextBlock
-                                x:Name="PreflightSummaryText"
-                                Text="Проверьте подключение к СУБД, наличие ibcmd / pg_dump и пути до сохранения задания."
-                                Style="{StaticResource AdminConsoleDetailLabelTextBlockStyle}"
-                                TextWrapping="Wrap" />
-                            <StackPanel x:Name="PreflightResultsPanel" Spacing="4" Visibility="Collapsed" />
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Command preview -->
-                    <Expander Header="Предпросмотр команд и строки Планировщика (секреты скрыты)" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8">
-                        <StackPanel Spacing="8">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button Content="Копировать команды" Click="CopyCommands_Click" />
-                            </StackPanel>
-                            <Border Padding="10" CornerRadius="4" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
-                                <TextBlock
-                                    x:Name="CommandPreviewText"
-                                    FontFamily="Consolas"
-                                    FontSize="12"
-                                    IsTextSelectionEnabled="True"
-                                    TextWrapping="Wrap" />
                             </Border>
+
+                            <StackPanel Spacing="8">
+                                <Grid ColumnSpacing="10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Предпросмотр команд и строки Планировщика (секреты скрыты)" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                    <Button Grid.Column="1" Content="Копировать команды" Click="CopyCommands_Click" />
+                                </Grid>
+                                <Border Padding="10" CornerRadius="4" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                                    <TextBlock
+                                        x:Name="CommandPreviewText"
+                                        FontFamily="Consolas"
+                                        FontSize="12"
+                                        IsTextSelectionEnabled="True"
+                                        TextWrapping="Wrap" />
+                                </Border>
+                            </StackPanel>
                         </StackPanel>
                     </Expander>
                 </StackPanel>

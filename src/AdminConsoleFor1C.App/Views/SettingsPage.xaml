@@ -344,7 +344,7 @@
                         Header="Центр администрирования 1С"
                         IsExpanded="True">
                         <controls:SettingsExpander.HeaderIcon>
-                            <ic:FluentIcon Icon="Info" IconSize="Size20" IconVariant="Regular" />
+                            <ImageIcon Source="ms-appx:///Assets/StatusHero-Ok.png" />
                         </controls:SettingsExpander.HeaderIcon>
                         <TextBlock
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"

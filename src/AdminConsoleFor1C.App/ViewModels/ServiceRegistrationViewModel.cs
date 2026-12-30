@@ -306,10 +306,20 @@ public sealed partial class ServiceRegistrationViewModel : ObservableObject
 
     partial void OnAgentPortChanged(double oldValue, double newValue)
     {
-        if (!IsEditMode && IsValidPort(newValue)
-            && (string.IsNullOrEmpty(DataDirectory) || DataDirectory == BuildDataDirectory(oldValue)))
+        if (!IsEditMode && IsValidPort(newValue))
         {
-            DataDirectory = BuildDataDirectory(newValue);
+            if (string.IsNullOrEmpty(DataDirectory) || DataDirectory == BuildDataDirectory(oldValue))
+                DataDirectory = BuildDataDirectory(newValue);
+
+            if (ClusterPort == oldValue + 1 && newValue + 1 <= 65535)
+                ClusterPort = newValue + 1;
+            if (ProcessPortStart == oldValue + 20 && ProcessPortEnd == oldValue + 51 && newValue + 51 <= 65535)
+            {
+                ProcessPortStart = newValue + 20;
+                ProcessPortEnd = newValue + 51;
+            }
+            if (DebugPort == oldValue + 10 && newValue + 10 <= 65535)
+                DebugPort = newValue + 10;
         }
         RefreshConflictWarning();
     }
