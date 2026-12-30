@@ -1,0 +1,648 @@
+name: Habr Telegram Notify
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+    inputs:
+      send_test:
+        description: 'Отправить тестовое уведомление со статусом в Telegram'
+        required: false
+        default: true
+        type: boolean
+
+permissions: {}
+
+concurrency:
+  group: habr-notify-telegram
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    if: github.repository == 'PlotnikovDL/AdminConsoleFor1C'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Restore monitor state
+        id: restore_cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .habr-monitor-state.json
+          key: habr-notify-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            habr-notify-v1-
+
+      - name: Check Habr sandbox, articles and comments
+        id: check
+        shell: python3 {0}
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          HABR_USER_ALIAS: ${{ vars.HABR_USER_ALIAS }}
+          HABR_SANDBOX_URLS: ${{ vars.HABR_SANDBOX_URLS }}
+          HABR_ARTICLE_URLS: ${{ vars.HABR_ARTICLE_URLS }}
+          HABR_OWNER_LOGINS: ${{ vars.HABR_OWNER_LOGINS }}
+          SEND_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.send_test || 'false' }}
+          STATE_FILE: .habr-monitor-state.json
+        run: |
+          from datetime import datetime, timedelta, timezone
+          import html
+          import json
+          import os
+          import re
+          import sys
+          import time
+          import urllib.error
+          import urllib.request
+          import xml.etree.ElementTree as ET
+
+
+          DEFAULT_USER_ALIAS = "PlotnikovDL"
+          DEFAULT_SANDBOX_URLS = [
+              "https://habr.com/ru/sandbox/323662/",
+          ]
+          MSK_TZ = timezone(timedelta(hours=3))
+          STATE_REFRESH_SECONDS = 3 * 24 * 3600
+          COLD_START_WINDOW_SECONDS = 3 * 3600
+          MAX_INDIVIDUAL_MESSAGES = 5
+          USER_AGENT = (
+              "Mozilla/5.0 (X11; Linux x86_64) "
+              "AppleWebKit/537.36 (KHTML, like Gecko) "
+              "Chrome/131.0.0.0 Safari/537.36"
+          )
+
+
+          def esc(value: str) -> str:
+              return html.escape(value, quote=False)
+
+
+          def esc_attr(value: str) -> str:
+              return html.escape(value, quote=True)
+
+
+          def trim_escaped(text: str, max_raw: int = 2400, max_escaped: int = 2800) -> str:
+              snippet = text.replace("\r\n", "\n").strip()
+              if not snippet:
+                  return "(без текста)"
+              truncated = len(snippet) > max_raw
+              if truncated:
+                  snippet = snippet[:max_raw].rstrip()
+              while len(esc(snippet)) > max_escaped and snippet:
+                  truncated = True
+                  snippet = snippet[: max(1, int(len(snippet) * 0.8))].rstrip()
+              return esc(snippet) + ("..." if truncated else "")
+
+
+          def clean_html_text(fragment: str) -> str:
+              text = re.sub(r"(?i)<br\s*/?>", "\n", fragment)
+              text = re.sub(r"(?i)</(p|div|li|blockquote|pre|tr)>", "\n", text)
+              text = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", "", text)
+              text = re.sub(r"<[^>]+>", "", text)
+              text = html.unescape(text)
+              lines = [
+                  re.sub(r"[ \t\u00a0]+", " ", ln).strip()
+                  for ln in text.replace("\r\n", "\n").split("\n")
+              ]
+              out = []
+              empty = 0
+              for ln in lines:
+                  if ln:
+                      empty = 0
+                      out.append(ln)
+                  else:
+                      empty += 1
+                      if empty <= 1 and out:
+                          out.append("")
+              return "\n".join(out).strip()
+
+
+          def parse_iso_utc(raw: str):
+              if not raw:
+                  return None
+              value = raw.strip()
+              if value.endswith("Z"):
+                  value = value[:-1] + "+00:00"
+              try:
+                  dt = datetime.fromisoformat(value)
+              except ValueError:
+                  return None
+              if dt.tzinfo is None:
+                  dt = dt.replace(tzinfo=timezone.utc)
+              return dt
+
+
+          def format_msk(dt) -> str:
+              if dt is None:
+                  return ""
+              return dt.astimezone(MSK_TZ).strftime("%d.%m.%Y %H:%M МСК")
+
+
+          def extract_article_id(url: str) -> str | None:
+              m = re.search(r"/(?:articles|post)/(\d+)/?", url)
+              return m.group(1) if m else None
+
+
+          def extract_sandbox_id(url: str) -> str | None:
+              m = re.search(r"/sandbox/(\d+)/?", url)
+              return m.group(1) if m else None
+
+
+          def extract_h1_title(page_html: str, fallback: str) -> str:
+              m_h1 = re.search(r"(?is)<h1[^>]*>(.*?)</h1>", page_html)
+              if m_h1:
+                  title = clean_html_text(m_h1.group(1))
+                  if title:
+                      return title
+              return fallback
+
+
+          def http_get(url: str, accept: str = "*/*") -> tuple[int, str, str]:
+              req = urllib.request.Request(
+                  url,
+                  headers={
+                      "User-Agent": USER_AGENT,
+                      "Accept": accept,
+                      "Accept-Language": "ru-RU,ru;q=0.9,en-US;q=0.5,en;q=0.3",
+                  },
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=25) as resp:
+                      return resp.status, resp.geturl(), resp.read().decode("utf-8", errors="replace")
+              except urllib.error.HTTPError as exc:
+                  body = exc.read().decode("utf-8", errors="replace")[:2000]
+                  return exc.code, exc.geturl(), body
+
+
+          def fetch_user_rss_articles(user_alias: str) -> list[dict]:
+              rss_url = f"https://habr.com/ru/rss/users/{user_alias}/articles/?fl=ru"
+              status, _, body = http_get(rss_url, accept="application/rss+xml,application/xml;q=0.9,*/*;q=0.8")
+              if status != 200:
+                  raise RuntimeError(f"RSS HTTP {status}")
+              try:
+                  root = ET.fromstring(body)
+              except ET.ParseError as exc:
+                  raise RuntimeError(f"RSS parse error: {exc}") from exc
+
+              items = []
+              for item in root.findall(".//item"):
+                  title = clean_html_text(item.findtext("title") or "")
+                  guid = (item.findtext("guid") or "").strip()
+                  link = (item.findtext("link") or "").strip()
+                  article_id = extract_article_id(guid) or extract_article_id(link)
+                  if not article_id:
+                      continue
+                  items.append(
+                      {
+                          "id": article_id,
+                          "title": title or f"Статья #{article_id}",
+                          "url": f"https://habr.com/ru/articles/{article_id}/",
+                      }
+                  )
+              return items
+
+
+          def fetch_article_title(article_id: str, fallback: str) -> str:
+              api_url = f"https://habr.com/kek/v2/articles/{article_id}/?fl=ru&hl=ru"
+              status, _, body = http_get(api_url, accept="application/json")
+              if status != 200:
+                  return fallback
+              try:
+                  data = json.loads(body)
+              except json.JSONDecodeError:
+                  return fallback
+              raw_title = data.get("titleHtml") or ""
+              cleaned = clean_html_text(str(raw_title))
+              return cleaned or fallback
+
+
+          def fetch_habr_comments(article_id: str) -> list[dict]:
+              api_url = f"https://habr.com/kek/v2/articles/{article_id}/comments/?fl=ru&hl=ru"
+              status, _, body = http_get(api_url, accept="application/json")
+              if status != 200:
+                  raise RuntimeError(f"Comments API HTTP {status}")
+              try:
+                  data = json.loads(body)
+              except json.JSONDecodeError as exc:
+                  raise RuntimeError(f"Comments API JSON error: {exc}") from exc
+
+              raw_map = data.get("comments")
+              if not isinstance(raw_map, dict):
+                  return []
+
+              authors_by_id: dict[str, str] = {}
+              for cid_key, raw in raw_map.items():
+                  if not isinstance(raw, dict):
+                      continue
+                  author_obj = raw.get("author") or {}
+                  alias = str(author_obj.get("alias") or "").strip()
+                  if alias:
+                      authors_by_id[str(raw.get("id") or cid_key)] = alias
+
+              comments = []
+              for cid_key, raw in raw_map.items():
+                  if not isinstance(raw, dict):
+                      continue
+                  if raw.get("status") != "published" or raw.get("isSuspended"):
+                      continue
+                  cid_str = str(raw.get("id") or cid_key).strip()
+                  if not cid_str.isdigit():
+                      continue
+                  author_obj = raw.get("author") or {}
+                  if author_obj.get("deleted"):
+                      continue
+                  alias = str(author_obj.get("alias") or "").strip()
+                  fullname = str(author_obj.get("fullname") or "").strip()
+                  parent_id = str(raw.get("parentId") or "").strip()
+                  parent_alias = authors_by_id.get(parent_id, "") if parent_id else ""
+                  comments.append(
+                      {
+                          "id": int(cid_str),
+                          "author": alias or fullname or "unknown",
+                          "author_alias": alias,
+                          "is_pub_author": bool(raw.get("isPublicationAuthor")),
+                          "parent_author": parent_alias,
+                          "time_published": str(raw.get("timePublished") or ""),
+                          "body": clean_html_text(str(raw.get("message") or "")),
+                      }
+                  )
+              comments.sort(key=lambda item: item["id"])
+              return comments
+
+
+          def send_telegram(token: str, chat_id: str, message: str) -> None:
+              payload = json.dumps(
+                  {
+                      "chat_id": chat_id,
+                      "text": message,
+                      "parse_mode": "HTML",
+                      "disable_web_page_preview": True,
+                  }
+              ).encode("utf-8")
+              request = urllib.request.Request(
+                  f"https://api.telegram.org/bot{token}/sendMessage",
+                  data=payload,
+                  headers={"Content-Type": "application/json"},
+                  method="POST",
+              )
+              try:
+                  with urllib.request.urlopen(request, timeout=15) as response:
+                      result = json.loads(response.read().decode("utf-8"))
+              except urllib.error.HTTPError as exc:
+                  detail = exc.read().decode("utf-8", errors="replace")[:500]
+                  sys.exit(f"Telegram API error: HTTP {exc.code}: {detail}")
+              except urllib.error.URLError as exc:
+                  sys.exit(f"Telegram API connection error: {type(exc.reason).__name__}")
+              if not result.get("ok"):
+                  sys.exit(f"Telegram API returned ok=false: {result.get('description', 'unknown')}")
+
+
+          def set_output(name: str, value: str) -> None:
+              output_path = os.environ.get("GITHUB_OUTPUT", "").strip()
+              if output_path:
+                  with open(output_path, "a", encoding="utf-8") as fh:
+                      fh.write(f"{name}={value}\n")
+
+
+          token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+          chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+          if not token or not chat_id:
+              sys.exit("Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID secret.")
+
+          repo_full = os.environ.get("GITHUB_REPOSITORY", "AdminConsoleFor1C").strip()
+          repo_short = repo_full.split("/")[-1]
+          send_test = os.environ.get("SEND_TEST", "false").strip().lower() == "true"
+          state_file = os.environ.get("STATE_FILE", ".habr-monitor-state.json").strip()
+
+          user_alias = os.environ.get("HABR_USER_ALIAS", "").strip() or DEFAULT_USER_ALIAS
+
+          raw_sandbox = os.environ.get("HABR_SANDBOX_URLS", "").strip()
+          sandbox_urls = [
+              u.strip().rstrip("/") + "/"
+              for u in re.split(r"[\s,;]+", raw_sandbox)
+              if u.strip().startswith("https://")
+          ] or DEFAULT_SANDBOX_URLS
+
+          raw_articles = os.environ.get("HABR_ARTICLE_URLS", "").strip()
+          explicit_article_urls = [
+              u.strip().rstrip("/") + "/"
+              for u in re.split(r"[\s,;]+", raw_articles)
+              if u.strip().startswith("https://")
+          ]
+
+          raw_owners = os.environ.get("HABR_OWNER_LOGINS", "").strip()
+          owner_logins = {
+              x.strip().lower()
+              for x in re.split(r"[\s,;]+", raw_owners)
+              if x.strip()
+          } or {user_alias.lower()}
+
+          state_existed = os.path.isfile(state_file)
+          if state_existed:
+              try:
+                  with open(state_file, "r", encoding="utf-8") as fh:
+                      state = json.load(fh)
+              except (OSError, json.JSONDecodeError):
+                  state = {}
+                  state_existed = False
+          else:
+              state = {}
+
+          sandbox_state = state.setdefault("sandbox", {})
+          articles_state = state.setdefault("articles", {})
+          rss_initialized = bool(state.get("rss_initialized"))
+          known_rss_ids = {str(x) for x in state.get("known_rss_ids", [])}
+
+          now_ts = int(time.time())
+          now_utc = datetime.now(timezone.utc)
+          changed = not state_existed
+          status_lines = []
+          had_fetch_error = False
+
+          monitored_articles: dict[str, dict] = {}
+          for aid, entry in articles_state.items():
+              if isinstance(entry, dict):
+                  monitored_articles[str(aid)] = {
+                      "id": str(aid),
+                      "title": str(entry.get("title") or f"Статья #{aid}"),
+                      "url": str(entry.get("url") or f"https://habr.com/ru/articles/{aid}/"),
+                  }
+
+          for explicit_url in explicit_article_urls:
+              aid = extract_article_id(explicit_url)
+              if aid and aid not in monitored_articles:
+                  monitored_articles[aid] = {
+                      "id": aid,
+                      "title": f"Статья #{aid}",
+                      "url": f"https://habr.com/ru/articles/{aid}/",
+                  }
+
+          # 1. Discover published articles via user RSS (catches promotion from Sandbox to main feed)
+          discovered_new_articles: list[dict] = []
+          try:
+              rss_items = fetch_user_rss_articles(user_alias)
+              print(f"[rss:{user_alias}] Found {len(rss_items)} published article(s).")
+              for item in rss_items:
+                  aid = item["id"]
+                  monitored_articles[aid] = item
+                  if aid not in known_rss_ids:
+                      known_rss_ids.add(aid)
+                      changed = True
+                      if rss_initialized:
+                          discovered_new_articles.append(item)
+              if not rss_initialized:
+                  state["rss_initialized"] = True
+                  changed = True
+              state["known_rss_ids"] = sorted(known_rss_ids)
+          except (urllib.error.URLError, RuntimeError) as exc:
+              print(f"[rss:{user_alias}] Fetch error: {exc}")
+              status_lines.append(f"- RSS @{user_alias}: ошибка запроса ({exc})")
+              had_fetch_error = True
+
+          # 2. Check Sandbox items (moderation -> public Sandbox -> promoted to main feed)
+          for sb_url in sandbox_urls:
+              sb_id = extract_sandbox_id(sb_url) or sb_url
+              entry = sandbox_state.get(sb_id)
+              if not isinstance(entry, dict):
+                  entry = {"url": sb_url, "status": "unknown", "promoted_article_id": ""}
+                  sandbox_state[sb_id] = entry
+                  changed = True
+
+              if entry.get("promoted_article_id"):
+                  status_lines.append(
+                      f"- Песочница {sb_id}: уже в основной ленте (статья {entry['promoted_article_id']})"
+                  )
+                  continue
+
+              if discovered_new_articles:
+                  promoted = discovered_new_articles[0]
+                  entry["status"] = "promoted"
+                  entry["promoted_article_id"] = promoted["id"]
+                  changed = True
+                  status_lines.append(
+                      f"- Песочница {sb_id}: вышла в основную ленту (статья {promoted['id']})"
+                  )
+                  continue
+
+              try:
+                  http_status, final_url, body_html = http_get(
+                      sb_url,
+                      accept="text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                  )
+              except urllib.error.URLError as exc:
+                  print(f"[sandbox:{sb_id}] Network error: {exc}")
+                  status_lines.append(f"- Песочница {sb_id}: ошибка сети ({type(exc.reason).__name__})")
+                  had_fetch_error = True
+                  continue
+
+              print(f"[sandbox:{sb_id}] HTTP {http_status}, final_url={final_url}, bytes={len(body_html)}")
+
+              redirected_aid = extract_article_id(final_url)
+              if http_status == 200 and redirected_aid:
+                  title = extract_h1_title(body_html, fallback=f"Статья #{redirected_aid}")
+                  article_url = f"https://habr.com/ru/articles/{redirected_aid}/"
+                  promoted_item = {"id": redirected_aid, "title": title, "url": article_url}
+                  monitored_articles[redirected_aid] = promoted_item
+                  if redirected_aid not in known_rss_ids:
+                      known_rss_ids.add(redirected_aid)
+                      state["known_rss_ids"] = sorted(known_rss_ids)
+                      discovered_new_articles.append(promoted_item)
+                  entry["status"] = "promoted"
+                  entry["promoted_article_id"] = redirected_aid
+                  changed = True
+                  status_lines.append(f"- Песочница {sb_id}: вышла в основную ленту (статья {redirected_aid})")
+                  continue
+
+              if http_status in (403, 404):
+                  if entry.get("status") != "moderation":
+                      entry["status"] = "moderation"
+                      changed = True
+                  status_lines.append(f"- Песочница {sb_id}: на модерации (публично пока HTTP {http_status})")
+                  continue
+
+              if http_status == 200:
+                  if "habr" not in body_html.lower():
+                      print(f"[sandbox:{sb_id}] Unexpected HTML response.")
+                      status_lines.append(f"- Песочница {sb_id}: получен нестандартный ответ")
+                      had_fetch_error = True
+                      continue
+                  sb_title = extract_h1_title(body_html, fallback=f"Публикация в Песочнице #{sb_id}")
+                  prev_status = entry.get("status")
+                  if prev_status == "moderation":
+                      sb_msg = "\n".join(
+                          [
+                              f"<b>Статья на Хабре прошла модерацию и появилась в Песочнице!</b> ({esc(repo_short)})",
+                              f"<b>Статья:</b> {trim_escaped(sb_title, max_raw=200, max_escaped=300)}",
+                              "",
+                              f'<a href="{esc_attr(sb_url)}">Открыть в Песочнице Хабра</a>',
+                          ]
+                      )
+                      send_telegram(token, chat_id, sb_msg)
+                  if prev_status != "in_sandbox":
+                      entry["status"] = "in_sandbox"
+                      entry["title"] = sb_title
+                      changed = True
+                  status_lines.append(f"- Песочница {sb_id}: опубликована в Песочнице (ожидает приглашение в основную ленту)")
+                  continue
+
+              print(f"[sandbox:{sb_id}] Unexpected HTTP {http_status}")
+              status_lines.append(f"- Песочница {sb_id}: неожиданный ответ HTTP {http_status}")
+              had_fetch_error = True
+
+          # 3. Notify newly promoted / newly published main-feed articles
+          for item in discovered_new_articles:
+              pub_msg = "\n".join(
+                  [
+                      f"<b>Статья на Хабре вышла в основную ленту!</b> ({esc(repo_short)})",
+                      f"<b>Статья:</b> {trim_escaped(item['title'], max_raw=200, max_escaped=300)}",
+                      "",
+                      f'<a href="{esc_attr(item["url"])}">Открыть на Хабре</a>',
+                  ]
+              )
+              send_telegram(token, chat_id, pub_msg)
+              aid = item["id"]
+              if aid not in articles_state or not isinstance(articles_state[aid], dict):
+                  articles_state[aid] = {
+                      "url": item["url"],
+                      "title": item["title"],
+                      "initialized": True,
+                      "seen_ids": [],
+                  }
+                  changed = True
+
+          # 4. Monitor comments on all published Habr articles
+          for aid, meta in sorted(monitored_articles.items()):
+              entry = articles_state.get(aid)
+              initialized = isinstance(entry, dict) and bool(entry.get("initialized"))
+              if not isinstance(entry, dict):
+                  entry = {
+                      "url": meta["url"],
+                      "title": meta["title"],
+                      "initialized": False,
+                      "seen_ids": [],
+                  }
+                  articles_state[aid] = entry
+
+              title = meta["title"]
+              if title.startswith("Статья #"):
+                  title = fetch_article_title(aid, fallback=title)
+              entry["title"] = title
+              entry["url"] = meta["url"]
+
+              try:
+                  comments = fetch_habr_comments(aid)
+              except (urllib.error.URLError, RuntimeError) as exc:
+                  print(f"[article:{aid}] Comments fetch error: {exc}")
+                  status_lines.append(f"- Статья {aid}: ошибка чтения комментариев ({exc})")
+                  had_fetch_error = True
+                  continue
+
+              seen_set = {int(x) for x in entry.get("seen_ids", [])}
+              print(f"[article:{aid}] Title='{title[:80]}', comments={len(comments)}, seen={len(seen_set)}")
+
+              new_comments = [c for c in comments if c["id"] not in seen_set]
+              to_notify = []
+              for c in new_comments:
+                  alias_low = c["author_alias"].strip().lower()
+                  if c["is_pub_author"] or (alias_low and alias_low in owner_logins):
+                      seen_set.add(c["id"])
+                      changed = True
+                      print(f"[article:{aid}] Skip own comment id={c['id']}")
+                      continue
+                  if not initialized:
+                      dt = parse_iso_utc(c["time_published"])
+                      if dt is None or (now_utc - dt).total_seconds() > COLD_START_WINDOW_SECONDS:
+                          seen_set.add(c["id"])
+                          changed = True
+                          continue
+                  to_notify.append(c)
+
+              if not initialized:
+                  entry["initialized"] = True
+                  changed = True
+
+              if to_notify:
+                  direct_batch = to_notify[:MAX_INDIVIDUAL_MESSAGES]
+                  overflow_batch = to_notify[MAX_INDIVIDUAL_MESSAGES:]
+
+                  for idx, c in enumerate(direct_batch):
+                      comment_url = f"https://habr.com/ru/articles/{aid}/comments/#comment_{c['id']}"
+                      dt_label = format_msk(parse_iso_utc(c["time_published"]))
+                      author_label = esc(f"@{c['author_alias']}" if c["author_alias"] else c["author"])
+                      if c["parent_author"]:
+                          author_label += f" → @{esc(c['parent_author'])}"
+                      if dt_label:
+                          author_label += f" ({esc(dt_label)})"
+
+                      msg_lines = [
+                          f"<b>Новый комментарий на Хабре</b> ({esc(repo_short)})",
+                          f"<b>Статья:</b> {trim_escaped(title, max_raw=180, max_escaped=260)}",
+                          f"<b>Автор:</b> {author_label}",
+                          "",
+                          trim_escaped(c["body"]),
+                          "",
+                          f'<a href="{esc_attr(comment_url)}">Открыть комментарий на Хабре</a>',
+                      ]
+                      send_telegram(token, chat_id, "\n".join(msg_lines))
+                      seen_set.add(c["id"])
+                      changed = True
+                      if idx + 1 < len(direct_batch):
+                          time.sleep(0.4)
+
+                  if overflow_batch:
+                      summary_lines = [
+                          f"<b>Ещё {len(overflow_batch)} новых комментариев на Хабре</b> ({esc(repo_short)})",
+                          f"<b>Статья:</b> {trim_escaped(title, max_raw=180, max_escaped=260)}",
+                          "",
+                      ]
+                      for c in overflow_batch[:10]:
+                          snippet = trim_escaped(c["body"], max_raw=160, max_escaped=220)
+                          who = f"@{c['author_alias']}" if c["author_alias"] else c["author"]
+                          summary_lines.append(f"- <b>{esc(who)}</b>: {snippet}")
+                      if len(overflow_batch) > 10:
+                          summary_lines.append(f"... и ещё {len(overflow_batch) - 10}")
+                      last_url = f"https://habr.com/ru/articles/{aid}/comments/#comment_{overflow_batch[-1]['id']}"
+                      summary_lines.extend(["", f'<a href="{esc_attr(last_url)}">Открыть на Хабре</a>'])
+                      send_telegram(token, chat_id, "\n".join(summary_lines))
+                      for c in overflow_batch:
+                          seen_set.add(c["id"])
+                      changed = True
+
+              entry["seen_ids"] = sorted(seen_set)
+              status_lines.append(
+                  f"- Статья {aid}: опубликована, комментариев всего: {len(comments)}, новых отправлено: {len(to_notify)}"
+              )
+
+          if not monitored_articles and not discovered_new_articles:
+              status_lines.append(f"- Опубликованных статей в профиле @{user_alias} пока нет")
+
+          if send_test:
+              test_lines = [
+                  f"<b>{esc(repo_short)}</b>",
+                  "Тестовое уведомление: мониторинг Песочницы, публикаций и комментариев на Хабре работает.",
+                  "",
+                  *status_lines,
+              ]
+              send_telegram(token, chat_id, "\n".join(test_lines))
+              print("Test Telegram notification sent.")
+
+          prev_updated = int(state.get("updated_at") or 0)
+          need_refresh = (now_ts - prev_updated) >= STATE_REFRESH_SECONDS
+          if changed or need_refresh:
+              state["updated_at"] = now_ts
+              with open(state_file, "w", encoding="utf-8") as fh:
+                  json.dump(state, fh, ensure_ascii=False, indent=2)
+              set_output("save_cache", "true")
+              print(f"State saved (changed={changed}, refresh={need_refresh}).")
+          else:
+              set_output("save_cache", "false")
+              print("No state changes.")
+
+          if had_fetch_error:
+              sys.exit("One or more Habr checks failed.")
+
+      - name: Save monitor state
+        if: always() && steps.check.outputs.save_cache == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .habr-monitor-state.json
+          key: habr-notify-v1-${{ github.run_id }}-${{ github.run_attempt }}
