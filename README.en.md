@@ -36,7 +36,7 @@ Current release: **[2.0.0](https://github.com/PlotnikovDL/AdminConsoleFor1C/rele
 
 ## Quick install
 
-Install via **WinGet** (manifest updated via `microsoft/winget-pkgs` on each release):
+Install via **WinGet** (`2.0.0` submitted in [microsoft/winget-pkgs#522097](https://github.com/microsoft/winget-pkgs/pull/522097), `1.5.0` currently live in WinGet):
 
 ```powershell
 winget install --id PlotnikovDL.AdminConsoleFor1C --exact

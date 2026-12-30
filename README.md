@@ -35,7 +35,7 @@
 
 ## Быстрая установка
 
-Установите за минуту через **WinGet** (пакет `PlotnikovDL.AdminConsoleFor1C` публикуется в каталоге пакетов Windows `microsoft/winget-pkgs`):
+Установите за минуту через **WinGet** (обновление до версии **2.0.0** отправлено в каталог пакетов Windows - [заявка №522097](https://github.com/microsoft/winget-pkgs/pull/522097), в каталоге доступна версия **1.5.0**):
 
 ```powershell
 winget install --id PlotnikovDL.AdminConsoleFor1C --exact
